@@ -1,0 +1,122 @@
+package com.example.a1
+
+import java.io.BufferedOutputStream
+import java.io.File
+import java.io.OutputStream
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.zip.Deflater
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import org.json.JSONArray
+import org.json.JSONObject
+
+enum class ExportFormat(val ext: String) {
+    ZIP("zip"),
+    JSON("json"),
+    CSV("csv")
+}
+
+/**
+ * Экспорт библиотеки.
+ *  ZIP  — аудио + обложки + файлы авторов в папке tracks/, а также library.json и library.csv.
+ *  JSON — список треков + настройки, плейлисты и история (формат совпадает с тем, что понимает импорт: title / artist / url).
+ *  CSV  — таблица title, artist, url, file, format, size_bytes (UTF-8 с BOM, открывается в Excel).
+ */
+object LibraryExport {
+
+    private class Row(val track: Track, val url: String?, val groups: List<String>) {
+        val format: String = track.file.extension.lowercase()
+        val size: Long = track.file.length()
+    }
+
+    private fun rows(tracks: List<Track>, store: LibraryStore): List<Row> {
+        val g = store.groups()
+        return tracks.map { t ->
+            Row(t, store.sourceUrl(t.title), g.filterValues { t.title in it }.keys.toList())
+        }
+    }
+
+    private fun stamp(): String =
+        SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssZ", Locale.US).format(Date())
+
+    private fun buildJson(rows: List<Row>, filePrefix: String, store: LibraryStore): String {
+        val arr = JSONArray()
+        for (r in rows) {
+            val o = JSONObject()
+            o.put("title", r.track.title)
+            o.put("artist", r.track.artist)
+            if (r.url != null) o.put("url", r.url)
+            o.put("file", filePrefix + r.track.file.name)
+            o.put("format", r.format)
+            o.put("sizeBytes", r.size)
+            if (r.groups.isNotEmpty()) o.put("playlists", JSONArray(r.groups))
+            arr.put(o)
+        }
+        return JSONObject()
+            .put("app", "TubeAudio")
+            .put("version", 1)
+            .put("exportedAt", stamp())
+            .put("count", rows.size)
+            // настройки, все плейлисты (в т.ч. пустые) и история — восстанавливаются при импорте
+            .put("state", store.exportState())
+            .put("tracks", arr)
+            .toString(2)
+    }
+
+    private fun csvCell(raw: String): String {
+        // Защита от формул в Excel: названия приходят из интернета
+        val safe = if (raw.isNotEmpty() && raw[0] in "=+-@") "'$raw" else raw
+        return if (safe.any { it == ',' || it == '"' || it == '\n' || it == '\r' })
+            "\"" + safe.replace("\"", "\"\"") + "\""
+        else safe
+    }
+
+    private fun buildCsv(rows: List<Row>): String {
+        val sb = StringBuilder("\uFEFF")
+        sb.append("title,artist,url,file,format,size_bytes,playlists\r\n")
+        for (r in rows) {
+            sb.append(
+                listOf(
+                    r.track.title, r.track.artist, r.url.orEmpty(),
+                    r.track.file.name, r.format, r.size.toString(), r.groups.joinToString(";")
+                ).joinToString(",") { csvCell(it) }
+            ).append("\r\n")
+        }
+        return sb.toString()
+    }
+
+    private fun copyFile(f: File, zip: ZipOutputStream, entryName: String) {
+        zip.putNextEntry(ZipEntry(entryName))
+        f.inputStream().use { it.copyTo(zip, 64 * 1024) }
+        zip.closeEntry()
+    }
+
+    fun write(format: ExportFormat, out: OutputStream, tracks: List<Track>, store: LibraryStore) {
+        val rows = rows(tracks, store)
+        when (format) {
+            ExportFormat.JSON -> out.write(buildJson(rows, "", store).toByteArray(Charsets.UTF_8))
+            ExportFormat.CSV -> out.write(buildCsv(rows).toByteArray(Charsets.UTF_8))
+            ExportFormat.ZIP -> ZipOutputStream(BufferedOutputStream(out)).use { zip ->
+                // текстовые файлы — со сжатием
+                zip.putNextEntry(ZipEntry("library.json"))
+                zip.write(buildJson(rows, "tracks/", store).toByteArray(Charsets.UTF_8))
+                zip.closeEntry()
+                zip.putNextEntry(ZipEntry("library.csv"))
+                zip.write(buildCsv(rows).toByteArray(Charsets.UTF_8))
+                zip.closeEntry()
+                // аудио и картинки уже сжаты — не тратим на них время
+                zip.setLevel(Deflater.NO_COMPRESSION)
+                for (r in rows) {
+                    val t = r.track
+                    copyFile(t.file, zip, "tracks/" + t.file.name)
+                    t.cover?.takeIf { it.exists() }?.let { copyFile(it, zip, "tracks/" + it.name) }
+                    val txt = File(t.file.parentFile, t.title + ".txt")
+                    if (txt.exists()) copyFile(txt, zip, "tracks/" + txt.name)
+                }
+            }
+        }
+        out.flush()
+    }
+}

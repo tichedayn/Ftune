@@ -1,0 +1,184 @@
+package com.example.a1
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.TableChart
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+fun formatSize(bytes: Long): String = when {
+    bytes >= 1L shl 30 -> "%.1f ГБ".format(bytes / (1L shl 30).toDouble())
+    bytes >= 1L shl 20 -> "%.1f МБ".format(bytes / (1L shl 20).toDouble())
+    bytes >= 1L shl 10 -> "%.0f КБ".format(bytes / 1024.0)
+    else -> "$bytes Б"
+}
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
+    )
+}
+
+@Composable
+private fun ExportButton(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    OutlinedButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 3.dp)
+    ) {
+        Icon(icon, null)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title)
+            Text(subtitle, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+fun SettingsTab(
+    modifier: Modifier,
+    dark: Boolean,
+    onToggleTheme: () -> Unit,
+    copyToMusic: Boolean,
+    onCopyToMusic: (Boolean) -> Unit,
+    onAddTracks: () -> Unit,
+    trackCount: Int,
+    totalBytes: Long,
+    markedCount: Int,
+    exporting: Boolean,
+    exportMessage: String?,
+    onExport: (ExportFormat) -> Unit,
+    onImportZip: () -> Unit,
+    onImportCollection: () -> Unit,
+    importMessage: String?,
+    onClearMarks: () -> Unit
+) {
+    Column(modifier.verticalScroll(rememberScrollState())) {
+        SectionTitle("Оформление")
+        ListItem(
+            headlineContent = { Text("Тёмная тема") },
+            trailingContent = { Switch(checked = dark, onCheckedChange = { onToggleTheme() }) }
+        )
+
+        HorizontalDivider()
+        SectionTitle("Загрузки")
+        ListItem(
+            headlineContent = { Text("Копировать в папку «Музыка»") },
+            supportingContent = { Text("Скачанные треки появятся в плеере телефона (Android 10+)") },
+            trailingContent = { Switch(checked = copyToMusic, onCheckedChange = onCopyToMusic) }
+        )
+
+        HorizontalDivider()
+        SectionTitle("Свои треки")
+        ListItem(
+            headlineContent = { Text("Добавить треки с устройства…") },
+            supportingContent = { Text("Один или несколько файлов: mp3, m4a, flac, ogg, wav… Обложка и исполнитель берутся из тегов") },
+            modifier = Modifier.clickable(onClick = onAddTracks)
+        )
+
+        HorizontalDivider()
+        SectionTitle("Экспорт")
+        Text(
+            "Треков: $trackCount · ${formatSize(totalBytes)}",
+            fontSize = 13.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp)
+        )
+        Spacer(Modifier.height(8.dp))
+        val canExport = trackCount > 0 && !exporting
+        ExportButton(
+            Icons.Rounded.Archive, "ZIP",
+            "Всё в одном архиве: треки, обложки, авторы, настройки, плейлисты и история", canExport
+        ) { onExport(ExportFormat.ZIP) }
+        ExportButton(
+            Icons.Rounded.Code, "JSON",
+            "Список треков со ссылками и плейлистами (без аудио)", canExport
+        ) { onExport(ExportFormat.JSON) }
+        ExportButton(
+            Icons.Rounded.TableChart, "CSV",
+            "Таблица для Excel / Google Таблиц", canExport
+        ) { onExport(ExportFormat.CSV) }
+        if (exporting) {
+            Spacer(Modifier.height(8.dp))
+            LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 20.dp))
+            Text(
+                "Экспорт… для ZIP с большой библиотекой это может занять время",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
+            )
+        }
+        exportMessage?.let {
+            Text(
+                it,
+                fontSize = 13.sp,
+                color = if (it.startsWith("Ошибка")) MaterialTheme.colorScheme.error
+                else MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
+            )
+        }
+
+        HorizontalDivider(Modifier.padding(top = 12.dp))
+        SectionTitle("Импорт")
+        ExportButton(
+            Icons.Rounded.Archive, "Импортировать ZIP",
+            "Архив, созданный экспортом: вместе с треками вернутся настройки, плейлисты и история. Существующие треки не заменяются",
+            !exporting, onImportZip
+        )
+        ExportButton(
+            Icons.Rounded.Link, "Плейлист / канал / файл",
+            "Ссылка (YouTube, Яндекс Музыка, Spotify, SoundCloud…) или файл M3U / JSON / CSV / TXT",
+            !exporting, onImportCollection
+        )
+        importMessage?.let {
+            Text(
+                it,
+                fontSize = 13.sp,
+                color = if (it.startsWith("Ошибка")) MaterialTheme.colorScheme.error
+                else MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
+            )
+        }
+
+        HorizontalDivider(Modifier.padding(top = 12.dp))
+        SectionTitle("Отметки «скачано»")
+        ListItem(
+            headlineContent = { Text("Отмечено в списках: $markedCount") },
+            supportingContent = { Text("Сами файлы не удаляются, сбрасываются только галочки в поиске и плейлистах") },
+            trailingContent = {
+                IconButtonWithIcon(enabled = markedCount > 0, onClick = onClearMarks)
+            }
+        )
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun IconButtonWithIcon(enabled: Boolean, onClick: () -> Unit) {
+    IconButton(onClick = onClick, enabled = enabled) {
+        Icon(Icons.Rounded.DeleteSweep, "Сбросить отметки")
+    }
+}

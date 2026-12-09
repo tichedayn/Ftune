@@ -1,0 +1,61 @@
+package com.example.a1
+
+import uk.co.caprica.vlcj.factory.MediaPlayerFactory
+import uk.co.caprica.vlcj.player.base.MediaPlayer
+import uk.co.caprica.vlcj.player.base.MediaPlayerEventAdapter
+import java.io.File
+
+/**
+ * Необязательный запасной движок: если на ПК установлен VLC 3.x, он доиграет то, что не умеют
+ * встроенные (webm, opus и т.п.), и подстрахует, если встроенный не смог открыть файл.
+ * Без VLC приложение полностью работает на встроенных движках. VLC запускается только при необходимости.
+ */
+class VlcEngine : AudioEngine {
+    override val name = "VLC"
+    override var listener: EngineListener? = null
+
+    private val factoryLazy = lazy {
+        try { MediaPlayerFactory("--no-video") } catch (_: Throwable) { null }
+    }
+    private val mpLazy = lazy {
+        factoryLazy.value?.mediaPlayers()?.newMediaPlayer()?.also { p ->
+            p.events().addMediaPlayerEventListener(object : MediaPlayerEventAdapter() {
+                override fun playing(mediaPlayer: MediaPlayer) { listener?.onPlaying(this@VlcEngine) }
+                override fun paused(mediaPlayer: MediaPlayer) { listener?.onPaused(this@VlcEngine) }
+                override fun finished(mediaPlayer: MediaPlayer) { listener?.onFinished(this@VlcEngine) }
+                override fun error(mediaPlayer: MediaPlayer) { listener?.onError(this@VlcEngine) }
+            })
+        }
+    }
+    private val mp: MediaPlayer? get() = mpLazy.value
+
+    override val available: Boolean get() = mp != null
+    override fun supports(file: File) = true
+
+    override val isPlaying: Boolean get() = if (mpLazy.isInitialized()) mp?.status()?.isPlaying == true else false
+    override val position: Long get() = if (mpLazy.isInitialized()) (mp?.status()?.time() ?: 0L).coerceAtLeast(0L) else 0L
+    override val length: Long get() = if (mpLazy.isInitialized()) mp?.status()?.length() ?: -1L else -1L
+
+    override fun load(file: File, autoPlay: Boolean) {
+        val p = mp ?: run { listener?.onError(this); return }
+        // file:///… — безопасно для кириллицы и символов # % ? в названиях
+        val mrl = file.toPath().toUri().toASCIIString()
+        if (autoPlay) p.media().play(mrl) else p.media().prepare(mrl)
+    }
+
+    override fun resume() { try { mp?.controls()?.play() } catch (_: Throwable) {} }
+    override fun pause() { try { mp?.controls()?.setPause(true) } catch (_: Throwable) {} }
+    override fun stop() { if (mpLazy.isInitialized()) try { mp?.controls()?.stop() } catch (_: Throwable) {} }
+    override fun seek(ms: Long) { try { mp?.controls()?.setTime(ms.coerceAtLeast(0L)) } catch (_: Throwable) {} }
+    override fun setVolume(v: Int) {
+        if (mpLazy.isInitialized()) try { mp?.audio()?.setVolume(v.coerceIn(0, 100)) } catch (_: Throwable) {}
+    }
+
+    override fun release() {
+        if (mpLazy.isInitialized()) {
+            try { mp?.controls()?.stop() } catch (_: Throwable) {}
+            try { mp?.release() } catch (_: Throwable) {}
+        }
+        if (factoryLazy.isInitialized()) try { factoryLazy.value?.release() } catch (_: Throwable) {}
+    }
+}

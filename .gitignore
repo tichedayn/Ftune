@@ -1,0 +1,28 @@
+# Gradle / Kotlin
+.gradle/
+.kotlin/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# Android
+local.properties
+*.apk
+*.aab
+*.jks
+*.keystore
+captures/
+.cxx/
+.externalNativeBuild/
+
+# ОС
+.DS_Store
+Thumbs.db
+
+# Данные приложения и тестовые библиотеки
+ftune.json
+*.log

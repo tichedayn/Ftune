@@ -1,0 +1,203 @@
+package com.example.a1
+
+import java.io.File
+import javax.sound.sampled.AudioFormat
+import javax.sound.sampled.AudioInputStream
+import javax.sound.sampled.AudioSystem
+import javax.sound.sampled.DataLine
+import javax.sound.sampled.SourceDataLine
+
+/**
+ * flac, ogg (vorbis) через javax.sound + вшитые декодеры (jflac, vorbisspi).
+ * Перемотка: поток открывается заново и пропускает нужное число сэмплов.
+ */
+class JavaSoundEngine : AudioEngine {
+    override val name = "JavaSound"
+    override val available: Boolean = true
+    override var listener: EngineListener? = null
+
+    @Volatile private var session: Session? = null
+    @Volatile private var playing = false
+    @Volatile private var volume = 100
+    @Volatile private var len = -1L
+
+    override fun supports(file: File) = file.extension.lowercase() in EXT
+
+    override val isPlaying: Boolean get() = playing
+    override val length: Long get() = len
+    override val position: Long
+        get() {
+            val s = session ?: return 0L
+            val l = s.line ?: return s.startMs
+            return s.startMs + l.microsecondPosition / 1000
+        }
+
+    private inner class Session(val file: File, val startMs: Long, startPaused: Boolean) : Thread("js-audio") {
+        @Volatile var cancelled = false
+        @Volatile var paused = startPaused
+        @Volatile var line: SourceDataLine? = null
+
+        init { isDaemon = true }
+
+        override fun run() {
+            var raw: AudioInputStream? = null
+            var pcm: AudioInputStream? = null
+            var l: SourceDataLine? = null
+            try {
+                raw = AudioSystem.getAudioInputStream(file)
+                val src = raw.format
+                val fmt = AudioFormat(
+                    AudioFormat.Encoding.PCM_SIGNED, src.sampleRate, 16,
+                    src.channels, src.channels * 2, src.sampleRate, false
+                )
+                pcm = if (src.encoding == fmt.encoding && src.sampleSizeInBits == 16 && !src.isBigEndian)
+                    raw else AudioSystem.getAudioInputStream(fmt, raw)
+
+                l = AudioSystem.getLine(DataLine.Info(SourceDataLine::class.java, fmt)) as SourceDataLine
+                l.open(fmt, fmt.frameSize * (fmt.sampleRate.toInt() / 4).coerceAtLeast(4096))
+                line = l
+
+                if (startMs > 0) {
+                    var toSkip = (startMs * fmt.sampleRate.toDouble() / 1000.0).toLong() * fmt.frameSize
+                    val tmp = ByteArray(65536)
+                    while (toSkip > 0 && !cancelled) {
+                        val n = pcm.read(tmp, 0, minOf(tmp.size.toLong(), toSkip).toInt())
+                        if (n < 0) break
+                        toSkip -= n
+                    }
+                }
+
+                val buf = ByteArray(fmt.frameSize * 4096)
+                var eof = false
+                while (!cancelled && !eof) {
+                    var n = pcm.read(buf, 0, buf.size)
+                    if (n < 0) { eof = true; break }
+                    n -= n % fmt.frameSize
+                    applyVolume(buf, n)
+                    var off = 0
+                    while (off < n && !cancelled) {
+                        if (paused) { sleep(30); continue }
+                        if (!l.isRunning) l.start()
+                        off += l.write(buf, off, n - off) // при l.stop() возвращается раньше
+                    }
+                }
+                if (!cancelled) {
+                    // доигрываем остаток буфера
+                    while (paused && !cancelled) sleep(30)
+                    if (!cancelled) {
+                        if (!l.isRunning) l.start()
+                        l.drain()
+                    }
+                }
+                if (!cancelled && session === this) {
+                    playing = false
+                    listener?.onFinished(this@JavaSoundEngine)
+                }
+            } catch (_: Throwable) {
+                if (!cancelled && session === this) {
+                    playing = false
+                    listener?.onError(this@JavaSoundEngine)
+                }
+            } finally {
+                try { l?.stop(); l?.flush(); l?.close() } catch (_: Throwable) {}
+                try { pcm?.close() } catch (_: Throwable) {}
+                try { raw?.close() } catch (_: Throwable) {}
+            }
+        }
+    }
+
+    /** 16-бит little-endian PCM: умножаем сэмплы на громкость. */
+    private fun applyVolume(buf: ByteArray, n: Int) {
+        val v = volume
+        if (v >= 100) return
+        val g = v / 100f
+        var i = 0
+        while (i + 1 < n) {
+            val s = ((buf[i + 1].toInt() shl 8) or (buf[i].toInt() and 0xFF)).toShort().toInt()
+            val o = (s * g).toInt().coerceIn(-32768, 32767)
+            buf[i] = o.toByte()
+            buf[i + 1] = (o shr 8).toByte()
+            i += 2
+        }
+    }
+
+    private fun probeLength(f: File): Long = try {
+        val aff = AudioSystem.getAudioFileFormat(f)
+        val micros = (aff.properties()["duration"] as? Number)?.toLong() ?: 0L
+        when {
+            micros > 0 -> micros / 1000
+            aff.frameLength > 0 && aff.format.frameRate > 0 ->
+                (aff.frameLength * 1000.0 / aff.format.frameRate).toLong()
+            else -> -1L
+        }
+    } catch (_: Throwable) {
+        -1L
+    }
+
+    private fun cancelSession() {
+        val old = session
+        session = null
+        if (old != null) {
+            old.cancelled = true
+            try { old.line?.stop(); old.line?.flush() } catch (_: Throwable) {}
+        }
+    }
+
+    override fun load(file: File, autoPlay: Boolean) {
+        cancelSession()
+        len = probeLength(file)
+        val s = Session(file, 0L, !autoPlay)
+        session = s
+        playing = autoPlay
+        s.start()
+        if (autoPlay) listener?.onPlaying(this)
+    }
+
+    override fun resume() {
+        val s = session ?: return
+        if (!s.paused) return
+        s.paused = false
+        playing = true
+        listener?.onPlaying(this)
+    }
+
+    override fun pause() {
+        val s = session ?: return
+        s.paused = true
+        try { s.line?.stop() } catch (_: Throwable) {}
+        if (playing) {
+            playing = false
+            listener?.onPaused(this)
+        }
+    }
+
+    override fun stop() {
+        cancelSession()
+        playing = false
+    }
+
+    override fun stopBlocking() {
+        val old = session
+        stop()
+        try { old?.join(2000) } catch (_: Throwable) {}
+    }
+
+    override fun seek(ms: Long) {
+        val old = session ?: return
+        val wasPaused = old.paused
+        cancelSession()
+        val s = Session(old.file, ms.coerceAtLeast(0L), wasPaused)
+        session = s
+        s.start()
+    }
+
+    override fun setVolume(v: Int) {
+        volume = v.coerceIn(0, 100)
+    }
+
+    override fun release() = stop()
+
+    companion object {
+        private val EXT = setOf("flac", "ogg", "oga")
+    }
+}

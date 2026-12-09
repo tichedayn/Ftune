@@ -1,0 +1,458 @@
+package com.example.a1
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+/** Главный экран: свои плейлисты. */
+@Composable
+fun HomeTab(
+    modifier: Modifier,
+    tracks: List<Track>,
+    playlists: Map<String, List<String>>,
+    onOpenPlaylist: (String?) -> Unit,
+    onPlayPlaylist: (String?) -> Unit,
+    onCreatePlaylist: (String) -> Unit
+) {
+    var createDialog by remember { mutableStateOf(false) }
+    var newName by remember { mutableStateOf("") }
+
+    LazyColumn(modifier, contentPadding = PaddingValues(bottom = 16.dp)) {
+        item {
+            Row(
+                Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "Мои плейлисты",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                TextButton(onClick = {
+                    newName = ""
+                    createDialog = true
+                }) {
+                    Icon(Icons.Rounded.Add, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Создать")
+                }
+            }
+        }
+        item {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                item {
+                    PlaylistCard(
+                        name = "Вся библиотека",
+                        count = tracks.size,
+                        covers = rememberRandomCovers(tracks),
+                        onOpen = { onOpenPlaylist(null) },
+                        onPlay = { onPlayPlaylist(null) }
+                    )
+                }
+                items(playlists.keys.toList()) { name ->
+                    val bases = playlists[name]?.toSet() ?: emptySet()
+                    val inside = tracks.filter { it.title in bases }
+                    PlaylistCard(
+                        name = name,
+                        count = inside.size,
+                        covers = rememberRandomCovers(inside),
+                        onOpen = { onOpenPlaylist(name) },
+                        onPlay = { onPlayPlaylist(name) }
+                    )
+                }
+            }
+        }
+        if (playlists.isEmpty()) {
+            item {
+                Text(
+                    "Плейлистов пока нет. Создайте плейлист или добавьте трек через меню ⋮ в библиотеке.",
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
+                )
+            }
+        }
+
+    }
+
+    if (createDialog) {
+        AlertDialog(
+            onDismissRequest = { createDialog = false },
+            title = { Text("Новый плейлист") },
+            text = {
+                OutlinedTextField(
+                    value = newName,
+                    onValueChange = { newName = it },
+                    label = { Text("Название") },
+                    singleLine = true,
+                    modifier = Modifier.trackTextFocus().fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = newName.isNotBlank(),
+                    onClick = {
+                        onCreatePlaylist(newName.trim())
+                        createDialog = false
+                    }
+                ) { Text("Создать") }
+            },
+            dismissButton = { TextButton(onClick = { createDialog = false }) { Text("Отмена") } }
+        )
+    }
+}
+
+/** Окно загрузок: текущая загрузка, очередь, готовые и ошибки. Открывается кнопкой в шапке. */
+@Composable
+fun DownloadsPanel(
+    modifier: Modifier,
+    downloads: List<DlEntry>,
+    activeProgress: Float,
+    onStopDownloads: () -> Unit,
+    onRetry: (Long) -> Unit,
+    onFindInSearch: (DlEntry) -> Unit,
+    onDismiss: (Long) -> Unit,
+    onClearFinished: () -> Unit,
+    onGoSearch: () -> Unit,
+    onClose: () -> Unit
+) {
+    val active = downloads.firstOrNull { it.status == DlStatus.ACTIVE }
+    val queued = downloads.count { it.status == DlStatus.QUEUED }
+    val done = downloads.count { it.status == DlStatus.DONE }
+    val failed = downloads.count { it.status == DlStatus.FAILED }
+    val finished = downloads.filter { it.status == DlStatus.DONE || it.status == DlStatus.FAILED }
+        .sortedByDescending { it.id }
+
+    Column(modifier) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, "Закрыть") }
+        }
+        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 16.dp)) {
+            // ---------------- Окно загрузок ----------------
+            item {
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "Загрузки",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    if (finished.isNotEmpty()) {
+                        TextButton(onClick = onClearFinished) { Text("Очистить") }
+                    }
+                }
+            }
+            item {
+                Card(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                        if (downloads.isEmpty()) {
+                            Text(
+                                "Загрузок пока нет. Найдите трек в поиске или вставьте ссылку.",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            TextButton(onClick = onGoSearch) { Text("Перейти к поиску") }
+                        } else {
+                            Text(
+                                "Скачивается: ${if (active != null) 1 else 0} · в очереди: $queued · " +
+                                        "готово: $done · ошибок: $failed",
+                                fontSize = 13.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (active != null) {
+                                Spacer(Modifier.height(10.dp))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            active.title,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        if (active.artist.isNotBlank()) {
+                                            Text(
+                                                active.artist,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                fontSize = 12.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                    Text("${activeProgress.toInt()}%", fontSize = 13.sp)
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                LinearProgressIndicator(
+                                    progress = { (activeProgress / 100f).coerceIn(0f, 1f) },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                            if (active != null || queued > 0) {
+                                TextButton(onClick = onStopDownloads) { Text("Остановить всё") }
+                            }
+                        }
+                    }
+                }
+            }
+            items(downloads.filter { it.status == DlStatus.QUEUED }, key = { "q_" + it.id }) { e ->
+                DownloadRow(e, onRetry, onFindInSearch, onDismiss)
+            }
+            items(finished, key = { "f_" + it.id }) { e ->
+                DownloadRow(e, onRetry, onFindInSearch, onDismiss)
+            }
+        }
+    }
+}
+
+/** До 4 случайных обложек из треков плейлиста; набор не меняется, пока не изменится состав. */
+@Composable
+fun rememberRandomCovers(list: List<Track>): List<java.io.File> =
+    remember(list.map { it.file.absolutePath }) {
+        list.mapNotNull { it.cover }.shuffled().take(4)
+    }
+
+/**
+ * Иконка плейлиста из обложек его треков:
+ * 1 — одна обложка на весь квадрат; 2 — две вертикальные половины;
+ * 3 — одна большая слева и две справа; 4 и больше — сетка 2x2.
+ */
+@Composable
+fun PlaylistCover(
+    covers: List<java.io.File>,
+    modifier: Modifier = Modifier.size(140.dp),
+    corner: androidx.compose.ui.unit.Dp = 16.dp
+) {
+    val shown = covers.take(4)
+    if (shown.size <= 1) {
+        Cover(shown.firstOrNull(), modifier, corner = corner, iconSize = 48.dp)
+        return
+    }
+    val gap = 2.dp
+    Box(modifier.clip(RoundedCornerShape(corner)).background(MaterialTheme.colorScheme.surface)) {
+        when (shown.size) {
+            2 -> Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                for (f in shown) Cover(f, Modifier.weight(1f).fillMaxHeight(), corner = 0.dp, iconSize = 28.dp)
+            }
+            3 -> Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                Cover(shown[0], Modifier.weight(1f).fillMaxHeight(), corner = 0.dp, iconSize = 28.dp)
+                Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap)) {
+                    Cover(shown[1], Modifier.weight(1f).fillMaxWidth(), corner = 0.dp, iconSize = 24.dp)
+                    Cover(shown[2], Modifier.weight(1f).fillMaxWidth(), corner = 0.dp, iconSize = 24.dp)
+                }
+            }
+            else -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(gap)) {
+                for (r in 0..1) {
+                    Row(
+                        Modifier.weight(1f).fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(gap)
+                    ) {
+                        for (c in 0..1) {
+                            Cover(shown[r * 2 + c], Modifier.weight(1f).fillMaxHeight(), corner = 0.dp, iconSize = 24.dp)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlaylistCard(
+    name: String,
+    count: Int,
+    covers: List<java.io.File>,
+    onOpen: () -> Unit,
+    onPlay: () -> Unit
+) {
+    Column(Modifier.width(140.dp).clickable(onClick = onOpen)) {
+        Box {
+            PlaylistCover(covers)
+            FilledIconButton(
+                onClick = onPlay,
+                enabled = count > 0,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp).size(40.dp)
+            ) { Icon(Icons.Rounded.PlayArrow, "Играть") }
+        }
+        Text(
+            name,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(top = 6.dp)
+        )
+        Text(
+            "$count ${trackWord(count)}",
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+fun trackWord(n: Int): String {
+    val m100 = n % 100
+    val m10 = n % 10
+    return when {
+        m100 in 11..14 -> "треков"
+        m10 == 1 -> "трек"
+        m10 in 2..4 -> "трека"
+        else -> "треков"
+    }
+}
+
+@Composable
+private fun DownloadRow(
+    e: DlEntry,
+    onRetry: (Long) -> Unit,
+    onFindInSearch: (DlEntry) -> Unit,
+    onDismiss: (Long) -> Unit
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 20.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        Box(Modifier.size(28.dp).padding(top = 2.dp), contentAlignment = Alignment.Center) {
+            when (e.status) {
+                DlStatus.DONE -> Icon(
+                    Icons.Rounded.CheckCircle, "Скачано",
+                    tint = MaterialTheme.colorScheme.primary
+                )
+                DlStatus.FAILED -> Icon(
+                    Icons.Rounded.ErrorOutline, "Ошибка",
+                    tint = MaterialTheme.colorScheme.error
+                )
+                else -> Icon(
+                    Icons.Rounded.Schedule, "В очереди",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(e.title, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 14.sp)
+            if (e.artist.isNotBlank()) {
+                Text(
+                    e.artist,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (e.status == DlStatus.QUEUED) {
+                Text("В очереди", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (e.status == DlStatus.FAILED) {
+                Text(
+                    e.error ?: "Не удалось скачать",
+                    fontSize = 12.sp,
+                    maxLines = 4,
+                    overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.error
+                )
+                Row {
+                    if (e.searchQuery.isNotBlank()) {
+                        TextButton(onClick = { onFindInSearch(e) }) {
+                            Icon(Icons.Rounded.Search, null, Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Найти в поиске")
+                        }
+                    }
+                    TextButton(onClick = { onRetry(e.id) }) {
+                        Icon(Icons.Rounded.Refresh, null, Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Повторить")
+                    }
+                }
+            }
+        }
+        IconButton(onClick = { onDismiss(e.id) }) {
+            Icon(Icons.Rounded.Close, "Убрать", Modifier.size(20.dp))
+        }
+    }
+}
+
+/**
+ * Выбор, куда импортировать: в общую библиотеку или в плейлист (существующий или новый).
+ * onChoose(null) — в библиотеку, onChoose(имя) — в плейлист.
+ */
+@Composable
+fun ImportDestinationDialog(
+    playlists: List<String>,
+    onChoose: (String?) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var newName by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Куда импортировать?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedButton(onClick = { onChoose(null) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("В библиотеку")
+                }
+                if (playlists.isNotEmpty()) {
+                    Text(
+                        "или в плейлист:",
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Column(Modifier.heightIn(max = 180.dp).verticalScroll(rememberScrollState())) {
+                        playlists.forEach { p ->
+                            TextButton(
+                                onClick = { onChoose(p) },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text(p, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = newName,
+                    onValueChange = { newName = it },
+                    label = { Text("Новый плейлист") },
+                    singleLine = true,
+                    modifier = Modifier.trackTextFocus().fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = newName.isNotBlank(),
+                onClick = { onChoose(newName.trim()) }
+            ) { Text("Создать и импортировать") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } }
+    )
+}

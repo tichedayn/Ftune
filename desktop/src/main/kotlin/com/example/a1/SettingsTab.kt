@@ -1,0 +1,346 @@
+package com.example.a1
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.draw.alpha
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.TableChart
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+fun formatSize(bytes: Long): String = when {
+    bytes >= 1L shl 30 -> "%.1f ГБ".format(bytes / (1L shl 30).toDouble())
+    bytes >= 1L shl 20 -> "%.1f МБ".format(bytes / (1L shl 20).toDouble())
+    bytes >= 1L shl 10 -> "%.0f КБ".format(bytes / 1024.0)
+    else -> "$bytes Б"
+}
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
+    )
+}
+
+@Composable
+private fun ExportButton(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    OutlinedButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 3.dp)
+    ) {
+        Icon(icon, null)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title)
+            Text(subtitle, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+fun SettingsTab(
+    modifier: Modifier,
+    dark: Boolean,
+    onToggleTheme: () -> Unit,
+    trayOnClose: Boolean,
+    onTrayOnClose: (Boolean) -> Unit,
+    copyToMusic: Boolean,
+    onCopyToMusic: (Boolean) -> Unit,
+    globalHotkeys: Boolean,
+    onGlobalHotkeys: (Boolean) -> Unit,
+    onAddTracks: () -> Unit,
+    trackCount: Int,
+    totalBytes: Long,
+    markedCount: Int,
+    exporting: Boolean,
+    exportMessage: String?,
+    onExport: (ExportFormat) -> Unit,
+    onImportZip: () -> Unit,
+    onImportCollection: () -> Unit,
+    importMessage: String?,
+    onClearMarks: () -> Unit
+) {
+    Column(modifier.verticalScroll(rememberScrollState())) {
+        SectionTitle("Оформление")
+        ListItem(
+            headlineContent = { Text("Тёмная тема") },
+            trailingContent = { Switch(checked = dark, onCheckedChange = { onToggleTheme() }) }
+        )
+
+        ListItem(
+            headlineContent = { Text("Закрытие в трей") },
+            supportingContent = { Text("Крестик прячет окно, музыка играет. Выход — в трее") },
+            trailingContent = { Switch(checked = trayOnClose, onCheckedChange = onTrayOnClose) }
+        )
+
+        HorizontalDivider()
+        ListItem(
+            headlineContent = { Text("Горячие клавиши") },
+            supportingContent = { Text(if (globalHotkeys) "Включены" else "Выключены. Включите, чтобы сочетания заработали") },
+            trailingContent = { Switch(checked = globalHotkeys, onCheckedChange = onGlobalHotkeys) }
+        )
+        HotkeySettings(active = globalHotkeys)
+
+        HorizontalDivider()
+        SectionTitle("Свои треки")
+        ListItem(
+            headlineContent = { Text("Добавить треки") },
+            supportingContent = { Text("mp3, m4a, flac, ogg, wav… Обложка и автор — из тегов") },
+            modifier = Modifier.clickable(onClick = onAddTracks)
+        )
+
+        HorizontalDivider()
+        SectionTitle("Загрузки")
+        ListItem(
+            headlineContent = { Text("Копия в «Музыка»") },
+            supportingContent = { Text("Каждый трек копируется в «Музыка/TubeAudio»") },
+            trailingContent = { Switch(checked = copyToMusic, onCheckedChange = onCopyToMusic) }
+        )
+
+        HorizontalDivider()
+        SectionTitle("Экспорт")
+        Text(
+            "Треков: $trackCount · ${formatSize(totalBytes)}",
+            fontSize = 13.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp)
+        )
+        Spacer(Modifier.height(8.dp))
+        val canExport = trackCount > 0 && !exporting
+        ExportButton(
+            Icons.Rounded.Archive, "ZIP",
+            "Треки, обложки, плейлисты, история, настройки", canExport
+        ) { onExport(ExportFormat.ZIP) }
+        ExportButton(
+            Icons.Rounded.Code, "JSON",
+            "Список со ссылками и плейлистами, без аудио", canExport
+        ) { onExport(ExportFormat.JSON) }
+        ExportButton(
+            Icons.Rounded.TableChart, "CSV",
+            "Таблица для Excel", canExport
+        ) { onExport(ExportFormat.CSV) }
+        if (exporting) {
+            Spacer(Modifier.height(8.dp))
+            LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 20.dp))
+            Text(
+                "Экспорт… ZIP с большой библиотекой может идти долго",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
+            )
+        }
+        exportMessage?.let {
+            Text(
+                it,
+                fontSize = 13.sp,
+                color = if (it.startsWith("Ошибка")) MaterialTheme.colorScheme.error
+                else MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
+            )
+        }
+
+        HorizontalDivider(Modifier.padding(top = 12.dp))
+        SectionTitle("Импорт")
+        ExportButton(
+            Icons.Rounded.Archive, "Импорт ZIP",
+            "Архив из экспорта; существующие треки не заменяются",
+            !exporting, onImportZip
+        )
+        ExportButton(
+            Icons.Rounded.Link, "Плейлист / канал / файл",
+            "Ссылка (YouTube, Яндекс, Spotify, SoundCloud…) или файл M3U / JSON / CSV / TXT",
+            !exporting, onImportCollection
+        )
+        importMessage?.let {
+            Text(
+                it,
+                fontSize = 13.sp,
+                color = if (it.startsWith("Ошибка")) MaterialTheme.colorScheme.error
+                else MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
+            )
+        }
+
+        HorizontalDivider(Modifier.padding(top = 12.dp))
+        SectionTitle("Отметки «скачано»")
+        ListItem(
+            headlineContent = { Text("Отметки: $markedCount") },
+            supportingContent = { Text("Сбрасываются только галочки, файлы целы") },
+            trailingContent = {
+                IconButtonWithIcon(enabled = markedCount > 0, onClick = onClearMarks)
+            }
+        )
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun IconButtonWithIcon(enabled: Boolean, onClick: () -> Unit) {
+    IconButton(onClick = onClick, enabled = enabled) {
+        Icon(Icons.Rounded.DeleteSweep, "Сбросить отметки")
+    }
+}
+
+// ====================== Горячие клавиши ======================
+
+@Composable
+private fun HotkeySettings(active: Boolean) {
+    // что назначаем прямо сейчас: действие + область
+    var capturing by remember { mutableStateOf<Pair<HotkeyAction, HotkeyScope>?>(null) }
+    // счётчик, чтобы перечитать сочетания после изменения
+    var version by remember { mutableStateOf(0) }
+
+    // забыли про поле — через 10 секунд назначение само отменяется
+    LaunchedEffect(capturing) {
+        val c = capturing ?: return@LaunchedEffect
+        delay(10_000)
+        if (capturing == c) {
+            Hotkeys.endCapture()
+            capturing = null
+        }
+    }
+    DisposableEffect(Unit) { onDispose { Hotkeys.endCapture() } }
+
+    fun start(action: HotkeyAction, scope: HotkeyScope) {
+        capturing = action to scope
+        Hotkeys.beginCapture(scope) { cap ->
+            when (cap) {
+                Capture.Cancel -> capturing = null
+                Capture.Clear -> {
+                    capturing = null
+                    Hotkeys.setChord(action, scope, null)
+                    version++
+                }
+                is Capture.Bad -> Toaster.show(cap.reason) // назначение продолжается
+                is Capture.Picked -> {
+                    capturing = null
+                    val other = Hotkeys.conflict(cap.chord, scope, action)
+                    if (other != null) {
+                        Toaster.show("Уже занято: «${other.label}»")
+                    } else {
+                        Hotkeys.setChord(action, scope, cap.chord)
+                        version++
+                    }
+                }
+            }
+        }
+    }
+
+    Column(Modifier.padding(horizontal = 20.dp)) {
+        Text(
+            "Нажмите на поле, затем на любую клавишу или сочетание. Backspace — убрать, Esc — отмена. " +
+                "«В окне» — пока приложение открыто, «Везде» — и при свёрнутом окне " +
+                "(Win и медиаклавиши ловятся только в «Везде»). Не берите сочетания, занятые Windows.",
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(bottom = 8.dp)
+        )
+        for (action in HotkeyAction.values()) {
+            Text(action.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 8.dp))
+            Spacer(Modifier.height(4.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                for (scope in HotkeyScope.values()) {
+                    val isCapturing = capturing == (action to scope)
+                    val chord = remember(version, action, scope) { Hotkeys.chordFor(action, scope) }
+                    HotkeyField(
+                        caption = if (scope == HotkeyScope.WINDOW) "В окне" else "Везде",
+                        chord = chord,
+                        capturing = isCapturing,
+                        dimmed = !active,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            if (isCapturing) {
+                                Hotkeys.endCapture()
+                                capturing = null
+                            } else start(action, scope)
+                        }
+                    )
+                }
+            }
+        }
+        TextButton(
+            onClick = { Hotkeys.endCapture(); capturing = null; Hotkeys.resetDefaults(); version++ },
+            modifier = Modifier.padding(top = 6.dp)
+        ) { Text("Сбросить всё") }
+    }
+}
+
+/** Поле с сочетанием. Клик — ждём нажатие (его ловит Hotkeys на уровне AWT, фокус поля не нужен). */
+@Composable
+private fun HotkeyField(
+    caption: String,
+    chord: Chord?,
+    capturing: Boolean,
+    dimmed: Boolean,
+    modifier: Modifier,
+    onClick: () -> Unit
+) {
+    Column(modifier.alpha(if (dimmed && !capturing) 0.55f else 1f)) {
+        Text(caption, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(2.dp))
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = if (capturing) MaterialTheme.colorScheme.primaryContainer
+            else MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp),
+            border = BorderStroke(
+                1.dp,
+                if (capturing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+            ),
+            modifier = Modifier.fillMaxWidth().height(40.dp).clickable(onClick = onClick)
+        ) {
+            Box(Modifier.padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) {
+                Text(
+                    when {
+                        capturing -> "Нажмите клавишу…"
+                        chord == null -> "нет"
+                        else -> chord.label()
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    fontSize = 13.sp,
+                    fontWeight = if (chord != null && !capturing) FontWeight.Medium else FontWeight.Normal,
+                    color = if (chord == null && !capturing) MaterialTheme.colorScheme.onSurfaceVariant
+                    else MaterialTheme.colorScheme.onSurface
+                )
+            }
+        }
+    }
+}
