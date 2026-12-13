@@ -6,8 +6,8 @@ plugins {
     id("org.jetbrains.compose") version "1.8.2"
 }
 
-group = "com.example.a1"
-version = "1.0.0"
+group = "dev.ftune.player"
+version = "1.0.1"
 
 // JavaFX Media (встроенный проигрыватель mp3/m4a/wav): нативные библиотеки под текущую ОС
 val fxVersion = "21.0.5"
@@ -23,6 +23,7 @@ val fxPlatform: String = run {
 }
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
     implementation(compose.desktop.currentOs)
     implementation(compose.material3)
     implementation("org.jetbrains.compose.material:material-icons-extended:1.7.3")
@@ -43,6 +44,7 @@ dependencies {
     implementation("org.jflac:jflac-codec:1.5.2")                 // flac
     implementation("net.jthink:jaudiotagger:3.0.1")               // теги и обложки своих треков
     implementation("com.github.kwhat:jnativehook:2.2.2")          // глобальные горячие клавиши
+    implementation("net.java.dev.jna:jna:5.14.0")                 // цвет системного заголовка окна (DWM)
 
     // Необязательный запасной движок: используется, только если VLC установлен (webm/opus и т.п.)
     implementation("uk.co.caprica:vlcj:4.8.3")
@@ -50,13 +52,13 @@ dependencies {
 
 compose.desktop {
     application {
-        mainClass = "com.example.a1.MainKt"
+        mainClass = "dev.ftune.player.MainKt"
         jvmArgs += listOf("-Dfile.encoding=UTF-8")
 
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe, TargetFormat.Dmg, TargetFormat.Deb)
             packageName = "Ftune"
-            packageVersion = "1.0.0"
+            packageVersion = project.version.toString()
             description = "Ftune music player"
 
             includeAllModules = true
@@ -75,4 +77,13 @@ compose.desktop {
             }
         }
     }
+}
+
+kotlin.sourceSets.getByName("main").kotlin.srcDir("../shared/src/main/kotlin")
+kotlin.sourceSets.getByName("test").kotlin.srcDir("../shared/src/test/kotlin")
+
+tasks.processResources {
+    val appVersion = project.version.toString()
+    inputs.property("version", appVersion)
+    filesMatching("version.properties") { expand("version" to appVersion) }
 }

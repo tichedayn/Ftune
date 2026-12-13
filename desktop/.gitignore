@@ -1,6 +1,18 @@
+# Gradle / Kotlin
 .gradle/
-build/
-.idea/
 .kotlin/
-*.iml
+build/
+out/
 local.properties
+
+# IDE
+.idea/
+*.iml
+.DS_Store
+
+# Логи и готовые установщики
+*.log
+*.msi
+*.exe
+*.dmg
+*.deb

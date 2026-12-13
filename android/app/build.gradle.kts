@@ -4,21 +4,21 @@ plugins {
 }
 
 android {
-    compileOptions { isCoreLibraryDesugaringEnabled = true }
-    namespace = "com.example.a1"
+    namespace = "dev.ftune.player"
     compileSdk {
         version = release(37)
     }
 
     defaultConfig {
-        applicationId = "com.example.a1"
+        applicationId = "dev.ftune.player"
         minSdk = 24
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 101
+        versionName = "1.0.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86") }}
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
+    }
     packaging { jniLibs { useLegacyPackaging = true } }
 
     buildTypes {
@@ -34,8 +34,13 @@ android {
         targetCompatibility = JavaVersion.VERSION_11
         isCoreLibraryDesugaringEnabled = true
     }
+    sourceSets {
+        getByName("main") { kotlin.directories.add("../../shared/src/main/kotlin") }
+        getByName("test") { kotlin.directories.add("../../shared/src/test/kotlin") }
+    }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
@@ -46,7 +51,7 @@ dependencies {
     // HTML parsing
     implementation("org.jsoup:jsoup:1.18.3")
 
-// JSON
+    // JSON
     implementation("org.json:json:20240303")
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)
@@ -56,6 +61,7 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     testImplementation(libs.junit)
+    testImplementation("org.json:json:20240303")
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.espresso.core)
@@ -66,4 +72,5 @@ dependencies {
     implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.26.5")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")
-    implementation("androidx.media3:media3-exoplayer:1.4.1")}
+    implementation("androidx.media3:media3-exoplayer:1.4.1")
+}

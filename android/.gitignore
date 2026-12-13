@@ -1,15 +1,20 @@
-*.iml
-.gradle
+# Gradle / Kotlin
+.gradle/
+.kotlin/
+build/
 /local.properties
-/.idea/caches
-/.idea/libraries
-/.idea/modules.xml
-/.idea/workspace.xml
-/.idea/navEditor.xml
-/.idea/assetWizardSettings.xml
+
+# IDE
+.idea/
+*.iml
 .DS_Store
-/build
 /captures
 .externalNativeBuild
 .cxx
-local.properties
+
+# Подпись и сборки — в репозиторий не кладём
+*.jks
+*.keystore
+*.apk
+*.aab
+keystore.properties

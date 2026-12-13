@@ -1,8 +1,5 @@
 # Ftune для ПК (Windows / macOS / Linux)
 
-> Команды сборки в этом файле выполняйте из папки `desktop/` репозитория.
-
-
 Порт Android-приложения 1 в 1 на **Compose Desktop**: тот же Kotlin и тот же Compose-интерфейс, тот же NewPipeExtractor, OkHttp, Jsoup. Из исходников перенесено без изменений: поиск, загрузки (в т.ч. HLS и подбор замены при «not playable»), очередь загрузок, импорт Spotify/SoundCloud/YouTube/M3U/JSON/CSV, экспорт/импорт ZIP, плейлисты, мини- и большой плеер, настройки.
 
 ## Что нового (0.0.9)
@@ -50,7 +47,7 @@ gradlew packageExe     # или packageMsi (Windows), packageDmg (macOS), packag
 |---|---|
 | Библиотека (аудио, обложки .jpg, авторы .txt) | `%APPDATA%\Ftune\music` |
 | Настройки, плейлисты, отметки «скачано» | `%APPDATA%\Ftune\library_store.json` |
-| Копия «в Музыку» (настройка включена по умолчанию, как на телефоне) | `Музыка\TubeAudio` |
+| Копия «в Музыку» (настройка включена по умолчанию, как на телефоне) | `Музыка\Ftune` |
 
 На macOS: `~/Library/Application Support/Ftune`, на Linux: `~/.local/share/Ftune`.
 
