@@ -1,0 +1,361 @@
+package dev.ftune.player
+
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.TableChart
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+fun formatSize(bytes: Long): String = when {
+    bytes >= 1L shl 30 -> "%.1f ГБ".format(bytes / (1L shl 30).toDouble())
+    bytes >= 1L shl 20 -> "%.1f МБ".format(bytes / (1L shl 20).toDouble())
+    bytes >= 1L shl 10 -> "%.0f КБ".format(bytes / 1024.0)
+    else -> "$bytes Б"
+}
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
+    )
+}
+
+@Composable
+private fun ExportButton(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    OutlinedButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 3.dp)
+    ) {
+        Icon(icon, null)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title)
+            Text(subtitle, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+fun SettingsTab(
+    modifier: Modifier,
+    dark: Boolean,
+    onToggleTheme: () -> Unit,
+    theme: String,
+    onSetTheme: (String) -> Unit,
+    copyToMusic: Boolean,
+    onCopyToMusic: (Boolean) -> Unit,
+    onAddTracks: () -> Unit,
+    trackCount: Int,
+    totalBytes: Long,
+    markedCount: Int,
+    exporting: Boolean,
+    exportMessage: String?,
+    onExport: (ExportFormat) -> Unit,
+    onImportZip: () -> Unit,
+    onImportCollection: () -> Unit,
+    importMessage: String?,
+    onClearMarks: () -> Unit,
+    onResetAll: (wipeTracks: Boolean) -> Unit = {}
+) {
+    var resetDialog by remember { mutableStateOf(false) }
+    var aboutOpen by remember { mutableStateOf(false) }
+    var themesOpen by remember { mutableStateOf(false) }
+    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+    Column(modifier.verticalScroll(rememberScrollState())) {
+        SectionTitle("Оформление")
+        ListItem(
+            headlineContent = { Text("Тёмная тема") },
+            trailingContent = { Switch(checked = dark, onCheckedChange = { onToggleTheme() }) }
+        )
+        OutlinedButton(
+            onClick = { themesOpen = true },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+        ) {
+            Text("Тема оформления: ${AppTheme.byId(theme).title}")
+        }
+        if (themesOpen) {
+            AlertDialog(
+                onDismissRequest = { themesOpen = false },
+                title = { Text("Тема оформления") },
+                text = {
+                    Column(
+                        Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        AppTheme.values().toList().chunked(2).forEach { rowThemes ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                rowThemes.forEach { t ->
+                                    ThemeCard(t, selected = AppTheme.byId(theme) == t, dark = dark, modifier = Modifier.weight(1f)) {
+                                        onSetTheme(t.id)
+                                    }
+                                }
+                                repeat(2 - rowThemes.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                        }
+                    }
+                },
+                confirmButton = { TextButton(onClick = { themesOpen = false }) { Text("Готово") } }
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+
+        HorizontalDivider()
+        SectionTitle("Загрузки")
+        ListItem(
+            headlineContent = { Text("Копировать в папку «Музыка»") },
+            supportingContent = { Text("Скачанные треки появятся в плеере телефона (Android 10+)") },
+            trailingContent = { Switch(checked = copyToMusic, onCheckedChange = onCopyToMusic) }
+        )
+
+        HorizontalDivider()
+        SectionTitle("Свои треки")
+        ListItem(
+            headlineContent = { Text("Добавить треки с устройства…") },
+            supportingContent = { Text("Один или несколько файлов: mp3, m4a, flac, ogg, wav… Обложка и исполнитель берутся из тегов") },
+            modifier = Modifier.clickable(onClick = onAddTracks)
+        )
+
+        HorizontalDivider()
+        SectionTitle("Экспорт")
+        Text(
+            "Треков: $trackCount · ${formatSize(totalBytes)}",
+            fontSize = 13.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp)
+        )
+        Spacer(Modifier.height(8.dp))
+        val canExport = trackCount > 0 && !exporting
+        ExportButton(
+            Icons.Rounded.Archive, "ZIP",
+            "Всё в одном архиве: треки, обложки, авторы, настройки, плейлисты и история", canExport
+        ) { onExport(ExportFormat.ZIP) }
+        ExportButton(
+            Icons.Rounded.Code, "JSON",
+            "Список треков со ссылками и плейлистами (без аудио)", canExport
+        ) { onExport(ExportFormat.JSON) }
+        ExportButton(
+            Icons.Rounded.TableChart, "CSV",
+            "Таблица для Excel / Google Таблиц", canExport
+        ) { onExport(ExportFormat.CSV) }
+        if (exporting) {
+            Spacer(Modifier.height(8.dp))
+            LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 20.dp))
+            Text(
+                "Экспорт… для ZIP с большой библиотекой это может занять время",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
+            )
+        }
+        exportMessage?.let {
+            Text(
+                it,
+                fontSize = 13.sp,
+                color = if (it.startsWith("Ошибка")) MaterialTheme.colorScheme.error
+                else MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
+            )
+        }
+
+        HorizontalDivider(Modifier.padding(top = 12.dp))
+        SectionTitle("Импорт")
+        ExportButton(
+            Icons.Rounded.Archive, "Импортировать ZIP",
+            "Архив, созданный экспортом: вместе с треками вернутся настройки, плейлисты и история. Существующие треки не заменяются",
+            !exporting, onImportZip
+        )
+        ExportButton(
+            Icons.Rounded.Link, "Плейлист / канал / файл",
+            "Ссылка (YouTube, Яндекс Музыка, Spotify, SoundCloud…) или файл M3U / JSON / CSV / TXT",
+            !exporting, onImportCollection
+        )
+        importMessage?.let {
+            Text(
+                it,
+                fontSize = 13.sp,
+                color = if (it.startsWith("Ошибка")) MaterialTheme.colorScheme.error
+                else MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
+            )
+        }
+
+        HorizontalDivider(Modifier.padding(top = 12.dp))
+        SectionTitle("Отметки «скачано»")
+        ListItem(
+            headlineContent = { Text("Отмечено в списках: $markedCount") },
+            supportingContent = { Text("Сами файлы не удаляются, сбрасываются только галочки в поиске и плейлистах") },
+            trailingContent = {
+                IconButtonWithIcon(enabled = markedCount > 0, onClick = onClearMarks)
+            }
+        )
+
+        HorizontalDivider()
+        SectionTitle("Сброс")
+        ListItem(
+            headlineContent = { Text("Сбросить всё…", color = MaterialTheme.colorScheme.error) },
+            supportingContent = { Text("Настройки, плейлисты, история, отметки и запомненный трек. Потребуется подтверждение") },
+            modifier = Modifier.clickable { resetDialog = true }
+        )
+
+        HorizontalDivider()
+        SectionTitle("Таймер сна")
+        SleepTimerItem()
+
+        HorizontalDivider()
+        SectionTitle("О приложении")
+        ListItem(
+            headlineContent = { Text("${AppInfo.NAME} ${AppInfo.VERSION}") },
+            supportingContent = { Text("Что нового, сведения, компоненты и лицензии") },
+            modifier = Modifier.clickable { aboutOpen = true }
+        )
+        ListItem(
+            headlineContent = { Text("Telegram: @${AppInfo.TELEGRAM_HANDLE}") },
+            supportingContent = { Text("Вопросы, ошибки и предложения") },
+            modifier = Modifier.clickable { uriHandler.openUri(AppInfo.TELEGRAM_URL) }
+        )
+        Spacer(Modifier.height(24.dp))
+    }
+
+    if (aboutOpen) AboutDialog(onDismiss = { aboutOpen = false })
+
+    if (resetDialog) {
+        var wipe by remember { mutableStateOf(false) }
+        var typed by remember { mutableStateOf("") }
+        val word = "СБРОС"
+        AlertDialog(
+            onDismissRequest = { resetDialog = false },
+            title = { Text("Сбросить всё?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Вернутся настройки по умолчанию, пропадут плейлисты, история, отметки «скачано» и запомненный трек. Это нельзя отменить.")
+                    Row(
+                        Modifier.fillMaxWidth().clickable { wipe = !wipe },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(checked = wipe, onCheckedChange = { wipe = it })
+                        Text(
+                            if (trackCount > 0) "Ещё и удалить все треки ($trackCount, ${formatSize(totalBytes)})"
+                            else "Ещё и удалить все треки",
+                            color = if (wipe) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    OutlinedTextField(
+                        value = typed,
+                        onValueChange = { typed = it },
+                        label = { Text("Для подтверждения введите $word") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = typed.trim().equals(word, ignoreCase = true),
+                    onClick = {
+                        resetDialog = false
+                        onResetAll(wipe)
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                ) { Text("Сбросить") }
+            },
+            dismissButton = { TextButton(onClick = { resetDialog = false }) { Text("Отмена") } }
+        )
+    }
+}
+
+@Composable
+private fun IconButtonWithIcon(enabled: Boolean, onClick: () -> Unit) {
+    IconButton(onClick = onClick, enabled = enabled) {
+        Icon(Icons.Rounded.DeleteSweep, "Сбросить отметки")
+    }
+}
+
+
+/** Карточка выбора темы: миниатюра в цветах темы (фон, плашка играющего трека, три акцента), название, описание. */
+@Composable
+private fun ThemeCard(theme: AppTheme, selected: Boolean, dark: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val scheme = appColorScheme(theme, dark, androidx.compose.ui.platform.LocalContext.current)
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
+    val line = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+    Column(
+        modifier.clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceColorAtElevation(2.dp))
+            .border(androidx.compose.foundation.BorderStroke(if (selected) 2.dp else 1.dp, line), shape)
+            .clickable(onClick = onClick)
+            .padding(10.dp)
+    ) {
+        val inner = androidx.compose.foundation.shape.RoundedCornerShape(10.dp)
+        Box(
+            Modifier.fillMaxWidth().height(64.dp).clip(inner).background(scheme.surface)
+                .border(1.dp, scheme.outlineVariant, inner)
+                .padding(8.dp)
+        ) {
+            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                val pill = androidx.compose.foundation.shape.RoundedCornerShape(8.dp)
+                Box(
+                    Modifier.fillMaxWidth().height(16.dp).clip(pill)
+                        .background(scheme.primary.copy(alpha = 0.18f))
+                        .border(1.dp, scheme.primary.copy(alpha = 0.6f), pill)
+                )
+                Box(
+                    Modifier.fillMaxWidth(0.7f).height(6.dp)
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(3.dp))
+                        .background(scheme.onSurface.copy(alpha = 0.25f))
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    for (c in listOf(scheme.primary, scheme.secondary, scheme.tertiary)) {
+                        Box(Modifier.size(12.dp).clip(androidx.compose.foundation.shape.CircleShape).background(c))
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                theme.title, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
+            )
+            if (selected) Icon(
+                Icons.Rounded.Check, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary
+            )
+        }
+        Text(
+            theme.description, fontSize = 11.sp, maxLines = 2,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}

@@ -23,5 +23,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "1"
+rootProject.name = "ftune-android"
 include(":app")
