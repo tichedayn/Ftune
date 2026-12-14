@@ -180,7 +180,7 @@ fun ResultRow(
         }
         if (status != RowStatus.DONE) {
             IconButton(enabled = enabled, onClick = onDownload ?: onClick) {
-                Icon(Icons.Rounded.Download, "Скачать")
+                Icon(Icons.Rounded.Download, tr("Скачать"))
             }
         } else {
             Spacer(Modifier.width(8.dp))
@@ -264,10 +264,10 @@ fun TrackRow(
         if (!selectionMode) {
             Box {
                 val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
-                IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Меню") }
+                IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, tr("Меню")) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(
-                        text = { Text("Играть следующим") },
+                        text = { Text(tr("Играть следующим")) },
                         leadingIcon = { Icon(Icons.Rounded.SkipNext, null) },
                         onClick = {
                             menu = false
@@ -275,7 +275,7 @@ fun TrackRow(
                         }
                     )
                     DropdownMenuItem(
-                        text = { Text("В плейлист…") },
+                        text = { Text(tr("В плейлист…")) },
                         leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, null) },
                         onClick = {
                             menu = false
@@ -283,7 +283,7 @@ fun TrackRow(
                         }
                     )
                     DropdownMenuItem(
-                        text = { Text("Копировать название") },
+                        text = { Text(tr("Копировать название")) },
                         onClick = {
                             menu = false
                             val name = listOf(track.artist, track.title).filter { it.isNotEmpty() }.joinToString(" — ")
@@ -291,7 +291,7 @@ fun TrackRow(
                         }
                     )
                     DropdownMenuItem(
-                        text = { Text("Изменить…") },
+                        text = { Text(tr("Изменить…")) },
                         leadingIcon = { Icon(Icons.Rounded.Edit, null) },
                         onClick = {
                             menu = false
@@ -299,7 +299,7 @@ fun TrackRow(
                         }
                     )
                     DropdownMenuItem(
-                        text = { Text("Удалить") },
+                        text = { Text(tr("Удалить")) },
                         leadingIcon = { Icon(Icons.Rounded.Delete, null) },
                         onClick = {
                             menu = false

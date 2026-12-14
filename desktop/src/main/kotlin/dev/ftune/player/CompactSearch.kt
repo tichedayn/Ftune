@@ -101,7 +101,7 @@ fun CompactSearchField(
                 Modifier.size(22.dp).clip(CircleShape).clickable { onValueChange("") },
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Rounded.Close, "Очистить", Modifier.size(14.dp), tint = scheme.onSurfaceVariant)
+                Icon(Icons.Rounded.Close, tr("Очистить"), Modifier.size(14.dp), tint = scheme.onSurfaceVariant)
             }
         }
     }

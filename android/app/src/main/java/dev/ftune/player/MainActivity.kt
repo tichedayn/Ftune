@@ -1121,7 +1121,7 @@ fun Screen(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            TextButton(onClick = stopDownloads) { Text("Остановить") }
+                            TextButton(onClick = stopDownloads) { Text(tr("Остановить")) }
                         }
                         LinearProgressIndicator(
                             progress = { (activeProgress / 100f).coerceIn(0f, 1f) },
@@ -1152,6 +1152,8 @@ fun Screen(
                         tab = 1
                     },
                     onPlayPlaylist = playPlaylist,
+                    onRenamePlaylist = { g -> activeGroup = g; renameText = g; renameGroupDialog = true },
+                    onDeletePlaylist = { g -> activeGroup = g; deleteGroupDialog = true },
                     onCreatePlaylist = { name ->
                         store.addToGroup(name, emptyList())
                         groups = store.groups()
@@ -1170,7 +1172,7 @@ fun Screen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             IconButton(onClick = { libSel = emptySet() }) {
-                                Icon(Icons.Rounded.Close, "Отмена")
+                                Icon(Icons.Rounded.Close, tr("Отмена"))
                             }
                             Text(
                                 "Выбрано: ${libSel.size}",
@@ -1179,11 +1181,11 @@ fun Screen(
                             )
                             IconButton(onClick = {
                                 libSel = shownTracks.map { it.file.absolutePath }.toSet()
-                            }) { Icon(Icons.Rounded.SelectAll, "Выбрать все") }
+                            }) { Icon(Icons.Rounded.SelectAll, tr("Выбрать все")) }
                             IconButton(onClick = {
                                 newGroupName = ""
                                 groupTargets = tracks.filter { it.file.absolutePath in libSel }.map { it.title }
-                            }) { Icon(Icons.Rounded.CreateNewFolder, "В плейлист") }
+                            }) { Icon(Icons.Rounded.CreateNewFolder, tr("В плейлист")) }
                             activeGroup?.let { g ->
                                 TextButton(onClick = {
                                     store.removeFromGroup(
@@ -1192,10 +1194,10 @@ fun Screen(
                                     )
                                     groups = store.groups()
                                     libSel = emptySet()
-                                }) { Text("Из плейлиста") }
+                                }) { Text(tr("Из плейлиста")) }
                             }
                             IconButton(onClick = { confirmDeleteSel = true }) {
-                                Icon(Icons.Rounded.Delete, "Удалить")
+                                Icon(Icons.Rounded.Delete, tr("Удалить"))
                             }
                         }
                     }
@@ -1238,7 +1240,7 @@ fun Screen(
                                 trailingIcon = {
                                     if (libQuery.isNotEmpty()) {
                                         IconButton(onClick = { libQuery = "" }) {
-                                            Icon(Icons.Rounded.Close, "Очистить")
+                                            Icon(Icons.Rounded.Close, tr("Очистить"))
                                         }
                                     }
                                 },
@@ -1247,7 +1249,7 @@ fun Screen(
                             )
                             Box {
                                 IconButton(onClick = { sortMenu = true }) {
-                                    Icon(Icons.Rounded.Sort, "Сортировка")
+                                    Icon(Icons.Rounded.Sort, tr("Сортировка"))
                                 }
                                 DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
                                     LibSort.values().forEach { opt ->
@@ -1291,11 +1293,11 @@ fun Screen(
                             if (g != null) {
                                 Box {
                                     IconButton(onClick = { groupMenu = true }) {
-                                        Icon(Icons.Rounded.MoreVert, "Плейлист")
+                                        Icon(Icons.Rounded.MoreVert, tr("Плейлист"))
                                     }
                                     DropdownMenu(expanded = groupMenu, onDismissRequest = { groupMenu = false }) {
                                         DropdownMenuItem(
-                                            text = { Text("Переименовать") },
+                                            text = { Text(tr("Переименовать")) },
                                             onClick = {
                                                 groupMenu = false
                                                 renameText = g
@@ -1303,7 +1305,7 @@ fun Screen(
                                             }
                                         )
                                         DropdownMenuItem(
-                                            text = { Text("Сменить обложку…") },
+                                            text = { Text(tr("Сменить обложку…")) },
                                             onClick = {
                                                 groupMenu = false
                                                 pickCoverLauncher.launch("image/*")
@@ -1311,7 +1313,7 @@ fun Screen(
                                         )
                                         if (groupCovers.containsKey(g)) {
                                             DropdownMenuItem(
-                                                text = { Text("Сбросить обложку") },
+                                                text = { Text(tr("Сбросить обложку")) },
                                                 onClick = {
                                                     groupMenu = false
                                                     store.clearGroupCover(g)
@@ -1320,7 +1322,7 @@ fun Screen(
                                             )
                                         }
                                         DropdownMenuItem(
-                                            text = { Text("Удалить плейлист") },
+                                            text = { Text(tr("Удалить плейлист")) },
                                             onClick = {
                                                 groupMenu = false
                                                 deleteGroupDialog = true
@@ -1339,13 +1341,13 @@ fun Screen(
                                         "Ничего не найдено по запросу «${libQuery.trim()}»",
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
-                                    TextButton(onClick = { libQuery = "" }) { Text("Сбросить поиск") }
+                                    TextButton(onClick = { libQuery = "" }) { Text(tr("Сбросить поиск")) }
                                 } else if (activeGroup == null) {
                                     Text(
                                         "Пока пусто. Найди музыку во вкладке «Поиск» или вставь ссылку.",
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
-                                    TextButton(onClick = { tab = 2 }) { Text("Перейти к поиску") }
+                                    TextButton(onClick = { tab = 2 }) { Text(tr("Перейти к поиску")) }
                                 } else {
                                     Text(
                                         "В плейлисте пока нет треков. Зажмите трек в библиотеке, чтобы выбрать и добавить.",
@@ -1406,7 +1408,7 @@ fun Screen(
                                     url = it
                                     showSuggestions = true
                                 },
-                                label = { Text("Название песни или ссылка") },
+                                label = { Text(tr("Название песни или ссылка")) },
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                                 keyboardActions = KeyboardActions(onSearch = {
@@ -1419,7 +1421,7 @@ fun Screen(
                                             IconButton(onClick = {
                                                 url = ""
                                                 suggestions = emptyList()
-                                            }) { Icon(Icons.Rounded.Close, "Очистить") }
+                                            }) { Icon(Icons.Rounded.Close, tr("Очистить")) }
                                         }
                                         IconButton(
                                             enabled = url.isNotBlank() && !busy,
@@ -1462,7 +1464,7 @@ fun Screen(
                                 ) {
                                     Icon(Icons.Rounded.Download, null)
                                     Spacer(Modifier.width(8.dp))
-                                    Text("Импортировать плейлист")
+                                    Text(tr("Импортировать плейлист"))
                                 }
                             }
                             if (searching) {
@@ -1570,7 +1572,7 @@ fun Screen(
                                         TextButton(
                                             enabled = !busy,
                                             onClick = { findPlaylistAudio(index) }
-                                        ) { Text("Найти аудио") }
+                                        ) { Text(tr("Найти аудио")) }
                                     }
                                 }
                                 if (statusOf(track.sourceUrl) != RowStatus.DONE) playlistMatches[index]?.forEach { candidate ->
@@ -1633,7 +1635,7 @@ fun Screen(
                                         results = emptyList()
                                         nextPage = null
                                     }) {
-                                        Icon(Icons.Rounded.Close, "Закрыть")
+                                        Icon(Icons.Rounded.Close, tr("Закрыть"))
                                     }
                                 }
                             }
@@ -1663,7 +1665,7 @@ fun Screen(
                                     if (loadingMore) {
                                         CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
                                     } else {
-                                        TextButton(onClick = loadMore) { Text("Показать ещё") }
+                                        TextButton(onClick = loadMore) { Text(tr("Показать ещё")) }
                                     }
                                 }
                             }
@@ -1745,31 +1747,31 @@ fun Screen(
                     selected = tab == 0,
                     onClick = { tab = 0 },
                     icon = { Icon(Icons.Rounded.Home, null) },
-                    label = { Text("Главная") }
+                    label = { Text(tr("Главная")) }
                 )
                 NavigationBarItem(
                     selected = tab == 1,
                     onClick = { tab = 1 },
                     icon = { Icon(Icons.Rounded.LibraryMusic, null) },
-                    label = { Text("Библиотека") }
+                    label = { Text(tr("Библиотека")) }
                 )
                 NavigationBarItem(
                     selected = tab == 2,
                     onClick = { tab = 2 },
                     icon = { Icon(Icons.Rounded.Search, null) },
-                    label = { Text("Поиск") }
+                    label = { Text(tr("Поиск")) }
                 )
                 NavigationBarItem(
                     selected = tab == 4,
                     onClick = { tab = 4 },
                     icon = { Icon(Icons.Rounded.History, null) },
-                    label = { Text("История") }
+                    label = { Text(tr("История")) }
                 )
                 NavigationBarItem(
                     selected = tab == 3,
                     onClick = { tab = 3 },
                     icon = { Icon(Icons.Rounded.Settings, null) },
-                    label = { Text("Настройки") }
+                    label = { Text(tr("Настройки")) }
                 )
             }
         }
@@ -1842,7 +1844,7 @@ fun Screen(
                     OutlinedTextField(
                         value = importUrl,
                         onValueChange = { importUrl = it },
-                        label = { Text("Ссылка на коллекцию") },
+                        label = { Text(tr("Ссылка на коллекцию")) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -1892,10 +1894,10 @@ fun Screen(
                             }
                         }
                     }
-                ) { Text("Импортировать") }
+                ) { Text(tr("Импортировать")) }
             },
             dismissButton = {
-                TextButton(onClick = { importDialog = false }) { Text("Закрыть") }
+                TextButton(onClick = { importDialog = false }) { Text(tr("Закрыть")) }
             }
         )
     }
@@ -1914,15 +1916,15 @@ fun Screen(
     toDelete?.let { t ->
         AlertDialog(
             onDismissRequest = { toDelete = null },
-            title = { Text("Удалить трек?") },
+            title = { Text(tr("Удалить трек?")) },
             text = { Text(t.title) },
             confirmButton = {
                 TextButton(onClick = {
                     deleteTracks(listOf(t))
                     toDelete = null
-                }) { Text("Удалить") }
+                }) { Text(tr("Удалить")) }
             },
-            dismissButton = { TextButton(onClick = { toDelete = null }) { Text("Отмена") } }
+            dismissButton = { TextButton(onClick = { toDelete = null }) { Text(tr("Отмена")) } }
         )
     }
 
@@ -1959,9 +1961,9 @@ fun Screen(
                     deleteTracks(victims)
                     libSel = emptySet()
                     confirmDeleteSel = false
-                }) { Text("Удалить") }
+                }) { Text(tr("Удалить")) }
             },
-            dismissButton = { TextButton(onClick = { confirmDeleteSel = false }) { Text("Отмена") } }
+            dismissButton = { TextButton(onClick = { confirmDeleteSel = false }) { Text(tr("Отмена")) } }
         )
     }
 
@@ -1992,7 +1994,7 @@ fun Screen(
                     OutlinedTextField(
                         value = newGroupName,
                         onValueChange = { newGroupName = it },
-                        label = { Text("Новый плейлист") },
+                        label = { Text(tr("Новый плейлист")) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -2006,9 +2008,9 @@ fun Screen(
                         activeGroup = newGroupName.trim()
                         finish()
                     }
-                ) { Text("Создать") }
+                ) { Text(tr("Создать")) }
             },
-            dismissButton = { TextButton(onClick = { groupTargets = emptyList() }) { Text("Отмена") } }
+            dismissButton = { TextButton(onClick = { groupTargets = emptyList() }) { Text(tr("Отмена")) } }
         )
     }
 
@@ -2016,7 +2018,7 @@ fun Screen(
         val old = activeGroup
         AlertDialog(
             onDismissRequest = { renameGroupDialog = false },
-            title = { Text("Переименовать плейлист") },
+            title = { Text(tr("Переименовать плейлист")) },
             text = {
                 OutlinedTextField(
                     value = renameText,
@@ -2037,9 +2039,9 @@ fun Screen(
                         }
                         renameGroupDialog = false
                     }
-                ) { Text("Сохранить") }
+                ) { Text(tr("Сохранить")) }
             },
-            dismissButton = { TextButton(onClick = { renameGroupDialog = false }) { Text("Отмена") } }
+            dismissButton = { TextButton(onClick = { renameGroupDialog = false }) { Text(tr("Отмена")) } }
         )
     }
 
@@ -2056,9 +2058,9 @@ fun Screen(
                     groups = store.groups()
                     activeGroup = null
                     deleteGroupDialog = false
-                }) { Text("Удалить") }
+                }) { Text(tr("Удалить")) }
             },
-            dismissButton = { TextButton(onClick = { deleteGroupDialog = false }) { Text("Отмена") } }
+            dismissButton = { TextButton(onClick = { deleteGroupDialog = false }) { Text(tr("Отмена")) } }
         )
     }
 }

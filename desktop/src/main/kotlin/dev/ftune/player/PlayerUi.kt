@@ -476,7 +476,7 @@ fun FullPlayer(
         ) {
             Row(appear.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onClose) {
-                    Icon(Icons.Rounded.KeyboardArrowDown, "Свернуть", Modifier.size(32.dp))
+                    Icon(Icons.Rounded.KeyboardArrowDown, tr("Свернуть"), Modifier.size(32.dp))
                 }
                 Text(
                     source,
@@ -490,11 +490,11 @@ fun FullPlayer(
                 Box {
                     IconButton(onClick = { menu = true }, enabled = track != null) {
                         val turn by animateFloatAsState(if (menu) 90f else 0f, tween(220))
-                        Icon(Icons.Rounded.MoreVert, "Меню", Modifier.graphicsLayer { rotationZ = turn })
+                        Icon(Icons.Rounded.MoreVert, tr("Меню"), Modifier.graphicsLayer { rotationZ = turn })
                     }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         DropdownMenuItem(
-                            text = { Text("В плейлист…") },
+                            text = { Text(tr("В плейлист…")) },
                             leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, null) },
                             onClick = {
                                 menu = false
@@ -502,7 +502,7 @@ fun FullPlayer(
                             }
                         )
                         DropdownMenuItem(
-                            text = { Text("Изменить…") },
+                            text = { Text(tr("Изменить…")) },
                             leadingIcon = { Icon(Icons.Rounded.Edit, null) },
                             onClick = {
                                 menu = false
@@ -510,7 +510,7 @@ fun FullPlayer(
                             }
                         )
                         DropdownMenuItem(
-                            text = { Text("Открыть расположение") },
+                            text = { Text(tr("Открыть расположение")) },
                             leadingIcon = { Icon(Icons.Rounded.FolderOpen, null) },
                             onClick = {
                                 menu = false
@@ -518,7 +518,7 @@ fun FullPlayer(
                             }
                         )
                         DropdownMenuItem(
-                            text = { Text("Удалить") },
+                            text = { Text(tr("Удалить")) },
                             leadingIcon = { Icon(Icons.Rounded.Delete, null) },
                             onClick = {
                                 menu = false

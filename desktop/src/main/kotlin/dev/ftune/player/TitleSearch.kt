@@ -155,7 +155,7 @@ fun TitleSearch(
                             Box(contentAlignment = Alignment.CenterStart) {
                                 if (query.isEmpty()) {
                                     Text(
-                                        "Название песни или ссылка",
+                                        tr("Название песни или ссылка"),
                                         fontSize = 13.sp,
                                         color = scheme.onSurfaceVariant.copy(alpha = 0.8f),
                                         maxLines = 1,
@@ -189,7 +189,7 @@ fun TitleSearch(
                         },
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Rounded.Close, "Очистить", Modifier.size(14.dp), tint = scheme.onSurfaceVariant)
+                        Icon(Icons.Rounded.Close, tr("Очистить"), Modifier.size(14.dp), tint = scheme.onSurfaceVariant)
                     }
                 }
             }
@@ -257,7 +257,7 @@ fun TitleDownloads(
                         }
                     } else if (liveCount > 1) Badge { Text("$liveCount", fontSize = 9.sp) }
                 }) {
-                    Icon(Icons.Rounded.Download, "Загрузки", Modifier.size(16.dp), tint = iconTint)
+                    Icon(Icons.Rounded.Download, tr("Загрузки"), Modifier.size(16.dp), tint = iconTint)
                 }
             }
         }

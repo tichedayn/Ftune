@@ -13,16 +13,32 @@ android {
         applicationId = "dev.ftune.player"
         minSdk = 24
         targetSdk = 37
-        versionCode = 101
-        versionName = "1.0.1"
+        versionCode = 102
+        versionName = "1.0.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
     packaging { jniLibs { useLegacyPackaging = true } }
 
+    // Без переменной FTUNE_KEYSTORE релиз подписывается локальным debug.keystore,
+    // то есть тем же ключом, что и обычные сборки на этом компьютере.
+    fun env(name: String, default: String) = System.getenv(name)?.takeUnless { it.isBlank() } ?: default
+    val keystorePath = env("FTUNE_KEYSTORE", "")
+    signingConfigs {
+        if (keystorePath.isNotEmpty()) {
+            create("release") {
+                storeFile = file(keystorePath)
+                storePassword = env("FTUNE_STORE_PASSWORD", "android")
+                keyAlias = env("FTUNE_KEY_ALIAS", "androiddebugkey")
+                keyPassword = env("FTUNE_KEY_PASSWORD", "android")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
             optimization {
                 enable = true
                 packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")

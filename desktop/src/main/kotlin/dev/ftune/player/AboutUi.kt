@@ -86,10 +86,11 @@ fun AboutDialog(onDismiss: () -> Unit) {
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("О приложении") },
+        title = { Text(tr("О приложении")) },
         text = {
             SelectionContainer {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                UpdateItem()
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         Modifier.size(56.dp).clip(RoundedCornerShape(16.dp))
@@ -112,7 +113,7 @@ fun AboutDialog(onDismiss: () -> Unit) {
                 AboutBlock("Что нового в ${AppInfo.VERSION}") {
                     Text(whatsNew.joinToString("\n") { "• $it" }, fontSize = 13.sp)
                 }
-                AboutBlock("Связь") {
+                AboutBlock(tr("Связь")) {
                     Text("Вопросы, ошибки и предложения — в Telegram.", fontSize = 13.sp)
                     TextButton(onClick = { uri.openUri(AppInfo.TELEGRAM_URL) }) { Text("Telegram: @${AppInfo.TELEGRAM_HANDLE}") }
                 }
@@ -125,19 +126,19 @@ fun AboutDialog(onDismiss: () -> Unit) {
                         } catch (e: Exception) {
                             copied = false
                         }
-                    }) { Text(if (copied) "Скопировано" else "Копировать") }
+                    }) { Text(if (copied) tr("Скопировано") else tr("Копировать")) }
                 }
-                AboutBlock("Данные") {
+                AboutBlock(tr("Данные")) {
                     Text(
                         "Библиотека, плейлисты, история и настройки хранятся на вашем компьютере. " +
                             "Интернет нужен для поиска, загрузки треков и импорта плейлистов.",
                         fontSize = 13.sp
                     )
                 }
-                AboutBlock("Использованные компоненты") {
+                AboutBlock(tr("Использованные компоненты")) {
                     Text(libraries.joinToString("\n") { "• $it" }, fontSize = 13.sp)
                 }
-                AboutBlock("Важно") {
+                AboutBlock(tr("Важно")) {
                     Text(
                         "Приложение предназначено для личного использования. Загружайте только то, на что у вас есть права, " +
                             "и соблюдайте условия сервисов и законы вашей страны.",
@@ -148,6 +149,6 @@ fun AboutDialog(onDismiss: () -> Unit) {
             }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Закрыть") } }
+        confirmButton = { TextButton(onClick = onDismiss) { Text(tr("Закрыть")) } }
     )
 }

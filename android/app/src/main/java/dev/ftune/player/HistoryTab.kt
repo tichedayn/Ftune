@@ -67,12 +67,12 @@ fun HistoryTab(
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            FilterChip(selected = !top, onClick = { top = false }, label = { Text("Недавние") })
+            FilterChip(selected = !top, onClick = { top = false }, label = { Text(tr("Недавние")) })
             Spacer(Modifier.width(8.dp))
-            FilterChip(selected = top, onClick = { top = true }, label = { Text("Чаще всего") })
+            FilterChip(selected = top, onClick = { top = true }, label = { Text(tr("Чаще всего")) })
             Spacer(Modifier.weight(1f))
             IconButton(onClick = { confirmClear = true }, enabled = history.isNotEmpty()) {
-                Icon(Icons.Rounded.DeleteSweep, "Очистить историю")
+                Icon(Icons.Rounded.DeleteSweep, tr("Очистить историю"))
             }
         }
         Text(
@@ -138,15 +138,15 @@ fun HistoryTab(
     if (confirmClear) {
         AlertDialog(
             onDismissRequest = { confirmClear = false },
-            title = { Text("Очистить историю?") },
+            title = { Text(tr("Очистить историю?")) },
             text = { Text("Будет удалён список прослушиваний. Сами треки останутся.") },
             confirmButton = {
                 TextButton(onClick = {
                     onClear()
                     confirmClear = false
-                }) { Text("Очистить") }
+                }) { Text(tr("Очистить")) }
             },
-            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Отмена") } }
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text(tr("Отмена")) } }
         )
     }
 }

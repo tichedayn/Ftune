@@ -113,7 +113,7 @@ fun SelectionBar(count: Int, onDownload: () -> Unit, onClear: () -> Unit) {
         ) {
             Text("Выбрано: $count", style = MaterialTheme.typography.titleSmall)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = onClear) { Text("Сбросить") }
+                TextButton(onClick = onClear) { Text(tr("Сбросить")) }
                 Button(onClick = onDownload) {
                     Icon(Icons.Rounded.Download, null)
                     Spacer(Modifier.width(8.dp))

@@ -124,13 +124,13 @@ fun EditTrackDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Изменить трек") },
+        title = { Text(tr("Изменить трек")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
-                    label = { Text("Название") },
+                    label = { Text(tr("Название")) },
                     singleLine = true,
                     enabled = !isCurrent,
                     modifier = Modifier.fillMaxWidth()
@@ -145,7 +145,7 @@ fun EditTrackDialog(
                 OutlinedTextField(
                     value = artist,
                     onValueChange = { artist = it },
-                    label = { Text("Исполнитель") },
+                    label = { Text(tr("Исполнитель")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -155,8 +155,8 @@ fun EditTrackDialog(
             TextButton(
                 enabled = title.isNotBlank(),
                 onClick = { onSave(title, artist) }
-            ) { Text("Сохранить") }
+            ) { Text(tr("Сохранить")) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Отмена")) } }
     )
 }

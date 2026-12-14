@@ -1,5 +1,9 @@
 package dev.ftune.player
 
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -40,6 +44,8 @@ fun HomeTab(
     onOpenPlaylist: (String?) -> Unit,
     onPlayPlaylist: (String?) -> Unit,
     onCreatePlaylist: (String) -> Unit,
+    onRenamePlaylist: (String) -> Unit,
+    onDeletePlaylist: (String) -> Unit,
     /** Есть ли сейчас выбранный трек в плеере. */
     hasCurrent: Boolean = false,
     /** Откуда играет плеер: имя плейлиста или null — вся библиотека. */
@@ -57,7 +63,7 @@ fun HomeTab(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    "Мои плейлисты",
+                    tr("Мои плейлисты"),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -67,7 +73,7 @@ fun HomeTab(
                 }) {
                     Icon(Icons.Rounded.Add, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Создать")
+                    Text(tr("Создать"))
                 }
             }
         }
@@ -78,7 +84,7 @@ fun HomeTab(
             ) {
                 item {
                     PlaylistCard(
-                        name = "Вся библиотека",
+                        name = tr("Вся библиотека"),
                         count = tracks.size,
                         covers = rememberRandomCovers(tracks),
                         onOpen = { onOpenPlaylist(null) },
@@ -94,6 +100,8 @@ fun HomeTab(
                         count = inside.size,
                         covers = customCovers[name]?.let { listOf(it) } ?: rememberRandomCovers(inside),
                         onOpen = { onOpenPlaylist(name) },
+                        onRename = { onRenamePlaylist(name) },
+                        onDelete = { onDeletePlaylist(name) },
                         onPlay = { onPlayPlaylist(name) },
                         playing = hasCurrent && playingFrom == name && isPlaying
                     )
@@ -116,12 +124,12 @@ fun HomeTab(
     if (createDialog) {
         AlertDialog(
             onDismissRequest = { createDialog = false },
-            title = { Text("Новый плейлист") },
+            title = { Text(tr("Новый плейлист")) },
             text = {
                 OutlinedTextField(
                     value = newName,
                     onValueChange = { newName = it },
-                    label = { Text("Название") },
+                    label = { Text(tr("Название")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -133,9 +141,9 @@ fun HomeTab(
                         onCreatePlaylist(newName.trim())
                         createDialog = false
                     }
-                ) { Text("Создать") }
+                ) { Text(tr("Создать")) }
             },
-            dismissButton = { TextButton(onClick = { createDialog = false }) { Text("Отмена") } }
+            dismissButton = { TextButton(onClick = { createDialog = false }) { Text(tr("Отмена")) } }
         )
     }
 }
@@ -163,7 +171,7 @@ fun DownloadsPanel(
 
     Column(modifier) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, "Закрыть") }
+            IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, tr("Закрыть")) }
         }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 16.dp)) {
             // ---------------- Окно загрузок ----------------
@@ -174,12 +182,12 @@ fun DownloadsPanel(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        "Загрузки",
+                        tr("Загрузки"),
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.primary
                     )
                     if (finished.isNotEmpty()) {
-                        TextButton(onClick = onClearFinished) { Text("Очистить") }
+                        TextButton(onClick = onClearFinished) { Text(tr("Очистить")) }
                     }
                 }
             }
@@ -194,7 +202,7 @@ fun DownloadsPanel(
                                 "Загрузок пока нет. Найдите трек в поиске или вставьте ссылку.",
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            TextButton(onClick = onGoSearch) { Text("Перейти к поиску") }
+                            TextButton(onClick = onGoSearch) { Text(tr("Перейти к поиску")) }
                         } else {
                             Text(
                                 "Скачивается: ${if (active != null) 1 else 0} · в очереди: $queued · " +
@@ -231,7 +239,7 @@ fun DownloadsPanel(
                                 )
                             }
                             if (active != null || queued > 0) {
-                                TextButton(onClick = onStopDownloads) { Text("Остановить всё") }
+                                TextButton(onClick = onStopDownloads) { Text(tr("Остановить всё")) }
                             }
                         }
                     }
@@ -305,12 +313,26 @@ private fun PlaylistCard(
     count: Int,
     covers: List<java.io.File>,
     onOpen: () -> Unit,
+    onRename: (() -> Unit)? = null,
+    onDelete: (() -> Unit)? = null,
     onPlay: () -> Unit,
     playing: Boolean = false
 ) {
     Column(Modifier.width(140.dp).clickable(onClick = onOpen)) {
         Box {
             PlaylistCover(covers)
+            if (onRename != null && onDelete != null) {
+                var menu by remember { mutableStateOf(false) }
+                Box(Modifier.align(Alignment.TopEnd)) {
+                    FilledTonalIconButton(onClick = { menu = true }, modifier = Modifier.padding(4.dp).size(32.dp)) {
+                        Icon(Icons.Rounded.MoreVert, tr("Меню"))
+                    }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(text = { Text(tr("Переименовать")) }, onClick = { menu = false; onRename() })
+                        DropdownMenuItem(text = { Text(tr("Удалить плейлист")) }, onClick = { menu = false; onDelete() })
+                    }
+                }
+            }
             FilledIconButton(
                 onClick = onPlay,
                 enabled = count > 0,
@@ -321,7 +343,7 @@ private fun PlaylistCard(
                     animationSpec = androidx.compose.animation.core.tween(180),
                     label = "pl-play"
                 ) { on ->
-                    Icon(if (on) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (on) "Пауза" else "Играть")
+                    Icon(if (on) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (on) tr("Пауза") else tr("Играть"))
                 }
             }
         }
@@ -365,15 +387,15 @@ private fun DownloadRow(
         Box(Modifier.size(28.dp).padding(top = 2.dp), contentAlignment = Alignment.Center) {
             when (e.status) {
                 DlStatus.DONE -> Icon(
-                    Icons.Rounded.CheckCircle, "Скачано",
+                    Icons.Rounded.CheckCircle, tr("Скачано"),
                     tint = MaterialTheme.colorScheme.primary
                 )
                 DlStatus.FAILED -> Icon(
-                    Icons.Rounded.ErrorOutline, "Ошибка",
+                    Icons.Rounded.ErrorOutline, tr("Ошибка"),
                     tint = MaterialTheme.colorScheme.error
                 )
                 else -> Icon(
-                    Icons.Rounded.Schedule, "В очереди",
+                    Icons.Rounded.Schedule, tr("В очереди"),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -391,11 +413,11 @@ private fun DownloadRow(
                 )
             }
             if (e.status == DlStatus.QUEUED) {
-                Text("В очереди", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(tr("В очереди"), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (e.status == DlStatus.FAILED) {
                 Text(
-                    e.error ?: "Не удалось скачать",
+                    e.error ?: tr("Не удалось скачать"),
                     fontSize = 12.sp,
                     maxLines = 4,
                     overflow = TextOverflow.Ellipsis,
@@ -406,19 +428,19 @@ private fun DownloadRow(
                         TextButton(onClick = { onFindInSearch(e) }) {
                             Icon(Icons.Rounded.Search, null, Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Найти в поиске")
+                            Text(tr("Найти в поиске"))
                         }
                     }
                     TextButton(onClick = { onRetry(e.id) }) {
                         Icon(Icons.Rounded.Refresh, null, Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Повторить")
+                        Text(tr("Повторить"))
                     }
                 }
             }
         }
         IconButton(onClick = { onDismiss(e.id) }) {
-            Icon(Icons.Rounded.Close, "Убрать", Modifier.size(20.dp))
+            Icon(Icons.Rounded.Close, tr("Убрать"), Modifier.size(20.dp))
         }
     }
 }
@@ -436,15 +458,15 @@ fun ImportDestinationDialog(
     var newName by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Куда импортировать?") },
+        title = { Text(tr("Куда импортировать?")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedButton(onClick = { onChoose(null) }, modifier = Modifier.fillMaxWidth()) {
-                    Text("В библиотеку")
+                    Text(tr("В библиотеку"))
                 }
                 if (playlists.isNotEmpty()) {
                     Text(
-                        "или в плейлист:",
+                        tr("или в плейлист:"),
                         fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -460,7 +482,7 @@ fun ImportDestinationDialog(
                 OutlinedTextField(
                     value = newName,
                     onValueChange = { newName = it },
-                    label = { Text("Новый плейлист") },
+                    label = { Text(tr("Новый плейлист")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -470,8 +492,8 @@ fun ImportDestinationDialog(
             TextButton(
                 enabled = newName.isNotBlank(),
                 onClick = { onChoose(newName.trim()) }
-            ) { Text("Создать и импортировать") }
+            ) { Text(tr("Создать и импортировать")) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Отмена")) } }
     )
 }

@@ -53,7 +53,7 @@ fun SleepTimerItem() {
     var menu by remember { mutableStateOf(false) }
     Box {
         ListItem(
-            headlineContent = { Text("Таймер сна") },
+            headlineContent = { Text(tr("Таймер сна")) },
             supportingContent = {
                 Text(SleepTimer.minutesLeft?.let { "Пауза через $it мин" } ?: "Выключен")
             },
@@ -63,7 +63,7 @@ fun SleepTimerItem() {
             for (m in listOf(15, 30, 45, 60, 90)) {
                 DropdownMenuItem(text = { Text("$m минут") }, onClick = { menu = false; SleepTimer.start(m) })
             }
-            DropdownMenuItem(text = { Text("Выключить") }, onClick = { menu = false; SleepTimer.cancel() })
+            DropdownMenuItem(text = { Text(tr("Выключить")) }, onClick = { menu = false; SleepTimer.cancel() })
         }
     }
 }

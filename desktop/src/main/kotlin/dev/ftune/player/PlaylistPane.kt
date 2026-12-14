@@ -53,33 +53,33 @@ fun LibraryInfoPane(
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (onBack != null) {
-                IconButton(onClick = onBack) { Icon(Icons.Rounded.ArrowBack, "Назад") }
+                IconButton(onClick = onBack) { Icon(Icons.Rounded.ArrowBack, tr("Назад")) }
             } else {
                 Spacer(Modifier.size(48.dp))
             }
             if (onRename != null && onDelete != null) {
                 var menu by remember { mutableStateOf(false) }
                 Box {
-                    IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Плейлист") }
+                    IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, tr("Плейлист")) }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         DropdownMenuItem(
-                            text = { Text("Переименовать") },
+                            text = { Text(tr("Переименовать")) },
                             onClick = { menu = false; onRename() }
                         )
                         if (onChangeCover != null) {
                             DropdownMenuItem(
-                                text = { Text("Сменить обложку…") },
+                                text = { Text(tr("Сменить обложку…")) },
                                 onClick = { menu = false; onChangeCover() }
                             )
                         }
                         if (onResetCover != null && customCover != null) {
                             DropdownMenuItem(
-                                text = { Text("Сбросить обложку") },
+                                text = { Text(tr("Сбросить обложку")) },
                                 onClick = { menu = false; onResetCover() }
                             )
                         }
                         DropdownMenuItem(
-                            text = { Text("Удалить плейлист") },
+                            text = { Text(tr("Удалить плейлист")) },
                             onClick = { menu = false; onDelete() }
                         )
                     }
