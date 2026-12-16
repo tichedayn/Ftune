@@ -221,13 +221,13 @@ fun WindowScope.AppTitleBar(
         }
         Box(Modifier.align(Alignment.Center).fillMaxHeight(), contentAlignment = Alignment.Center) { center() }
         Row(Modifier.align(Alignment.CenterEnd).fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
-            CaptionButton(Icons.Rounded.Remove, "Свернуть") { windowState.isMinimized = true }
+            CaptionButton(Icons.Rounded.Remove, tr("Свернуть")) { windowState.isMinimized = true }
             CaptionButton(
                 if (maximized) Icons.Rounded.FilterNone else Icons.Rounded.CropSquare,
-                if (maximized) "Восстановить" else "Развернуть",
+                if (maximized) tr("Восстановить") else tr("Развернуть"),
                 iconSize = if (maximized) 14.dp else 16.dp
             ) { WinFrame.toggleMaximize() }
-            CaptionButton(Icons.Rounded.Close, "Закрыть", danger = true, onClick = onClose)
+            CaptionButton(Icons.Rounded.Close, tr("Закрыть"), danger = true, onClick = onClose)
         }
     }
 }

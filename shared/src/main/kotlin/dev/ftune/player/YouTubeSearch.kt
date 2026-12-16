@@ -15,9 +15,12 @@ data class Found(
 )
 
 /** Что искать на YouTube: обычные видео или треки из YouTube Music. */
-enum class SearchKind(val label: String, val filter: String) {
+enum class SearchKind(private val key: String, val filter: String) {
     MUSIC("Музыка", YoutubeSearchQueryHandlerFactory.MUSIC_SONGS),
-    VIDEOS("Видео", YoutubeSearchQueryHandlerFactory.VIDEOS)
+    VIDEOS("Видео", YoutubeSearchQueryHandlerFactory.VIDEOS);
+
+    /** Подпись на текущем языке: переводится при показе, а не один раз при запуске. */
+    val label: String get() = tr(key)
 }
 
 /** Одна страница результатов + токен следующей (null, если больше нет). */

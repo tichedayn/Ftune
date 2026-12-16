@@ -14,12 +14,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,19 +46,25 @@ object AppInfo {
 }
 
 /** Что нового в текущей версии. */
-private val whatsNew = listOf(
-    "18 тем оформления (9 новых), у каждой есть светлый и тёмный вариант",
-    "Исправлено: при частых нажатиях на паузу трек иногда не останавливался",
-    "Быстрее удаление сразу нескольких треков",
-    "Новый раздел «О приложении»",
-    "Чистка проекта: единое название, новый идентификатор пакета, сборка в GitHub Actions"
+private fun whatsNew() = listOf(
+    tr("Проверка обновлений перенесена в Настройки → «О приложении», рядом с Ftune и Telegram; проверяется сама при открытии настроек"),
+    tr("Поиск сверху работает из любой вкладки: под строкой открывается панель, вкладка не меняется; кнопка «Поиск» слева ведёт во вкладку с обычными границами, строки сверху там нет"),
+    tr("Загрузки открываются выпадающей панелью под кнопкой, как поиск; строка «Скачивание…» на странице убрана. Правая кнопка мыши по треку открывает то же меню, что «⋮»; в меню появились «Копировать название» с иконкой (вторым пунктом) и «Выбрать»"),
+    tr("Динамичные темы — отдельный переключатель в настройках: все палитры медленно перетекают одна в другую, смена примерно раз в 45 секунд"),
+    tr("Переключатели в настройках стали чуть меньше; выделение треков — только зажатием"),
+    tr("Ещё 12 тем: теперь 30, у каждой есть светлый и тёмный вариант"),
+    tr("Окна, меню и контекстное меню текста («Копировать») оформлены в стиле выбранной темы"),
+    tr("Кнопки «⋮» у плейлистов стали меньше"),
+    tr("Настройка «Пульс фона под музыку» (Настройки → Поведение)"),
+    tr("Исправлено: громкость при смене трека и первом запуске больше не ниже выставленной"),
+    tr("Исправлено: при частых нажатиях на паузу трек больше не «убегает» вперёд")
 )
 
 /** Использованные открытые компоненты. */
-private val libraries = listOf(
-    "Compose Multiplatform и Material 3 — Apache-2.0",
-    "OpenJFX (воспроизведение) — GPL-2.0 с Classpath Exception",
-    "VLCJ / VLC (воспроизведение) — GPL-3.0",
+private fun libraries() = listOf(
+    tr("Compose Multiplatform и Material 3 — Apache-2.0"),
+    tr("OpenJFX (воспроизведение) — GPL-2.0 с Classpath Exception"),
+    tr("VLCJ / VLC (воспроизведение) — GPL-3.0"),
     "NewPipe Extractor — GPL-3.0",
     "OkHttp — Apache-2.0",
     "jsoup — MIT",
@@ -88,9 +94,7 @@ fun AboutDialog(onDismiss: () -> Unit) {
         onDismissRequest = onDismiss,
         title = { Text(tr("О приложении")) },
         text = {
-            SelectionContainer {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                UpdateItem()
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         Modifier.size(56.dp).clip(RoundedCornerShape(16.dp))
@@ -102,22 +106,25 @@ fun AboutDialog(onDismiss: () -> Unit) {
                     Spacer(Modifier.width(14.dp))
                     Column {
                         Text(AppInfo.NAME, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                        Text("Версия ${AppInfo.VERSION}", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(tr("Версия {0}", AppInfo.VERSION), fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                SelectionContainer {
+                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text(
-                    "Музыкальный плеер для ПК: поиск и загрузка треков, плейлисты, история, горячие клавиши, " +
-                        "импорт из Spotify, Яндекс Музыки, SoundCloud и YouTube, экспорт и импорт библиотеки одним файлом.",
+                    tr("Музыкальный плеер для ПК: поиск и загрузка треков, плейлисты, история, горячие клавиши, ") +
+                        tr("импорт из Spotify, Яндекс Музыки, SoundCloud и YouTube, экспорт и импорт библиотеки одним файлом."),
                     fontSize = 14.sp
                 )
-                AboutBlock("Что нового в ${AppInfo.VERSION}") {
-                    Text(whatsNew.joinToString("\n") { "• $it" }, fontSize = 13.sp)
+                AboutBlock(tr("Что нового в {0}", AppInfo.VERSION)) {
+                    Text(whatsNew().joinToString("\n") { "• $it" }, fontSize = 13.sp)
                 }
                 AboutBlock(tr("Связь")) {
-                    Text("Вопросы, ошибки и предложения — в Telegram.", fontSize = 13.sp)
+                    Text(tr("Вопросы, ошибки и предложения — в Telegram."), fontSize = 13.sp)
                     TextButton(onClick = { uri.openUri(AppInfo.TELEGRAM_URL) }) { Text("Telegram: @${AppInfo.TELEGRAM_HANDLE}") }
                 }
-                AboutBlock("Сведения для отчёта об ошибке") {
+                AboutBlock(tr("Сведения для отчёта об ошибке")) {
                     Text(details, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     TextButton(onClick = {
                         try {
@@ -130,23 +137,25 @@ fun AboutDialog(onDismiss: () -> Unit) {
                 }
                 AboutBlock(tr("Данные")) {
                     Text(
-                        "Библиотека, плейлисты, история и настройки хранятся на вашем компьютере. " +
-                            "Интернет нужен для поиска, загрузки треков и импорта плейлистов.",
+                        tr("Библиотека, плейлисты, история и настройки хранятся на вашем компьютере. ") +
+                            tr("Интернет нужен для поиска, загрузки треков и импорта плейлистов."),
                         fontSize = 13.sp
                     )
                 }
                 AboutBlock(tr("Использованные компоненты")) {
-                    Text(libraries.joinToString("\n") { "• $it" }, fontSize = 13.sp)
+                    Text(libraries().joinToString("\n") { "• $it" }, fontSize = 13.sp)
                 }
                 AboutBlock(tr("Важно")) {
                     Text(
-                        "Приложение предназначено для личного использования. Загружайте только то, на что у вас есть права, " +
-                            "и соблюдайте условия сервисов и законы вашей страны.",
+                        tr("Приложение предназначено для личного использования. Загружайте только то, на что у вас есть права, ") +
+                            tr("и соблюдайте условия сервисов и законы вашей страны."),
                         fontSize = 13.sp
                     )
                 }
                 Text("© ${AppInfo.YEAR} ${AppInfo.NAME}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+                }
+                }
+                }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(tr("Закрыть")) } }

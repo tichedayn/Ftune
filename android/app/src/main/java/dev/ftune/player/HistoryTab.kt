@@ -26,20 +26,16 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private val dayFormat = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale("ru"))
-private val timeFormat = DateTimeFormatter.ofPattern("HH:mm")
 
 private fun dayLabel(at: Long): String {
     val date = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).toLocalDate()
     val today = LocalDate.now()
     return when (date) {
-        today -> "Сегодня"
-        today.minusDays(1) -> "Вчера"
+        today -> tr("Сегодня")
+        today.minusDays(1) -> tr("Вчера")
         else -> date.format(dayFormat)
     }
 }
-
-private fun timeLabel(at: Long): String =
-    Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).toLocalTime().format(timeFormat)
 
 /** Вкладка «История»: что слушали (по дням) и что слушали чаще всего. */
 @Composable
@@ -49,11 +45,9 @@ fun HistoryTab(
     history: List<HistoryEntry>,
     currentId: String?,
     isPlaying: Boolean,
-    onPlay: (queue: List<Track>, start: Track) -> Unit,
-    onClear: () -> Unit
+    onPlay: (queue: List<Track>, start: Track) -> Unit
 ) {
     var top by remember { mutableStateOf(false) }
-    var confirmClear by remember { mutableStateOf(false) }
     val byBase = remember(tracks) { tracks.associateBy { it.title } }
     // только те прослушивания, чьи файлы ещё есть в библиотеке
     val alive = remember(history, byBase) { history.filter { it.track in byBase } }
@@ -70,13 +64,9 @@ fun HistoryTab(
             FilterChip(selected = !top, onClick = { top = false }, label = { Text(tr("Недавние")) })
             Spacer(Modifier.width(8.dp))
             FilterChip(selected = top, onClick = { top = true }, label = { Text(tr("Чаще всего")) })
-            Spacer(Modifier.weight(1f))
-            IconButton(onClick = { confirmClear = true }, enabled = history.isNotEmpty()) {
-                Icon(Icons.Rounded.DeleteSweep, tr("Очистить историю"))
-            }
         }
         Text(
-            "Прослушиваний: ${alive.size} · разных треков: ${ranked.size}",
+            tr("Прослушиваний: {0} · разных треков: {1}", alive.size, ranked.size),
             fontSize = 12.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp)
@@ -84,7 +74,7 @@ fun HistoryTab(
 
         if (alive.isEmpty()) {
             Text(
-                "Пока пусто. Трек попадает в историю, когда он играет дольше пяти секунд.",
+                tr("Пока пусто. Трек попадает в историю, когда он играет дольше пяти секунд."),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(20.dp)
             )
@@ -110,7 +100,7 @@ fun HistoryTab(
                     item(key = "h_${index}_${e.at}") {
                         HistoryRow(
                             track = t,
-                            trailing = timeLabel(e.at),
+                            trailing = "",
                             isCurrent = t.file.absolutePath == currentId,
                             isPlaying = isPlaying,
                             onClick = { onPlay(queue, t) }
@@ -135,20 +125,6 @@ fun HistoryTab(
         }
     }
 
-    if (confirmClear) {
-        AlertDialog(
-            onDismissRequest = { confirmClear = false },
-            title = { Text(tr("Очистить историю?")) },
-            text = { Text("Будет удалён список прослушиваний. Сами треки останутся.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    onClear()
-                    confirmClear = false
-                }) { Text(tr("Очистить")) }
-            },
-            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text(tr("Отмена")) } }
-        )
-    }
 }
 
 @Composable
@@ -181,7 +157,7 @@ private fun HistoryRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(Modifier.size(48.dp)) {
-            Cover(track.cover, Modifier.size(48.dp))
+            Cover(track.cover, Modifier.size(48.dp), maxSide = 192)
             val eqAlpha by androidx.compose.animation.core.animateFloatAsState(
                 if (isCurrent) 1f else 0f, androidx.compose.animation.core.tween(250), label = "eq-alpha"
             )
@@ -208,6 +184,12 @@ private fun HistoryRow(
                 )
             }
         }
-        Text(trailing, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (trailing.isNotEmpty()) Text(
+            trailing,
+            fontSize = 12.sp,
+            textAlign = androidx.compose.ui.text.style.TextAlign.End,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.widthIn(min = 52.dp).padding(start = 8.dp)
+        )
     }
 }

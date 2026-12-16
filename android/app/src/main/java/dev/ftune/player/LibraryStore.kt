@@ -21,6 +21,11 @@ class LibraryStore(ctx: Context) {
     private val prefs = ctx.applicationContext.getSharedPreferences("library_store", Context.MODE_PRIVATE)
     private val coversDir = File(ctx.applicationContext.filesDir, "playlist_covers")
 
+    /** Язык интерфейса: system, ru или en (как на ПК). */
+    var language: String
+        get() = prefs.getString("language", "system")?.takeIf { it in setOf("system", "ru", "en") } ?: "system"
+        set(value) { prefs.edit().putString("language", value.takeIf { it in setOf("system", "ru", "en") } ?: "system").apply() }
+
     var copyToMusic: Boolean
         get() = prefs.getBoolean("copy_to_music", true)
         set(value) { prefs.edit().putBoolean("copy_to_music", value).apply() }
@@ -49,6 +54,11 @@ class LibraryStore(ctx: Context) {
         }
 
     /** Тема оформления (id из AppTheme); по умолчанию «classic». */
+    /** Динамичные темы: отдельный переключатель, как на ПК. Старый выбор «dynamic» тоже включает его. */
+    var dynamicThemes: Boolean
+        get() = prefs.getBoolean("dynamic_themes", prefs.getString("theme", "") == "dynamic")
+        set(value) { prefs.edit().putBoolean("dynamic_themes", value).apply() }
+
     var theme: String
         get() = prefs.getString("theme", "classic")?.ifEmpty { "classic" } ?: "classic"
         set(value) { prefs.edit().putString("theme", value).apply() }
@@ -241,6 +251,7 @@ class LibraryStore(ctx: Context) {
             .put("repeat", when (repeatMode) { 1 -> "all"; 2 -> "one"; else -> "off" })
             .put("shuffle", shuffle)
             .put("library_sort", librarySort)
+            .put("language", language)
         dark?.let { settings.put("dark", it) }
         val pls = JSONArray()
         val covers = loadCovers()
@@ -269,6 +280,7 @@ class LibraryStore(ctx: Context) {
             if (s.has("shuffle")) shuffle = s.optBoolean("shuffle", shuffle)
             if (s.has("library_sort")) librarySort = s.optInt("library_sort", librarySort)
             if (s.has("dark")) dark = s.optBoolean("dark")
+            if (s.has("language")) language = s.optString("language", language)
             when (s.optString("repeat")) {
                 "off" -> repeatMode = 0
                 "all" -> repeatMode = 1

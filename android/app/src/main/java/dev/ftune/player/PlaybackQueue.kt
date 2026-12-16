@@ -8,16 +8,37 @@ const val REPEAT_ALL = 1
 const val REPEAT_ONE = 2
 
 /**
+ * Общее состояние между приложением и сервисом воспроизведения (они в одном процессе):
+ * исходный порядок очереди и сигналы «режимы изменились». Через это кнопки «перемешать» и
+ * «повтор» в уведомлении и в приложении работают с одним и тем же порядком и обновляют друг друга.
+ */
+object PlaybackHub {
+    @Volatile var originalIds: List<String> = emptyList()
+    val modeTick = kotlinx.coroutines.flow.MutableStateFlow(0)
+    @Volatile var modesListener: (() -> Unit)? = null
+
+    fun modesChanged() {
+        modeTick.value = modeTick.value + 1
+        modesListener?.invoke()
+    }
+}
+
+/**
  * Управляет очередью плеера на стороне приложения.
  *
  * Случайный порядок: при включённом shuffle очередь строится как один «блок» без повторов
  * (выбранный трек первым, остальные в случайном порядке). Когда блок доиграл, при повторе
  * «весь список» он начинается заново в том же порядке, без пауз. Встроенный shuffle ExoPlayer
  * не используется (shuffleModeEnabled всегда false), порядок задаём сами.
+ *
+ * Исходный порядок хранится как список id в [PlaybackHub]; сами MediaItem берутся из плеера, поэтому
+ * тот же код работает и в сервисе (кнопки уведомления), где приложения может не быть.
  */
 class QueueManager(private val player: Player) {
     /** Исходный (не перемешанный) порядок очереди. */
-    private var original: List<MediaItem> = emptyList()
+    private var original: List<String>
+        get() = PlaybackHub.originalIds
+        set(value) { PlaybackHub.originalIds = value }
     var shuffle: Boolean = false
 
     fun applyRepeat(mode: Int) {
@@ -33,14 +54,14 @@ class QueueManager(private val player: Player) {
 
     /** Если очередь в плеере изменилась без нас (например, пересоздали Activity), берём её как исходную. */
     private fun syncOriginal() {
-        val now = currentItems()
-        if (original.map { it.mediaId }.toSet() != now.map { it.mediaId }.toSet()) original = now
+        val now = currentItems().map { it.mediaId }
+        if (original.toSet() != now.toSet()) original = now
     }
 
     fun play(items: List<MediaItem>, start: Int) {
         if (items.isEmpty()) return
         val s = start.coerceIn(0, items.lastIndex)
-        original = items
+        original = items.map { it.mediaId }
         val ordered: List<MediaItem>
         val index: Int
         if (shuffle && items.size > 1) {
@@ -60,7 +81,7 @@ class QueueManager(private val player: Player) {
     fun restore(items: List<MediaItem>, start: Int, positionMs: Long) {
         if (items.isEmpty()) return
         val s = start.coerceIn(0, items.lastIndex)
-        original = items
+        original = items.map { it.mediaId }
         player.shuffleModeEnabled = false
         player.setMediaItems(items, s, positionMs.coerceAtLeast(0L))
         player.prepare()
@@ -74,20 +95,22 @@ class QueueManager(private val player: Player) {
         val count = player.mediaItemCount
         if (count < 2) return
         syncOriginal()
+        val all = currentItems()
         val cur = player.currentMediaItemIndex
-        val curItem = player.getMediaItemAt(cur)
+        val curItem = all[cur]
         if (cur + 1 < count) player.removeMediaItems(cur + 1, count)
         if (cur > 0) player.removeMediaItems(0, cur)
-        val others = original.filter { it.mediaId != curItem.mediaId }
         if (on) {
-            player.addMediaItems(others.shuffled())
+            player.addMediaItems(all.filter { it.mediaId != curItem.mediaId }.shuffled())
         } else {
-            val pos = original.indexOfFirst { it.mediaId == curItem.mediaId }
+            val rank = original.withIndex().associate { it.value to it.index }
+            val sorted = all.sortedBy { rank[it.mediaId] ?: Int.MAX_VALUE }
+            val pos = sorted.indexOfFirst { it.mediaId == curItem.mediaId }
             if (pos < 0) {
-                player.addMediaItems(others)
+                player.addMediaItems(sorted.filter { it.mediaId != curItem.mediaId })
             } else {
-                if (pos > 0) player.addMediaItems(0, original.subList(0, pos))
-                if (pos + 1 < original.size) player.addMediaItems(original.subList(pos + 1, original.size))
+                if (pos > 0) player.addMediaItems(0, sorted.subList(0, pos))
+                if (pos + 1 < sorted.size) player.addMediaItems(sorted.subList(pos + 1, sorted.size))
             }
         }
     }
@@ -105,9 +128,9 @@ class QueueManager(private val player: Player) {
             if (player.getMediaItemAt(i).mediaId == item.mediaId) player.removeMediaItem(i)
         }
         player.addMediaItem(player.currentMediaItemIndex + 1, item)
-        val rest = original.filter { it.mediaId != item.mediaId }
-        val p = rest.indexOfFirst { it.mediaId == curId }
-        original = if (p < 0) rest + item else rest.subList(0, p + 1) + item + rest.subList(p + 1, rest.size)
+        val rest = original.filter { it != item.mediaId }
+        val p = rest.indexOf(curId)
+        original = if (p < 0) rest + item.mediaId else rest.subList(0, p + 1) + item.mediaId + rest.subList(p + 1, rest.size)
     }
 
     /** Убирает трек из очереди (при удалении файла). */
@@ -115,6 +138,6 @@ class QueueManager(private val player: Player) {
         for (i in player.mediaItemCount - 1 downTo 0) {
             if (player.getMediaItemAt(i).mediaId == id) player.removeMediaItem(i)
         }
-        original = original.filter { it.mediaId != id }
+        original = original.filter { it != id }
     }
 }

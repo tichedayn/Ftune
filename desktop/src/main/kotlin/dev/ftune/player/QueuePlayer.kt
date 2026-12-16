@@ -42,6 +42,16 @@ class QueuePlayer(private val engines: List<AudioEngine>) : Player {
             exec.execute { applyVolume() }
         }
 
+    /** Движок мог начать трек с прежним уровнем (особенно после смены трека) — подтверждаем уровень ползунка. */
+    private fun reapplyVolumeSoon() {
+        for (delay in longArrayOf(120L, 400L, 1000L)) {
+            volumeTimer.schedule(object : java.util.TimerTask() {
+                override fun run() { try { applyVolume() } catch (_: Throwable) {} }
+            }, delay)
+        }
+    }
+    private val volumeTimer = java.util.Timer("volume-reapply", true)
+
     private fun applyVolume() {
         for (e in engines) try { e.setVolume(volume) } catch (_: Throwable) {}
     }
@@ -94,8 +104,9 @@ class QueuePlayer(private val engines: List<AudioEngine>) : Player {
                 if (e !== active) return
                 errorStreak = 0
                 setPlaying(true)
-                // громкость могла сброситься при смене трека
+                // громкость могла сброситься при смене трека: применяем сразу и ещё несколько раз сразу после старта
                 exec.execute { applyVolume() }
+                reapplyVolumeSoon()
             }
 
             override fun onPaused(e: AudioEngine) {
@@ -182,12 +193,13 @@ class QueuePlayer(private val engines: List<AudioEngine>) : Player {
         if (prev != null && prev !== eng) try { prev.stop() } catch (_: Throwable) {}
         try { eng.setVolume(volume) } catch (_: Throwable) {}
         eng.load(item.file, autoPlay)
+        try { eng.setVolume(volume) } catch (_: Throwable) {} // и после load: у нового плеера уровень бывает сброшен
         return true
     }
 
     private fun unsupportedMessage(item: MediaItem): String =
-        if (!available) "Не удалось запустить звук: нет рабочего движка воспроизведения"
-        else "Не удалось воспроизвести «${item.title}» (.${item.file.extension}). Для этого формата нужен VLC (videolan.org)"
+        if (!available) tr("Не удалось запустить звук: нет рабочего движка воспроизведения")
+        else tr("Не удалось воспроизвести «{0}» (.{1}). Для этого формата нужен VLC (videolan.org)", item.title, item.file.extension)
 
     private fun stopAll() {
         generation++

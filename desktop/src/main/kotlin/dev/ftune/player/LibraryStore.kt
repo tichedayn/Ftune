@@ -35,9 +35,12 @@ class LibraryStore(private val file: File) {
     private var preMuteV = 100
     private var darkV: Boolean? = null
     private var themeV = "classic"
+    private var dynamicV = false
+    private var languageV = "system"
     private var customFrameV = false
     private var trayV = true
     private var globalKeysV = false
+    private var pulseV = true
     private var librarySortV = 0
     private var hotkeysV = JSONObject()
     private var lastTrackV: String? = null
@@ -75,6 +78,11 @@ class LibraryStore(private val file: File) {
     var trayOnClose: Boolean
         get() = trayV
         set(value) { trayV = value; save() }
+
+    /** Пульс фона большого плеера под бас. */
+    var pulseEnabled: Boolean
+        get() = pulseV
+        set(value) { pulseV = value; save() }
 
     /** Горячие клавиши целиком (сочетания в окне, «Везде» и медиаклавиши). По умолчанию выключены. */
     var globalHotkeys: Boolean
@@ -139,6 +147,15 @@ class LibraryStore(private val file: File) {
         get() = themeV
         set(value) { themeV = value; save() }
 
+    /** Динамичные темы: палитры плавно сменяют друг друга. Отдельный переключатель, выбранная тема не теряется. */
+    var language: String
+        get() = languageV
+        set(value) { languageV = value.takeIf { it in setOf("system", "ru", "en") } ?: "system"; save() }
+
+    var dynamicThemes: Boolean
+        get() = dynamicV
+        set(value) { dynamicV = value; save() }
+
     /** null — ещё не выбирали (берём тему системы). */
     var dark: Boolean?
         get() = darkV
@@ -156,10 +173,14 @@ class LibraryStore(private val file: File) {
             shuffleV = root.optBoolean("shuffle", false)
             trayV = root.optBoolean("tray_on_close", true)
             globalKeysV = root.optBoolean("hotkeys_on", false)
+            pulseV = root.optBoolean("pulse_on", true)
             volumeV = root.optInt("volume", 100).coerceIn(0, 100)
             preMuteV = root.optInt("pre_mute_volume", 100).coerceIn(1, 100)
             darkV = if (root.has("dark")) root.optBoolean("dark") else null
             themeV = root.optString("theme", "classic").ifEmpty { "classic" }
+            dynamicV = root.optBoolean("dynamic_themes", false)
+            languageV = root.optString("language", "system").takeIf { it in setOf("system", "ru", "en") } ?: "system"
+            if (themeV == "dynamic") { themeV = "classic"; dynamicV = true } // прежняя тема «Динамичная» стала переключателем
             customFrameV = root.optBoolean("custom_frame", false)
             librarySortV = root.optInt("library_sort", 0)
             root.optJSONObject("hotkeys")?.let { hotkeysV = it }
@@ -210,10 +231,13 @@ class LibraryStore(private val file: File) {
             root.put("shuffle", shuffleV)
             root.put("tray_on_close", trayV)
             root.put("hotkeys_on", globalKeysV)
+            root.put("pulse_on", pulseV)
             root.put("volume", volumeV)
             root.put("pre_mute_volume", preMuteV)
             darkV?.let { root.put("dark", it) }
             root.put("theme", themeV)
+            root.put("dynamic_themes", dynamicV)
+            root.put("language", languageV)
             root.put("custom_frame", customFrameV)
             root.put("library_sort", librarySortV)
             root.put("hotkeys", hotkeysV)
@@ -550,9 +574,11 @@ class LibraryStore(private val file: File) {
         preMuteV = 100
         darkV = null
         themeV = "classic"
+        dynamicV = false
         customFrameV = false
         trayV = true
         globalKeysV = false
+        pulseV = true
         librarySortV = 0
         hotkeysV = JSONObject()
         lastTrackV = null

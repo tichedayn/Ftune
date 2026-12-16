@@ -1,5 +1,7 @@
 package dev.ftune.player.importer
 
+import dev.ftune.player.tr
+
 class PlaylistExtractor {
     private val spotify = SpotifyExtractor()
     private val soundcloud = SoundCloudExtractor()
@@ -20,10 +22,10 @@ class PlaylistExtractor {
                 soundcloud.extract(cleanUrl)
 
             cleanUrl.contains("soundcloud.com/") ->
-                throw Exception("Это ссылка на отдельный трек, а не плейлист")
+                throw IllegalArgumentException(tr("Это ссылка на отдельный трек, а не плейлист"))
 
             else ->
-                throw Exception("Этот источник пока не поддерживается")
+                throw IllegalArgumentException(tr("Этот источник пока не поддерживается"))
         }
     }
 

@@ -31,6 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.foundation.layout.offset
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CircularProgressIndicator
@@ -121,7 +122,7 @@ fun TitleSearch(
     ) {
         Icon(
             if (isLink) Icons.Rounded.Download else Icons.Rounded.Search,
-            if (isLink) "Скачать" else "Поиск",
+            if (isLink) tr("Скачать") else tr("Поиск"),
             Modifier.size(16.dp).clickable(enabled = expanded && query.isNotBlank() && !busy) { onSubmit() },
             tint = if (open) scheme.primary else scheme.onSurfaceVariant
         )
@@ -168,7 +169,7 @@ fun TitleSearch(
                     )
                 } else {
                     Text(
-                        query.ifEmpty { "Поиск" },
+                        query.ifEmpty { tr("Поиск") },
                         fontSize = 13.sp,
                         color = if (query.isEmpty()) scheme.onSurfaceVariant else scheme.onSurface,
                         maxLines = 1,
@@ -204,6 +205,7 @@ fun TitleDownloads(
     liveCount: Int,
     failedCount: Int,
     progress: Float,
+    doneCount: Int = 0,
     onClick: () -> Unit
 ) {
     Box(Modifier.width(36.dp), contentAlignment = Alignment.Center) {
@@ -217,25 +219,37 @@ fun TitleDownloads(
         val hovered by source.collectIsHoveredAsState()
         // ошибка: значок и кольцо красные, пока есть неудавшиеся загрузки и ничего не качается
         val failedOnly = failedCount > 0 && liveCount == 0
+        // успех: всё скачалось без ошибок, значок и кольцо зелёные
+        val success = doneCount > 0 && liveCount == 0 && failedCount == 0
+        val green = Color(0xFF34A853)
         val bg by animateColorAsState(
             when {
                 failedOnly -> scheme.error.copy(alpha = if (hovered) 0.28f else 0.18f)
+                success -> green.copy(alpha = if (hovered) 0.28f else 0.18f)
                 hovered -> scheme.onSurface.copy(alpha = 0.12f)
                 else -> Color.Transparent
             }, tween(150)
         )
-        val iconTint by animateColorAsState(if (failedCount > 0) scheme.error else scheme.onSurfaceVariant, tween(200))
+        val iconTint by animateColorAsState(
+            when {
+                failedCount > 0 -> scheme.error
+                success -> green
+                liveCount > 0 -> scheme.primary
+                else -> scheme.onSurfaceVariant
+            }, tween(200)
+        )
         val pulse = androidx.compose.animation.core.rememberInfiniteTransition(label = "dlErr")
         val ringAlpha by pulse.animateFloat(
             0.35f, 1f,
             androidx.compose.animation.core.infiniteRepeatable(tween(900), androidx.compose.animation.core.RepeatMode.Reverse),
             label = "ring"
         )
-        Box(contentAlignment = Alignment.Center) {
+        Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) {
             Box(
                 Modifier.size(30.dp).clip(CircleShape).background(bg)
                     .then(
                         if (failedOnly) Modifier.border(BorderStroke(1.5.dp, scheme.error.copy(alpha = ringAlpha)), CircleShape)
+                        else if (success) Modifier.border(BorderStroke(1.5.dp, green), CircleShape)
                         else Modifier
                     )
                     .hoverable(source).clickable(onClick = onClick),
@@ -250,15 +264,15 @@ fun TitleDownloads(
                         trackColor = scheme.onSurface.copy(alpha = 0.12f)
                     )
                 }
-                BadgedBox(badge = {
-                    if (failedCount > 0) {
-                        Badge(containerColor = scheme.error, contentColor = scheme.onError) {
-                            Text(if (failedCount > 9) "9+" else "$failedCount", fontSize = 9.sp)
-                        }
-                    } else if (liveCount > 1) Badge { Text("$liveCount", fontSize = 9.sp) }
-                }) {
-                    Icon(Icons.Rounded.Download, tr("Загрузки"), Modifier.size(16.dp), tint = iconTint)
+                Icon(Icons.Rounded.Download, tr("Загрузки"), Modifier.size(16.dp), tint = iconTint)
+            }
+            // счётчик — в углу кружка, а не поверх значка
+            if (failedCount > 0) {
+                Badge(Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-5).dp), containerColor = scheme.error, contentColor = scheme.onError) {
+                    Text(if (failedCount > 9) "9+" else "$failedCount", fontSize = 9.sp)
                 }
+            } else if (liveCount > 1) {
+                Badge(Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-5).dp)) { Text("$liveCount", fontSize = 9.sp) }
             }
         }
     }

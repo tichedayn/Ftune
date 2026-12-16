@@ -24,7 +24,7 @@ object CollectionImporter {
 
     fun importUrl(raw: String): List<Found> {
         val url = raw.trim()
-        require(url.startsWith("https://") || url.startsWith("http://")) { "Вставьте корректную HTTP(S)-ссылку" }
+        require(url.startsWith("https://") || url.startsWith("http://")) { tr("Вставьте корректную HTTP(S)-ссылку") }
         val host = url.substringAfter("://").substringBefore('/').lowercase()
         if (host.contains("youtube.com") || host.contains("youtu.be") || host.contains("soundcloud.com")) {
             return importViaNewPipe(url)
@@ -79,14 +79,14 @@ object CollectionImporter {
         }
 
         if (candidates.isEmpty()) {
-            throw IllegalStateException("Не удалось извлечь список. Возможно, страница закрыта, требует входа или изменила формат.")
+            throw IllegalStateException(tr("Не удалось извлечь список. Возможно, страница закрыта, требует входа или изменила формат."))
         }
         return candidates.values.toList()
     }
 
     fun importText(text: String, filename: String = ""): List<Found> {
         val trimmed = text.trim()
-        require(trimmed.isNotEmpty()) { "Файл пуст" }
+        require(trimmed.isNotEmpty()) { tr("Файл пуст") }
         val firstLine = text.removePrefix("\uFEFF").lineSequence().firstOrNull().orEmpty().lowercase()
         val looksCsv = filename.endsWith(".csv", true) || filename.endsWith(".tsv", true) ||
                 (firstLine.contains("title") && firstLine.contains("url"))
@@ -137,7 +137,7 @@ object CollectionImporter {
                 }
             }
         }
-        if (entries.isEmpty()) throw IllegalArgumentException("Не найдено записей. Поддерживаются M3U, JSON, CSV/TSV/TXT со ссылками.")
+        if (entries.isEmpty()) throw IllegalArgumentException(tr("Не найдено записей. Поддерживаются M3U, JSON, CSV/TSV/TXT со ссылками."))
         return entries.distinctBy { it.url }
     }
 
@@ -248,7 +248,7 @@ object CollectionImporter {
             StreamingService.LinkType.CHANNEL -> {
                 val ch = ChannelInfo.getInfo(service, url)
                 val tab = ch.tabs.firstOrNull()
-                    ?: throw IllegalStateException("У канала нет списка треков или видео")
+                    ?: throw IllegalStateException(tr("У канала нет списка треков или видео"))
                 val info = ChannelTabInfo.getInfo(service, tab)
                 addItems(info.relatedItems)
                 var next = info.nextPage
@@ -261,18 +261,18 @@ object CollectionImporter {
                 } catch (_: Exception) {
                 }
             }
-            else -> throw IllegalStateException("Не удалось распознать ссылку")
+            else -> throw IllegalStateException(tr("Не удалось распознать ссылку"))
         }
 
-        if (out.isEmpty()) throw IllegalStateException("Список пуст или закрыт")
+        if (out.isEmpty()) throw IllegalStateException(tr("Список пуст или закрыт"))
         return out.distinctBy { it.url }
     }
 
     private fun fetch(url: String): String {
         val request = Request.Builder().url(url).header("User-Agent", NPDownloader.UA).header("Accept-Language", "en-US,en;q=0.9").build()
         client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw IllegalStateException("Сайт вернул HTTP ${response.code}")
-            return response.body?.string() ?: throw IllegalStateException("Пустая страница")
+            if (!response.isSuccessful) throw IllegalStateException(tr("Сайт вернул HTTP {0}", response.code))
+            return response.body?.string() ?: throw IllegalStateException(tr("Пустая страница"))
         }
     }
 

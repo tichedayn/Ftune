@@ -13,8 +13,8 @@ android {
         applicationId = "dev.ftune.player"
         minSdk = 24
         targetSdk = 37
-        versionCode = 102
-        versionName = "1.0.2"
+        versionCode = 103
+        versionName = "1.0.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
@@ -39,10 +39,14 @@ android {
     buildTypes {
         release {
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
-            optimization {
-                enable = true
-                packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
-            }
+            // Ужатие R8 выключено: без правил оно вырезало из NewPipe Extractor, jsoup и других библиотек
+            // классы, которые вызываются через рефлексию, и релизный APK получался «битым» (около 5 МБ).
+            // Если захотите включить — раскомментируйте блок и проверьте поиск, загрузку и импорт на устройстве.
+            // Правила для NewPipe и остального уже лежат в src/main/keepRules/rules.keep.
+            // optimization {
+            //     enable = true
+            //     packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
+            // }
         }
     }
     compileOptions {

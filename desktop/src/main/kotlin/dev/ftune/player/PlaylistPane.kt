@@ -43,8 +43,10 @@ fun LibraryInfoPane(
     onChangeCover: (() -> Unit)? = null,
     onResetCover: (() -> Unit)? = null
 ) {
+    var menu by remember { mutableStateOf(false) }
     Column(
-        modifier.width(300.dp).verticalScroll(rememberScrollState())
+        modifier.width(300.dp).onSecondaryClick { if (onRename != null && onDelete != null) menu = true }
+            .verticalScroll(rememberScrollState())
             .padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 12.dp)
     ) {
         Row(
@@ -58,9 +60,7 @@ fun LibraryInfoPane(
                 Spacer(Modifier.size(48.dp))
             }
             if (onRename != null && onDelete != null) {
-                var menu by remember { mutableStateOf(false) }
                 Box {
-                    IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, tr("Плейлист")) }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         DropdownMenuItem(
                             text = { Text(tr("Переименовать")) },
@@ -114,6 +114,8 @@ fun LibraryInfoPane(
                 Text(
                     "$count ${trackWord(count)}",
                     fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 2.dp)
                 )
@@ -129,7 +131,7 @@ fun LibraryInfoPane(
             ) {
                 Icon(Icons.Rounded.Shuffle, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Перемешать", maxLines = 1, softWrap = false, fontSize = 13.sp)
+                Text(tr("Перемешать"), maxLines = 1, softWrap = false, fontSize = 13.sp)
             }
             FilledTonalButton(
                 onClick = onPlay,
@@ -139,7 +141,7 @@ fun LibraryInfoPane(
             ) {
                 PlayPauseIcon(playing, 18.dp)
                 Spacer(Modifier.width(6.dp))
-                Text(if (playing) "Пауза" else "Играть", maxLines = 1, softWrap = false, fontSize = 13.sp)
+                Text(if (playing) tr("Пауза") else tr("Играть"), maxLines = 1, softWrap = false, fontSize = 13.sp)
             }
         }
     }

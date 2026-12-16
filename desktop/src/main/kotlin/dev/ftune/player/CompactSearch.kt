@@ -32,8 +32,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
@@ -46,7 +52,9 @@ fun CompactSearchField(
     value: String,
     onValueChange: (String) -> Unit,
     placeholder: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onSubmit: (() -> Unit)? = null,
+    focusRequester: androidx.compose.ui.focus.FocusRequester? = null
 ) {
     val scheme = MaterialTheme.colorScheme
     val source = remember { MutableInteractionSource() }
@@ -81,7 +89,15 @@ fun CompactSearchField(
                 singleLine = true,
                 textStyle = TextStyle(color = scheme.onSurface, fontSize = 13.sp),
                 cursorBrush = SolidColor(scheme.primary),
-                modifier = Modifier.fillMaxWidth().trackTextFocus().onFocusChanged { focused = it.isFocused },
+                modifier = Modifier.fillMaxWidth().trackTextFocus()
+                    .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+                    .onFocusChanged { focused = it.isFocused }
+                    .onPreviewKeyEvent { ev ->
+                        if (onSubmit != null && ev.key == Key.Enter && ev.type == KeyEventType.KeyDown) {
+                            onSubmit()
+                            true
+                        } else false
+                    },
                 decorationBox = { inner ->
                     Box(contentAlignment = Alignment.CenterStart) {
                         if (value.isEmpty()) {

@@ -1,7 +1,7 @@
 package dev.ftune.player
 
 /** Варианты сортировки библиотеки и плейлистов. id хранится в настройках. */
-enum class LibSort(val id: Int, val label: String) {
+enum class LibSort(val id: Int, private val key: String) {
     NAME_ASC(0, "Название А–Я"),
     NAME_DESC(1, "Название Я–А"),
     ARTIST(2, "Исполнитель А–Я"),
@@ -10,6 +10,9 @@ enum class LibSort(val id: Int, val label: String) {
     RECENT_PLAYED(5, "Недавно прослушанные"),
     MOST_PLAYED(6, "Чаще слушаемые"),
     SIZE(7, "Большие файлы сверху");
+
+    /** Подпись на текущем языке: переводится при показе, а не один раз при запуске. */
+    val label: String get() = tr(key)
 
     companion object {
         fun fromId(id: Int): LibSort = values().firstOrNull { it.id == id } ?: NAME_ASC

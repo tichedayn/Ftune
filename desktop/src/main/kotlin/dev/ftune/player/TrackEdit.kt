@@ -20,7 +20,7 @@ fun sanitizeTrackName(raw: String): String =
 
 /** Сохраняет любую поддерживаемую картинку как JPEG (до 1000 px по большой стороне) в <название>.jpg. */
 fun saveCoverAsJpeg(src: File, dst: File) {
-    val img = ImageIO.read(src) ?: throw IllegalArgumentException("Не удалось прочитать изображение (нужен JPG, PNG, GIF или BMP)")
+    val img = ImageIO.read(src) ?: throw IllegalArgumentException(tr("Не удалось прочитать изображение (нужен JPG, PNG, GIF или BMP)"))
     val scale = minOf(1.0, 1000.0 / maxOf(img.width, img.height))
     val w = maxOf(1, (img.width * scale).toInt())
     val h = maxOf(1, (img.height * scale).toInt())
@@ -32,9 +32,9 @@ fun saveCoverAsJpeg(src: File, dst: File) {
     g.drawImage(img, 0, 0, w, h, null)
     g.dispose()
     val tmp = File(dst.path + ".tmp")
-    if (!ImageIO.write(rgb, "jpg", tmp)) throw IllegalStateException("Не удалось сохранить обложку")
+    if (!ImageIO.write(rgb, "jpg", tmp)) throw IllegalStateException(tr("Не удалось сохранить обложку"))
     if (dst.exists()) dst.delete()
-    if (!tmp.renameTo(dst)) throw IllegalStateException("Не удалось сохранить обложку")
+    if (!tmp.renameTo(dst)) throw IllegalStateException(tr("Не удалось сохранить обложку"))
 }
 
 /**
@@ -51,17 +51,17 @@ fun applyTrackEdit(
 ): String? {
     val oldBase = t.file.nameWithoutExtension
     val newBase = sanitizeTrackName(rawTitle)
-    if (newBase.isBlank()) return "Название не может быть пустым"
+    if (newBase.isBlank()) return tr("Название не может быть пустым")
     val ext = t.file.extension
     var base = oldBase
     try {
         if (newBase != oldBase) {
             val sameNameDifferentCase = newBase.equals(oldBase, ignoreCase = true)
             if (!sameNameDifferentCase && AUDIO_EXT.any { File(dir, "$newBase.$it").exists() }) {
-                return "Трек с названием «$newBase» уже есть в библиотеке"
+                return tr("Трек с названием «{0}» уже есть в библиотеке", newBase)
             }
             val target = File(dir, "$newBase.$ext")
-            if (!t.file.renameTo(target)) return "Не удалось переименовать файл (его может держать плеер). Переключитесь на другой трек и повторите"
+            if (!t.file.renameTo(target)) return tr("Не удалось переименовать файл (его может держать плеер). Переключитесь на другой трек и повторите")
             File(dir, "$oldBase.jpg").takeIf { it.exists() }?.renameTo(File(dir, "$newBase.jpg"))
             File(dir, "$oldBase.txt").takeIf { it.exists() }?.renameTo(File(dir, "$newBase.txt"))
             // копия в «Музыке» (если она была сделана), чтобы не осталось дубликата со старым именем
@@ -109,7 +109,7 @@ fun EditTrackDialog(
                 )
                 if (isCurrent) {
                     Text(
-                        "Название нельзя менять, пока трек играет: файл занят. Исполнителя можно.",
+                        tr("Название нельзя менять, пока трек играет: файл занят. Исполнителя можно."),
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

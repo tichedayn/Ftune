@@ -100,6 +100,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.withPermit
 import okhttp3.OkHttpClient
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.schabi.newpipe.extractor.MediaFormat
@@ -148,6 +149,8 @@ class MainActivity : ComponentActivity() {
         future.addListener({ controller = future.get() }, ContextCompat.getMainExecutor(this))
 
         handleIntent(intent)
+        // язык ставится до первого кадра, чтобы интерфейс не мигал системным языком
+        setAppLanguage(LibraryStore(this).language)
 
         setContent {
             val ctx = LocalContext.current
@@ -163,10 +166,14 @@ class MainActivity : ComponentActivity() {
             }
 
             var themeId by rememberSaveable { mutableStateOf(settingsStore.theme) }
-            val appTheme = AppTheme.byId(themeId)
-            val scheme = animatedScheme(appColorScheme(appTheme, dark, ctx))
+            var dynamicOn by rememberSaveable { mutableStateOf(settingsStore.dynamicThemes) }
+            val appTheme = AppTheme.byId(themeId).let { if (it == AppTheme.DYNAMIC) AppTheme.CLASSIC else it }
+            val dynamicTheme = dynamicOn
+            val dynamicPick = rememberDynamicTheme(dynamicTheme)
+            val shownTheme = if (dynamicTheme) dynamicPick else appTheme
+            val scheme = animatedScheme(appColorScheme(shownTheme, dark, ctx), if (dynamicTheme) DYNAMIC_FADE_MS else 350)
 
-            MaterialTheme(colorScheme = scheme, shapes = appShapes(appTheme)) {
+            AppMaterialTheme(colorScheme = scheme, shapes = appShapes(appTheme)) {
                 Surface(Modifier.fillMaxSize()) {
                     val c = controller
                     if (c == null) {
@@ -184,6 +191,8 @@ class MainActivity : ComponentActivity() {
                             },
                             onSetDark = { dark = it },
                             theme = themeId,
+                            dynamicThemes = dynamicOn,
+                            onSetDynamicThemes = { dynamicOn = it; settingsStore.dynamicThemes = it },
                             onSetTheme = {
                                 themeId = it
                                 settingsStore.theme = it
@@ -223,20 +232,45 @@ class MainActivity : ComponentActivity() {
 
 // ====================== Интерфейс ======================
 
+/** Кэш декодированных обложек: уменьшены до нужного размера, число одновременных декодирований ограничено. */
+object CoverCache {
+    private val cache = object : android.util.LruCache<String, ImageBitmap>(
+        (Runtime.getRuntime().maxMemory() / 6).coerceAtMost(64L * 1024 * 1024).toInt()
+    ) {
+        override fun sizeOf(key: String, value: ImageBitmap): Int = value.width * value.height * 4
+    }
+    private val gate = kotlinx.coroutines.sync.Semaphore(3)
+
+    fun peek(key: String): ImageBitmap? = cache.get(key)
+
+    fun key(file: File, maxSide: Int) = "${file.absolutePath}|${file.lastModified()}|$maxSide"
+
+    suspend fun load(key: String, file: File, maxSide: Int): ImageBitmap? = gate.withPermit {
+        cache.get(key)?.let { return@withPermit it }
+        try {
+            if (!file.exists()) return@withPermit null
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.absolutePath, bounds)
+            val longest = maxOf(bounds.outWidth, bounds.outHeight)
+            var sample = 1
+            while (longest / (sample * 2) >= maxSide) sample *= 2
+            val o = BitmapFactory.Options().apply { inSampleSize = sample }
+            BitmapFactory.decodeFile(file.absolutePath, o)?.asImageBitmap()?.also { cache.put(key, it) }
+        } catch (e: Exception) {
+            null
+        }
+    }
+}
+
 @Composable
 
-fun Cover(file: File?, modifier: Modifier, corner: Dp = 12.dp, iconSize: Dp = 28.dp) {
-    val bmp by produceState<ImageBitmap?>(initialValue = null, key1 = file?.absolutePath, key2 = file?.lastModified()) {
-        value = withContext(Dispatchers.IO) {
-            try {
-                if (file != null && file.exists()) {
-                    val o = BitmapFactory.Options().apply { inSampleSize = 2 }
-                    BitmapFactory.decodeFile(file.absolutePath, o)?.asImageBitmap()
-                } else null
-            } catch (e: Exception) {
-                null
-            }
-        }
+fun Cover(file: File?, modifier: Modifier, corner: Dp = 12.dp, iconSize: Dp = 28.dp, maxSide: Int = 512) {
+    val key = file?.let { CoverCache.key(it, maxSide) }
+    // Из кэша — сразу, без мигания и без повторного декодирования: раньше каждая обложка в списке
+    // декодировалась заново при каждом возврате на вкладку и при смене трека, отсюда лаги.
+    val bmp by produceState<ImageBitmap?>(initialValue = key?.let { CoverCache.peek(it) }, key1 = key) {
+        if (key == null || file == null) { value = null; return@produceState }
+        value = CoverCache.peek(key) ?: withContext(Dispatchers.IO) { CoverCache.load(key, file, maxSide) }
     }
     Box(
         modifier
@@ -266,6 +300,8 @@ fun Screen(
     onSetDark: (Boolean) -> Unit,
     theme: String = "classic",
     onSetTheme: (String) -> Unit = {},
+    dynamicThemes: Boolean = false,
+    onSetDynamicThemes: (Boolean) -> Unit = {},
     sharedUrl: String?,
     onSharedConsumed: () -> Unit,
     resumeTick: Int
@@ -304,6 +340,7 @@ fun Screen(
     var searching by remember { mutableStateOf(false) }
     // 0 — Главная, 1 — Библиотека, 2 — Поиск, 3 — Настройки, 4 — История
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    val libListState = rememberLazyListState() // не сбрасывается при переходе между вкладками
     var kind by rememberSaveable { mutableStateOf(SearchKind.MUSIC) }
     var nextPage by remember { mutableStateOf<Page?>(null) }
     var loadingMore by remember { mutableStateOf(false) }
@@ -333,6 +370,9 @@ fun Screen(
     var worker by remember { mutableStateOf<Job?>(null) }
     var nextDlId by remember { mutableLongStateOf(1L) }
     var dlOpen by remember { mutableStateOf(false) }
+    // Выдвижное окно поиска поверх текущего раздела (сама вкладка «Поиск» остаётся как была)
+    var searchSheet by remember { mutableStateOf(false) }
+    val openSearch: () -> Unit = { if (tab != 2) searchSheet = true }
     var lastDlActivity by remember { mutableLongStateOf(0L) }
     var dlClock by remember { mutableLongStateOf(0L) }
     LaunchedEffect(dl) {
@@ -357,6 +397,14 @@ fun Screen(
         queue.shuffle = shuffle
         player.shuffleModeEnabled = false
         queue.applyRepeat(repeatMode)
+    }
+    // кнопки «перемешать» / «повтор» в уведомлении меняют режимы в сервисе — подтягиваем их в интерфейс
+    LaunchedEffect(Unit) {
+        PlaybackHub.modeTick.collect {
+            shuffle = store.shuffle
+            repeatMode = store.repeatMode
+            queue.shuffle = shuffle
+        }
     }
     LaunchedEffect(playingFrom) { store.lastSource = playingFrom }
 
@@ -387,7 +435,30 @@ fun Screen(
         groupCovers = store.groupCovers()
         history = store.history()
     }
-    LaunchedEffect(resumeTick, tab) { refreshLibrary() }
+    // При смене вкладки библиотека перечитывается в фоне (раньше это шло в потоке интерфейса: чтение папки
+    // и всех .txt с исполнителями подвешивало переключение вкладок), а состояние меняется, только если что-то изменилось —
+    // иначе весь список перекомпоновывался бы зря.
+    LaunchedEffect(resumeTick, tab) {
+        class Snap(
+            val tracks: List<Track>,
+            val downloaded: Set<String>,
+            val groups: Map<String, List<String>>,
+            val covers: Map<String, File>,
+            val history: List<HistoryEntry>
+        )
+        val snap = withContext(Dispatchers.IO) {
+            val fresh = loadTracks(dir)
+            if (dir.listFiles() != null) {
+                store.prune(fresh.map { it.file.nameWithoutExtension }.toSet())
+            }
+            Snap(fresh, store.downloadedKeys(), store.groups(), store.groupCovers(), store.history())
+        }
+        if (snap.tracks != tracks) tracks = snap.tracks
+        if (snap.downloaded != downloaded) downloaded = snap.downloaded
+        if (snap.groups != groups) groups = snap.groups
+        if (snap.covers != groupCovers) groupCovers = snap.covers
+        if (snap.history != history) history = snap.history
+    }
     // Чиним длительность у скачанных HLS-треков (в заголовке там ~10 с); уже проверенные файлы пропускаются
     LaunchedEffect(tracks) {
         withContext(Dispatchers.IO) { tracks.forEach { Mp4Duration.repair(it.file) } }
@@ -400,14 +471,14 @@ fun Screen(
             scope.launch {
                 val err = withContext(Dispatchers.IO) {
                     try {
-                        val f = copyUriToCache(ctx, uri) ?: throw IllegalStateException("Не удалось открыть картинку")
+                        val f = copyUriToCache(ctx, uri) ?: throw IllegalStateException(tr("Не удалось открыть картинку"))
                         try { store.setGroupCover(g, f); null } finally { f.delete() }
                     } catch (e: Exception) {
                         e.message ?: e.toString()
                     }
                 }
                 groupCovers = store.groupCovers()
-                android.widget.Toast.makeText(ctx, err ?: "Обложка плейлиста изменена", android.widget.Toast.LENGTH_SHORT).show()
+                android.widget.Toast.makeText(ctx, err ?: tr("Обложка плейлиста изменена"), android.widget.Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -427,11 +498,13 @@ fun Screen(
     val addOwnTracks: () -> Unit = { addOwnLauncher.launch(arrayOf("audio/*", "application/ogg")) }
     // Применяет сохранённые настройки к интерфейсу и плееру (после импорта резервной копии)
     val applyStoredSettings: () -> Unit = {
+        setAppLanguage(store.language)
         copyToMusic = store.copyToMusic
         shuffle = store.shuffle
         queue.applyShuffle(shuffle)
         repeatMode = store.repeatMode
         queue.applyRepeat(repeatMode)
+        PlaybackHub.modesChanged()
         libSort = LibSort.fromId(store.librarySort)
         store.dark?.let { onSetDark(it) }
     }
@@ -453,7 +526,20 @@ fun Screen(
             }
         }
     }
-    LaunchedEffect(tab) { if (tab != 2) closeImportResult() }
+    LaunchedEffect(tab, searchSheet) { if (tab != 2 && !searchSheet) closeImportResult() }
+    // Закрыли выдвижной поиск — он сбрасывается целиком: запрос, результаты, подсказки, выбор
+    val resetSearch: () -> Unit = {
+        closeImportResult()
+        selected = selected - results.map { it.url }.toSet()
+        url = ""
+        results = emptyList()
+        nextPage = null
+        suggestions = emptyList()
+        showSuggestions = false
+        searchedQuery = ""
+        error = null
+        info = null
+    }
 
     val importFileLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -465,17 +551,17 @@ fun Screen(
                         val imported = withContext(Dispatchers.IO) {
                             val name = uri.lastPathSegment.orEmpty()
                             val content = ctx.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-                                ?: throw IllegalStateException("Не удалось открыть файл")
+                                ?: throw IllegalStateException(tr("Не удалось открыть файл"))
                             CollectionImporter.importText(content, name)
                         }
-                        if (imported.isEmpty()) error = "В файле не найдено треков"
+                        if (imported.isEmpty()) error = tr("В файле не найдено треков")
                         results = imported
                         importTarget = target
                         importKeys = imported.map { it.url }.toSet()
                         importedPlaylist = emptyList()
                         nextPage = null
                         searchedQuery = ""
-                        tab = 2
+                        openSearch()
                         importDialog = false
                     } catch (e: Exception) {
                         error = e.message ?: e.toString()
@@ -494,12 +580,12 @@ fun Screen(
                 try {
                     withContext(Dispatchers.IO) {
                         val out = ctx.contentResolver.openOutputStream(uri, "wt")
-                            ?: throw IllegalStateException("Не удалось открыть файл для записи")
+                            ?: throw IllegalStateException(tr("Не удалось открыть файл для записи"))
                         out.use { LibraryExport.write(format, it, snapshot, store) }
                     }
-                    exportMsg = "Экспортировано треков: ${snapshot.size} (${format.name})"
+                    exportMsg = tr("Экспортировано треков: {0} ({1})", snapshot.size, format.name)
                 } catch (e: Exception) {
-                    exportMsg = "Ошибка экспорта: " + (e.message ?: e.toString())
+                    exportMsg = tr("Ошибка экспорта: ") + (e.message ?: e.toString())
                 }
                 exportBusy = false
             }
@@ -523,7 +609,7 @@ fun Screen(
                     try {
                         val r = withContext(Dispatchers.IO) {
                             val input = ctx.contentResolver.openInputStream(uri)
-                                ?: throw IllegalStateException("Не удалось открыть файл")
+                                ?: throw IllegalStateException(tr("Не удалось открыть файл"))
                             LibraryImport.importZip(input, dir, store)
                         }
                         if (target != null && r.bases.isNotEmpty()) {
@@ -531,13 +617,13 @@ fun Screen(
                         }
                         refreshLibrary()
                         if (r.state?.settings == true) applyStoredSettings()
-                        importMsg = "Импортировано треков: ${r.imported}" +
-                                (if (r.skipped > 0) ", уже были: ${r.skipped}" else "") +
-                                (if (r.groupsRestored > 0) ", плейлистов восстановлено: ${r.groupsRestored}" else "") +
-                                (if (target != null) ". Добавлено в плейлист «$target»" else ". Добавлено в библиотеку") +
-                                (if (r.state?.settings == true) ". Настройки, плейлисты и история восстановлены" else "")
+                        importMsg = tr("Импортировано треков: {0}", r.imported) +
+                                (if (r.skipped > 0) tr(", уже были: {0}", r.skipped) else "") +
+                                (if (r.groupsRestored > 0) tr(", плейлистов восстановлено: {0}", r.groupsRestored) else "") +
+                                (if (target != null) tr(". Добавлено в плейлист «{0}»", target) else tr(". Добавлено в библиотеку")) +
+                                (if (r.state?.settings == true) tr(". Настройки, плейлисты и история восстановлены") else "")
                     } catch (e: Exception) {
-                        importMsg = "Ошибка импорта: " + (e.message ?: e.toString())
+                        importMsg = tr("Ошибка импорта: ") + (e.message ?: e.toString())
                     }
                     exportBusy = false
                 }
@@ -611,7 +697,7 @@ fun Screen(
     LaunchedEffect(sharedUrl) {
         if (sharedUrl != null) {
             url = sharedUrl
-            tab = 2
+            openSearch()
             onSharedConsumed()
         }
     }
@@ -626,17 +712,21 @@ fun Screen(
         suggestions = withContext(Dispatchers.IO) { youtubeSuggestions(q) }
     }
 
-    // История: трек засчитывается, если играет дольше 5 секунд
-    LaunchedEffect(currentId) {
+    // История: трек засчитывается, если он именно играет (а не просто выбран на паузе) дольше 5 секунд.
+    // Трек, восстановленный после запуска, стоит на паузе и в историю сам не попадает.
+    var historyCountedId by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(currentId, isPlaying) {
         val id = currentId ?: return@LaunchedEffect
+        if (!isPlaying || historyCountedId == id) return@LaunchedEffect
         delay(5_000)
         if (currentId == id && tracks.any { it.file.absolutePath == id }) {
+            historyCountedId = id
             store.addHistory(File(id).nameWithoutExtension)
             history = store.history()
         }
     }
 
-    val current = tracks.find { it.file.absolutePath == currentId }
+    val current = remember(tracks, currentId) { tracks.find { it.file.absolutePath == currentId } }
     val isLink = url.trim().startsWith("http")
     val busy = searching
     val totalBytes = remember(tracks) { tracks.sumOf { it.file.length() } }
@@ -655,6 +745,16 @@ fun Screen(
     // то, что реально показано в библиотеке: поиск + сортировка (по ним же строится очередь воспроизведения)
     val shownTracks = remember(visibleTracks, libQuery, libSort, history) {
         sortTracks(filterTracks(visibleTracks, libQuery), libSort, history)
+    }
+    // Обложки первых строк списка готовим заранее, чтобы первое открытие библиотеки не декодировало их на ходу
+    LaunchedEffect(shownTracks) {
+        withContext(Dispatchers.IO) {
+            for (t in shownTracks.take(40)) {
+                val f = t.cover ?: continue
+                val k = CoverCache.key(f, 192)
+                if (CoverCache.peek(k) == null) CoverCache.load(k, f, 192)
+            }
+        }
     }
     val deleteTracks: (List<Track>) -> Unit = { list ->
         for (t in list) {
@@ -707,6 +807,7 @@ fun Screen(
         applyStoredSettings()
         onSetDark(systemDark) // тема снова по системной
         onSetTheme("classic")
+        onSetDynamicThemes(false)
         store.dark = null
         activeGroup = null
         playingFrom = null
@@ -716,18 +817,20 @@ fun Screen(
         expanded = false
         refreshLibrary()
         android.widget.Toast.makeText(
-            ctx, if (wipeTracks) "Всё сброшено, треки удалены" else "Всё сброшено", android.widget.Toast.LENGTH_SHORT
+            ctx, if (wipeTracks) tr("Всё сброшено, треки удалены") else tr("Всё сброшено"), android.widget.Toast.LENGTH_SHORT
         ).show()
     }
     val toggleShuffle: () -> Unit = {
         shuffle = !shuffle
         store.shuffle = shuffle
         queue.applyShuffle(shuffle)
+        PlaybackHub.modesChanged()
     }
     val cycleRepeat: () -> Unit = {
         repeatMode = (repeatMode + 1) % 3
         store.repeatMode = repeatMode
         queue.applyRepeat(repeatMode)
+        PlaybackHub.modesChanged()
     }
 
     val pendingSel = selected.count { k ->
@@ -794,7 +897,7 @@ fun Screen(
                             val target = withContext(Dispatchers.IO) {
                                 if (item.found != null) resolveFound(item.found)
                                 else item.track?.let { t -> playlistManager.findAudio(t).firstOrNull()?.url }
-                            } ?: throw Exception("Аудио не найдено: ${e.title}")
+                            } ?: throw Exception(tr("Аудио не найдено: {0}", e.title))
                             val q = listOf(
                                 item.track?.title ?: item.found?.title ?: "",
                                 item.track?.artist ?: item.found?.artist ?: ""
@@ -884,7 +987,7 @@ fun Screen(
                 importedPlaylist = emptyList()
                 importKeys = emptySet()
                 importTarget = null
-                if (results.isEmpty()) error = "Ничего не найдено"
+                if (results.isEmpty()) error = tr("Ничего не найдено")
             } catch (e: Exception) {
                 error = e.message ?: e.toString()
             }
@@ -899,7 +1002,7 @@ fun Screen(
             url = q
             kind = SearchKind.MUSIC
             dlOpen = false
-            tab = 2
+            openSearch()
             runSearch(q, SearchKind.MUSIC)
         }
     }
@@ -941,21 +1044,21 @@ fun Screen(
                 }
 
                 // Ушли с вкладки «Поиск», пока шла загрузка: результат уже никому не нужен
-                if (tab == 2) {
+                if (tab == 2 || searchSheet) {
                     importedPlaylist = imported
                     playlistMatches = emptyMap()
                     importTarget = target
                     importKeys = imported.map { it.sourceUrl }.toSet()
 
                     if (imported.isEmpty()) {
-                        error = "Плейлист пуст"
+                        error = tr("Плейлист пуст")
                     } else {
                         url = ""
                     }
                 }
 
             } catch (e: Exception) {
-                error = e.message ?: "Ошибка импорта"
+                error = e.message ?: tr("Ошибка импорта")
             }
 
             searching = false
@@ -981,11 +1084,11 @@ fun Screen(
                     playlistMatches = playlistMatches + (index to found)
 
                     if (found.isEmpty()) {
-                        error = "Аудио не найдено"
+                        error = tr("Аудио не найдено")
                     }
 
                 } catch (e: Exception) {
-                    error = e.message ?: "Ошибка поиска"
+                    error = e.message ?: tr("Ошибка поиска")
                 }
 
                 searching = false
@@ -1029,7 +1132,7 @@ fun Screen(
         }
     }
     LaunchedEffect(nearEnd, nextPage, results.size) {
-        if (tab == 2 && nearEnd && nextPage != null && results.isNotEmpty()) loadMore()
+        if ((tab == 2 || searchSheet) && nearEnd && nextPage != null && results.isNotEmpty()) loadMore()
     }
 
     val activeEntry = dl.firstOrNull { it.status == DlStatus.ACTIVE }
@@ -1042,361 +1145,17 @@ fun Screen(
         if (failedNow > seenFailed) {
             val last = dl.lastOrNull { it.status == DlStatus.FAILED }
             android.widget.Toast.makeText(
-                ctx, "Не удалось скачать" + (last?.title?.takeIf { it.isNotBlank() }?.let { ": $it" } ?: ""),
+                ctx, tr("Не удалось скачать") + (last?.title?.takeIf { it.isNotBlank() }?.let { ": $it" } ?: ""),
                 android.widget.Toast.LENGTH_SHORT
             ).show()
         }
         seenFailed = failedNow
     }
 
-    Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            Row(
-                Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    when (tab) {
-                        0 -> "Главная"
-                        1 -> "Библиотека"
-                        2 -> "Поиск"
-                        3 -> "Настройки"
-                        else -> "История"
-                    },
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold
-                )
-                // Кнопка загрузок видна, пока что-то качается, есть ошибки или недавно что-то менялось
-                val dlVisible = dl.any { it.status != DlStatus.DONE } ||
-                        (dl.isNotEmpty() && dlClock - lastDlActivity < 120_000)
-                if (dlVisible) {
-                    val liveCount = dl.count { it.status == DlStatus.ACTIVE || it.status == DlStatus.QUEUED }
-                    val failedCount = dl.count { it.status == DlStatus.FAILED }
-                    val errColor = MaterialTheme.colorScheme.error
-                    // при ошибках значок краснеет, красное кольцо слегка пульсирует
-                    val pulse by androidx.compose.animation.core.rememberInfiniteTransition(label = "dl-err").animateFloat(
-                        0.25f, 0.9f,
-                        androidx.compose.animation.core.infiniteRepeatable(
-                            androidx.compose.animation.core.tween(900),
-                            androidx.compose.animation.core.RepeatMode.Reverse
-                        ),
-                        label = "dl-err-pulse"
-                    )
-                    IconButton(
-                        onClick = { dlOpen = true },
-                        modifier = if (failedCount > 0) Modifier.border(
-                            1.5.dp, errColor.copy(alpha = pulse), androidx.compose.foundation.shape.CircleShape
-                        ) else Modifier
-                    ) {
-                        BadgedBox(badge = {
-                            if (liveCount > 0) Badge { Text("$liveCount") }
-                            else if (failedCount > 0) Badge(containerColor = errColor) { Text("$failedCount") }
-                        }) {
-                            Icon(
-                                Icons.Rounded.Download, "Загрузки",
-                                tint = if (failedCount > 0) errColor else LocalContentColor.current
-                            )
-                        }
-                    }
-                } else {
-                    Spacer(Modifier.size(48.dp))
-                }
-            }
-
-            // Короткий статус: скачивание (на главной его заменяет окно загрузок), сообщения, ошибки
-            val showDl = activeEntry != null
-            if (showDl || importing || info != null || error != null) {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)) {
-                    if (showDl && activeEntry != null) {
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                "Скачивание: ${activeEntry.title} · ${activeProgress.toInt()}%" +
-                                        (if (queuedCount > 0) " · в очереди $queuedCount" else ""),
-                                Modifier.weight(1f).clickable { dlOpen = true },
-                                fontSize = 12.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            TextButton(onClick = stopDownloads) { Text(tr("Остановить")) }
-                        }
-                        LinearProgressIndicator(
-                            progress = { (activeProgress / 100f).coerceIn(0f, 1f) },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                    if (importing) LinearProgressIndicator(Modifier.fillMaxWidth())
-                    info?.let {
-                        androidx.compose.foundation.text.selection.SelectionContainer { Text(it, color = MaterialTheme.colorScheme.primary, fontSize = 13.sp) }
-                    }
-                    error?.let {
-                        androidx.compose.foundation.text.selection.SelectionContainer { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
-                    }
-                }
-            }
-
-            Column(Modifier.weight(1f).fillMaxWidth()) {
-            if (tab == 0) {
-                // ========================= Вкладка «Главная» =========================
-                HomeTab(
-                    modifier = Modifier.weight(1f),
-                    tracks = tracks,
-                    playlists = groups,
-                    customCovers = groupCovers,
-                    onOpenPlaylist = { name ->
-                        activeGroup = name
-                        libSel = emptySet()
-                        tab = 1
-                    },
-                    onPlayPlaylist = playPlaylist,
-                    onRenamePlaylist = { g -> activeGroup = g; renameText = g; renameGroupDialog = true },
-                    onDeletePlaylist = { g -> activeGroup = g; deleteGroupDialog = true },
-                    onCreatePlaylist = { name ->
-                        store.addToGroup(name, emptyList())
-                        groups = store.groups()
-                    },
-                    hasCurrent = current != null,
-                    playingFrom = playingFrom,
-                    isPlaying = isPlaying
-                )
-            } else if (tab == 1) {
-                // ======================= Вкладка «Библиотека» =======================
-                BackHandler(enabled = libSel.isNotEmpty()) { libSel = emptySet() }
-                if (libSel.isNotEmpty()) {
-                    Surface(tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            IconButton(onClick = { libSel = emptySet() }) {
-                                Icon(Icons.Rounded.Close, tr("Отмена"))
-                            }
-                            Text(
-                                "Выбрано: ${libSel.size}",
-                                Modifier.weight(1f),
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                            IconButton(onClick = {
-                                libSel = shownTracks.map { it.file.absolutePath }.toSet()
-                            }) { Icon(Icons.Rounded.SelectAll, tr("Выбрать все")) }
-                            IconButton(onClick = {
-                                newGroupName = ""
-                                groupTargets = tracks.filter { it.file.absolutePath in libSel }.map { it.title }
-                            }) { Icon(Icons.Rounded.CreateNewFolder, tr("В плейлист")) }
-                            activeGroup?.let { g ->
-                                TextButton(onClick = {
-                                    store.removeFromGroup(
-                                        g,
-                                        tracks.filter { it.file.absolutePath in libSel }.map { it.title }
-                                    )
-                                    groups = store.groups()
-                                    libSel = emptySet()
-                                }) { Text(tr("Из плейлиста")) }
-                            }
-                            IconButton(onClick = { confirmDeleteSel = true }) {
-                                Icon(Icons.Rounded.Delete, tr("Удалить"))
-                            }
-                        }
-                    }
-                }
-                LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 8.dp)) {
-                    if (groups.isNotEmpty()) {
-                        item {
-                            LazyRow(
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                item {
-                                    FilterChip(
-                                        selected = activeGroup == null,
-                                        onClick = { activeGroup = null },
-                                        label = { Text("Все · ${tracks.size}") }
-                                    )
-                                }
-                                items(groups.keys.toList(), key = { it }) { g ->
-                                    FilterChip(
-                                        selected = activeGroup == g,
-                                        onClick = { activeGroup = g },
-                                        label = { Text("$g · ${groups[g]?.size ?: 0}") }
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    item {
-                        var sortMenu by remember { mutableStateOf(false) }
-                        Row(
-                            Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            OutlinedTextField(
-                                value = libQuery,
-                                onValueChange = { libQuery = it },
-                                placeholder = { Text("Поиск по названию и исполнителю") },
-                                leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                                trailingIcon = {
-                                    if (libQuery.isNotEmpty()) {
-                                        IconButton(onClick = { libQuery = "" }) {
-                                            Icon(Icons.Rounded.Close, tr("Очистить"))
-                                        }
-                                    }
-                                },
-                                singleLine = true,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Box {
-                                IconButton(onClick = { sortMenu = true }) {
-                                    Icon(Icons.Rounded.Sort, tr("Сортировка"))
-                                }
-                                DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
-                                    LibSort.values().forEach { opt ->
-                                        DropdownMenuItem(
-                                            text = { Text(opt.label) },
-                                            leadingIcon = {
-                                                if (opt == libSort) Icon(Icons.Rounded.Check, null)
-                                                else Spacer(Modifier.size(24.dp))
-                                            },
-                                            onClick = {
-                                                libSort = opt
-                                                store.librarySort = opt.id
-                                                sortMenu = false
-                                            }
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                        Text(
-                            "Сортировка: ${libSort.label}",
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(start = 20.dp, top = 2.dp)
-                        )
-                    }
-                    item {
-                        val g = activeGroup
-                        var groupMenu by remember { mutableStateOf(false) }
-                        Row(
-                            Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 4.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                (g ?: "Все треки") + (if (libQuery.isNotBlank()) " · ${shownTracks.size} из ${visibleTracks.size}" else " · ${visibleTracks.size}"),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(vertical = 8.dp)
-                            )
-                            if (g != null) {
-                                Box {
-                                    IconButton(onClick = { groupMenu = true }) {
-                                        Icon(Icons.Rounded.MoreVert, tr("Плейлист"))
-                                    }
-                                    DropdownMenu(expanded = groupMenu, onDismissRequest = { groupMenu = false }) {
-                                        DropdownMenuItem(
-                                            text = { Text(tr("Переименовать")) },
-                                            onClick = {
-                                                groupMenu = false
-                                                renameText = g
-                                                renameGroupDialog = true
-                                            }
-                                        )
-                                        DropdownMenuItem(
-                                            text = { Text(tr("Сменить обложку…")) },
-                                            onClick = {
-                                                groupMenu = false
-                                                pickCoverLauncher.launch("image/*")
-                                            }
-                                        )
-                                        if (groupCovers.containsKey(g)) {
-                                            DropdownMenuItem(
-                                                text = { Text(tr("Сбросить обложку")) },
-                                                onClick = {
-                                                    groupMenu = false
-                                                    store.clearGroupCover(g)
-                                                    groupCovers = store.groupCovers()
-                                                }
-                                            )
-                                        }
-                                        DropdownMenuItem(
-                                            text = { Text(tr("Удалить плейлист")) },
-                                            onClick = {
-                                                groupMenu = false
-                                                deleteGroupDialog = true
-                                            }
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    if (shownTracks.isEmpty()) {
-                        item {
-                            Column(Modifier.padding(horizontal = 20.dp)) {
-                                if (libQuery.isNotBlank()) {
-                                    Text(
-                                        "Ничего не найдено по запросу «${libQuery.trim()}»",
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    TextButton(onClick = { libQuery = "" }) { Text(tr("Сбросить поиск")) }
-                                } else if (activeGroup == null) {
-                                    Text(
-                                        "Пока пусто. Найди музыку во вкладке «Поиск» или вставь ссылку.",
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    TextButton(onClick = { tab = 2 }) { Text(tr("Перейти к поиску")) }
-                                } else {
-                                    Text(
-                                        "В плейлисте пока нет треков. Зажмите трек в библиотеке, чтобы выбрать и добавить.",
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    items(shownTracks, key = { it.file.absolutePath }) { t ->
-                        val path = t.file.absolutePath
-                        androidx.compose.foundation.text.selection.DisableSelection {
-                        TrackRow(
-                            track = t,
-                            isCurrent = path == currentId,
-                            isPlaying = isPlaying,
-                            selectionMode = libSel.isNotEmpty(),
-                            checked = path in libSel,
-                            onClick = {
-                                if (libSel.isNotEmpty()) {
-                                    libSel = if (path in libSel) libSel - path else libSel + path
-                                } else if (path == currentId) {
-                                    // повторное нажатие на играющий трек — пауза / продолжить
-                                    if (isPlaying) player.pause() else player.play()
-                                } else {
-                                    playList(shownTracks, shownTracks.indexOf(t))
-                                }
-                            },
-                            onLongClick = { libSel = libSel + path },
-                            onPlayNext = {
-                                queue.playNext(t.toItem())
-                                android.widget.Toast.makeText(
-                                    ctx, "Играть следующим: ${t.title}", android.widget.Toast.LENGTH_SHORT
-                                ).show()
-                            },
-                            onAddToGroup = {
-                                newGroupName = ""
-                                groupTargets = listOf(t.title)
-                            },
-                            onEdit = { editTarget = t },
-                            onDelete = { toDelete = t }
-                        )
-                        }
-                    }
-                }
-            } else if (tab == 2) {
-                // ========================= Вкладка «Поиск» =========================
+    // Содержимое поиска: используется и во вкладке «Поиск», и в выдвижном окне
+    val searchPane: @Composable (Modifier) -> Unit = { paneModifier ->
                 LazyColumn(
-                    Modifier.weight(1f),
+                    paneModifier,
                     state = listState,
                     contentPadding = PaddingValues(bottom = 8.dp)
                 ) {
@@ -1429,7 +1188,7 @@ fun Screen(
                                         ) {
                                             Icon(
                                                 if (isLink) Icons.Rounded.Download else Icons.Rounded.Search,
-                                                if (isLink) "Скачать" else "Найти"
+                                                if (isLink) tr("Скачать") else tr("Найти")
                                             )
                                         }
                                     }
@@ -1500,8 +1259,8 @@ fun Screen(
                     if (importedPlaylist.isNotEmpty()) {
                         item(key = "playlist_banner") {
                             Text(
-                                "Импорт → " + (importTarget?.let { "плейлист «$it»" } ?: "библиотека") +
-                                        ". Выберите треки и нажмите «Скачать».",
+                                tr("Импорт → ") + (importTarget?.let { tr("плейлист «{0}»", it) } ?: tr("библиотека")) +
+                                        tr(". Выберите треки и нажмите «Скачать»."),
                                 fontSize = 13.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
@@ -1517,8 +1276,8 @@ fun Screen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    "Плейлист · ${importedPlaylist.size}" +
-                                            (if (doneN > 0) " (скачано $doneN)" else ""),
+                                    tr("Плейлист · {0}", importedPlaylist.size) +
+                                            (if (doneN > 0) tr(" (скачано {0})", doneN) else ""),
                                     style = MaterialTheme.typography.titleMedium
                                 )
                                 TextButton(
@@ -1527,7 +1286,7 @@ fun Screen(
                                         selected = if (allSel) selected - selectable.toSet()
                                         else selected + selectable
                                     }
-                                ) { Text(if (allSel) "Снять" else "Выбрать все") }
+                                ) { Text(if (allSel) tr("Снять") else tr("Выбрать все")) }
                             }
                         }
 
@@ -1599,8 +1358,8 @@ fun Screen(
                         if (importKeys.isNotEmpty() && results.any { it.url in importKeys }) {
                             item(key = "import_banner") {
                                 Text(
-                                    "Импорт → " + (importTarget?.let { "плейлист «$it»" } ?: "библиотека") +
-                                            ". Выберите треки и нажмите «Скачать».",
+                                    tr("Импорт → ") + (importTarget?.let { tr("плейлист «{0}»", it) } ?: tr("библиотека")) +
+                                            tr(". Выберите треки и нажмите «Скачать»."),
                                     fontSize = 13.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
@@ -1617,8 +1376,8 @@ fun Screen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    "Результаты · ${results.size}" +
-                                            (if (doneN > 0) " (скачано $doneN)" else ""),
+                                    tr("Результаты · {0}", results.size) +
+                                            (if (doneN > 0) tr(" (скачано {0})", doneN) else ""),
                                     style = MaterialTheme.typography.titleMedium,
                                     color = MaterialTheme.colorScheme.primary
                                 )
@@ -1629,7 +1388,7 @@ fun Screen(
                                             selected = if (allSel) selected - selectable.toSet()
                                             else selected + selectable
                                         }
-                                    ) { Text(if (allSel) "Снять" else "Выбрать все") }
+                                    ) { Text(if (allSel) tr("Снять") else tr("Выбрать все")) }
                                     IconButton(onClick = {
                                         selected = selected - results.map { it.url }.toSet()
                                         results = emptyList()
@@ -1672,6 +1431,348 @@ fun Screen(
                         }
                     }
                 }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            Row(
+                Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    when (tab) {
+                        0 -> tr("Главная")
+                        1 -> tr("Библиотека")
+                        2 -> tr("Поиск")
+                        3 -> tr("Настройки")
+                        else -> tr("История")
+                    },
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                // Кнопка загрузок видна, пока что-то качается, есть ошибки или недавно что-то менялось
+                val dlVisible = dl.any { it.status != DlStatus.DONE } ||
+                        (dl.isNotEmpty() && dlClock - lastDlActivity < 120_000)
+                if (dlVisible) {
+                    val liveCount = dl.count { it.status == DlStatus.ACTIVE || it.status == DlStatus.QUEUED }
+                    val failedCount = dl.count { it.status == DlStatus.FAILED }
+                    val errColor = MaterialTheme.colorScheme.error
+                    val success = failedCount == 0 && liveCount == 0 && dl.any { it.status == DlStatus.DONE }
+                    val green = androidx.compose.ui.graphics.Color(0xFF34A853)
+                    // при ошибках значок краснеет, красное кольцо слегка пульсирует
+                    val pulse by androidx.compose.animation.core.rememberInfiniteTransition(label = "dl-err").animateFloat(
+                        0.25f, 0.9f,
+                        androidx.compose.animation.core.infiniteRepeatable(
+                            androidx.compose.animation.core.tween(900),
+                            androidx.compose.animation.core.RepeatMode.Reverse
+                        ),
+                        label = "dl-err-pulse"
+                    )
+                    IconButton(
+                        onClick = { dlOpen = true },
+                        modifier = Modifier.size(36.dp).then(if (failedCount > 0) Modifier.border(
+                            1.5.dp, errColor.copy(alpha = pulse), androidx.compose.foundation.shape.CircleShape
+                        ) else if (success) Modifier.border(
+                            1.5.dp, green, androidx.compose.foundation.shape.CircleShape
+                        ) else Modifier)
+                    ) {
+                        BadgedBox(badge = {
+                            if (liveCount > 1) Badge(Modifier.offset(x = 4.dp, y = (-3).dp)) { Text("$liveCount", fontSize = 9.sp) }
+                            else if (failedCount > 0) Badge(Modifier.offset(x = 4.dp, y = (-3).dp), containerColor = errColor) { Text("$failedCount", fontSize = 9.sp) }
+                        }) {
+                            Icon(
+                                Icons.Rounded.Download, tr("Загрузки"),
+                                modifier = Modifier.size(18.dp),
+                                tint = when {
+                                    failedCount > 0 -> errColor
+                                    success -> green
+                                    liveCount > 0 -> MaterialTheme.colorScheme.primary
+                                    else -> LocalContentColor.current
+                                }
+                            )
+                        }
+                    }
+                } else {
+                    Spacer(Modifier.size(36.dp))
+                }
+            }
+
+            // Короткий статус: сообщения и ошибки (ход загрузок — только в окне загрузок по значку)
+            if (importing || info != null || error != null) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)) {
+                    if (importing) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    info?.let {
+                        androidx.compose.foundation.text.selection.SelectionContainer { Text(it, color = MaterialTheme.colorScheme.primary, fontSize = 13.sp) }
+                    }
+                    error?.let {
+                        androidx.compose.foundation.text.selection.SelectionContainer { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
+                    }
+                }
+            }
+
+            Column(Modifier.weight(1f).fillMaxWidth()) {
+            if (tab == 0) {
+                // ========================= Вкладка «Главная» =========================
+                HomeTab(
+                    modifier = Modifier.weight(1f),
+                    tracks = tracks,
+                    playlists = groups,
+                    customCovers = groupCovers,
+                    onOpenPlaylist = { name ->
+                        activeGroup = name
+                        libSel = emptySet()
+                        tab = 1
+                    },
+                    onPlayPlaylist = playPlaylist,
+                    onRenamePlaylist = { g -> activeGroup = g; renameText = g; renameGroupDialog = true },
+                    onDeletePlaylist = { g -> activeGroup = g; deleteGroupDialog = true },
+                    onCreatePlaylist = { name ->
+                        store.addToGroup(name, emptyList())
+                        groups = store.groups()
+                    },
+                    hasCurrent = current != null,
+                    playingFrom = playingFrom,
+                    isPlaying = isPlaying
+                )
+            } else if (tab == 1) {
+                // ======================= Вкладка «Библиотека» =======================
+                BackHandler(enabled = libSel.isNotEmpty()) { libSel = emptySet() }
+                if (libSel.isNotEmpty()) {
+                    Surface(tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            IconButton(onClick = { libSel = emptySet() }) {
+                                Icon(Icons.Rounded.Close, tr("Отмена"))
+                            }
+                            Text(
+                                tr("Выбрано: {0}", libSel.size),
+                                Modifier.weight(1f),
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            IconButton(onClick = {
+                                libSel = shownTracks.map { it.file.absolutePath }.toSet()
+                            }) { Icon(Icons.Rounded.SelectAll, tr("Выбрать все")) }
+                            IconButton(onClick = {
+                                newGroupName = ""
+                                groupTargets = tracks.filter { it.file.absolutePath in libSel }.map { it.title }
+                            }) { Icon(Icons.Rounded.CreateNewFolder, tr("В плейлист")) }
+                            activeGroup?.let { g ->
+                                TextButton(onClick = {
+                                    store.removeFromGroup(
+                                        g,
+                                        tracks.filter { it.file.absolutePath in libSel }.map { it.title }
+                                    )
+                                    groups = store.groups()
+                                    libSel = emptySet()
+                                }) { Text(tr("Из плейлиста")) }
+                            }
+                            IconButton(onClick = { confirmDeleteSel = true }) {
+                                Icon(Icons.Rounded.Delete, tr("Удалить"))
+                            }
+                        }
+                    }
+                }
+                LazyColumn(Modifier.weight(1f), state = libListState, contentPadding = PaddingValues(bottom = 8.dp)) {
+                    if (groups.isNotEmpty()) {
+                        item {
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                item {
+                                    FilterChip(
+                                        selected = activeGroup == null,
+                                        onClick = { activeGroup = null },
+                                        label = { Text(tr("Все · {0}", tracks.size), maxLines = 1, softWrap = false) }
+                                    )
+                                }
+                                items(groups.keys.toList(), key = { it }) { g ->
+                                    FilterChip(
+                                        selected = activeGroup == g,
+                                        onClick = { activeGroup = g },
+                                        label = { Text("$g · ${groups[g]?.size ?: 0}", maxLines = 1, softWrap = false) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    item {
+                        var sortMenu by remember { mutableStateOf(false) }
+                        Row(
+                            Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedTextField(
+                                value = libQuery,
+                                onValueChange = { libQuery = it },
+                                placeholder = { Text(tr("Поиск по названию и исполнителю")) },
+                                leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                                trailingIcon = {
+                                    if (libQuery.isNotEmpty()) {
+                                        IconButton(onClick = { libQuery = "" }) {
+                                            Icon(Icons.Rounded.Close, tr("Очистить"))
+                                        }
+                                    }
+                                },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Box {
+                                IconButton(onClick = { sortMenu = true }) {
+                                    Icon(Icons.Rounded.Sort, tr("Сортировка"))
+                                }
+                                DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                                    LibSort.values().forEach { opt ->
+                                        DropdownMenuItem(
+                                            text = { Text(opt.label) },
+                                            leadingIcon = {
+                                                if (opt == libSort) Icon(Icons.Rounded.Check, null)
+                                                else Spacer(Modifier.size(24.dp))
+                                            },
+                                            onClick = {
+                                                libSort = opt
+                                                store.librarySort = opt.id
+                                                sortMenu = false
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Text(
+                            tr("Сортировка: {0}", libSort.label),
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 20.dp, top = 2.dp)
+                        )
+                    }
+                    item {
+                        val g = activeGroup
+                        var groupMenu by remember { mutableStateOf(false) }
+                        val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+                        // Меню плейлиста — по зажатию заголовка (кнопки «⋮» больше нет)
+                        Box(
+                            Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 4.dp)
+                                .pressAndHold(
+                                    onLongClick = if (g != null) {
+                                        {
+                                            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                                            groupMenu = true
+                                        }
+                                    } else null,
+                                    onClick = {}
+                                )
+                        ) {
+                            Text(
+                                (g ?: tr("Все треки")) + (if (libQuery.isNotBlank()) tr(" · {0} из {1}", shownTracks.size, visibleTracks.size) else " · ${visibleTracks.size}"),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(vertical = 8.dp)
+                            )
+                            if (g != null) {
+                                DropdownMenu(expanded = groupMenu, onDismissRequest = { groupMenu = false }) {
+                                        DropdownMenuItem(
+                                            text = { Text(tr("Переименовать")) },
+                                            onClick = {
+                                                groupMenu = false
+                                                renameText = g
+                                                renameGroupDialog = true
+                                            }
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text(tr("Сменить обложку…")) },
+                                            onClick = {
+                                                groupMenu = false
+                                                pickCoverLauncher.launch("image/*")
+                                            }
+                                        )
+                                        if (groupCovers.containsKey(g)) {
+                                            DropdownMenuItem(
+                                                text = { Text(tr("Сбросить обложку")) },
+                                                onClick = {
+                                                    groupMenu = false
+                                                    store.clearGroupCover(g)
+                                                    groupCovers = store.groupCovers()
+                                                }
+                                            )
+                                        }
+                                        DropdownMenuItem(
+                                            text = { Text(tr("Удалить плейлист")) },
+                                            onClick = {
+                                                groupMenu = false
+                                                deleteGroupDialog = true
+                                            }
+                                        )
+                                    }
+                            }
+                        }
+                    }
+                    if (shownTracks.isEmpty()) {
+                        item {
+                            Column(Modifier.padding(horizontal = 20.dp)) {
+                                if (libQuery.isNotBlank()) {
+                                    Text(
+                                        tr("Ничего не найдено по запросу «{0}»", libQuery.trim()),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    TextButton(onClick = { libQuery = "" }) { Text(tr("Сбросить поиск")) }
+                                } else if (activeGroup == null) {
+                                    Text(
+                                        tr("Пока пусто. Найди музыку во вкладке «Поиск» или вставь ссылку."),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    TextButton(onClick = openSearch) { Text(tr("Перейти к поиску")) }
+                                } else {
+                                    Text(
+                                        tr("В плейлисте пока нет треков. Зажмите трек в библиотеке, чтобы выбрать и добавить."),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    items(shownTracks, key = { it.file.absolutePath }, contentType = { "track" }) { t ->
+                        val path = t.file.absolutePath
+                        androidx.compose.foundation.text.selection.DisableSelection {
+                        TrackRow(
+                            track = t,
+                            isCurrent = path == currentId,
+                            isPlaying = isPlaying,
+                            selectionMode = libSel.isNotEmpty(),
+                            checked = path in libSel,
+                            onClick = {
+                                if (libSel.isNotEmpty()) {
+                                    libSel = if (path in libSel) libSel - path else libSel + path
+                                } else if (path == currentId) {
+                                    // повторное нажатие на играющий трек — пауза / продолжить
+                                    if (isPlaying) player.pause() else player.play()
+                                } else {
+                                    playList(shownTracks, shownTracks.indexOf(t))
+                                }
+                            },
+                            onLongClick = { libSel = libSel + path },
+                            onPlayNext = {
+                                queue.playNext(t.toItem())
+                                android.widget.Toast.makeText(
+                                    ctx, tr("Играть следующим: {0}", t.title), android.widget.Toast.LENGTH_SHORT
+                                ).show()
+                            },
+                            onAddToGroup = {
+                                newGroupName = ""
+                                groupTargets = listOf(t.title)
+                            },
+                            onEdit = { editTarget = t },
+                            onDelete = { toDelete = t }
+                        )
+                        }
+                    }
+                }
+            } else if (tab == 2) {
+                // ========================= Вкладка «Поиск» =========================
+                searchPane(Modifier.weight(1f))
             } else if (tab == 3) {
                 // ========================= Вкладка «Настройки» =========================
                 SettingsTab(
@@ -1680,10 +1781,17 @@ fun Screen(
                     onToggleTheme = onToggleTheme,
                     theme = theme,
                     onSetTheme = onSetTheme,
+                    dynamicThemes = dynamicThemes,
+                    onSetDynamicThemes = onSetDynamicThemes,
                     copyToMusic = copyToMusic,
                     onCopyToMusic = {
                         copyToMusic = it
                         store.copyToMusic = it
+                    },
+                    language = currentAppLanguage(),
+                    onSetLanguage = {
+                        store.language = it
+                        setAppLanguage(it)
                     },
                     onAddTracks = addOwnTracks,
                     trackCount = tracks.size,
@@ -1703,6 +1811,11 @@ fun Screen(
                         store.clearMarks()
                         downloaded = emptySet()
                     },
+                    historyCount = history.size,
+                    onClearHistory = {
+                        store.clearHistory()
+                        history = store.history()
+                    },
                     onResetAll = resetAll
                 )
             } else {
@@ -1719,12 +1832,8 @@ fun Screen(
                             if (isPlaying) player.pause() else player.play()
                         } else {
                             playList(list, list.indexOfFirst { it.file.absolutePath == t.file.absolutePath }.coerceAtLeast(0))
-                            playingFrom = "История"
+                            playingFrom = tr("История")
                         }
-                    },
-                    onClear = {
-                        store.clearHistory()
-                        history = store.history()
                     }
                 )
             }
@@ -1756,8 +1865,8 @@ fun Screen(
                     label = { Text(tr("Библиотека")) }
                 )
                 NavigationBarItem(
-                    selected = tab == 2,
-                    onClick = { tab = 2 },
+                    selected = tab == 2 || searchSheet,
+                    onClick = openSearch,
                     icon = { Icon(Icons.Rounded.Search, null) },
                     label = { Text(tr("Поиск")) }
                 )
@@ -1790,7 +1899,7 @@ fun Screen(
                     onClearFinished = clearFinished,
                     onGoSearch = {
                         dlOpen = false
-                        tab = 2
+                        openSearch()
                     },
                     onClose = { dlOpen = false }
                 )
@@ -1807,7 +1916,7 @@ fun Screen(
                 player = player,
                 track = current,
                 isPlaying = isPlaying,
-                source = playingFrom ?: "Вся библиотека",
+                source = playingFrom ?: tr("Вся библиотека"),
                 shuffle = shuffle,
                 repeatMode = repeatMode,
                 onAddToPlaylist = {
@@ -1822,7 +1931,7 @@ fun Screen(
                     current?.let { t ->
                         if (!openTrackLocation(ctx, t.file, copyToMusic)) {
                             android.widget.Toast.makeText(
-                                ctx, "Файл: ${t.file.absolutePath}", android.widget.Toast.LENGTH_LONG
+                                ctx, tr("Файл: {0}", t.file.absolutePath), android.widget.Toast.LENGTH_LONG
                             ).show()
                         }
                     }
@@ -1834,13 +1943,44 @@ fun Screen(
         }
     }
 
+    if (searchSheet) {
+        SearchSheet(
+            onDismiss = {
+                searchSheet = false
+                resetSearch()
+            },
+            onExpand = {
+                searchSheet = false
+                tab = 2
+            },
+            footer = {
+                if (pendingSel > 0) {
+                    SelectionBar(
+                        count = pendingSel,
+                        onDownload = startBatch,
+                        onClear = { selected = emptySet() }
+                    )
+                }
+            }
+        ) {
+            if (importing || info != null || error != null) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 2.dp)) {
+                    if (importing) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    info?.let { Text(it, color = MaterialTheme.colorScheme.primary, fontSize = 13.sp) }
+                    error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
+                }
+            }
+            searchPane(Modifier.weight(1f))
+        }
+    }
+
     if (importDialog) {
         AlertDialog(
             onDismissRequest = { if (!importing) importDialog = false },
-            title = { Text("Импорт плейлиста / канала / файла") },
+            title = { Text(tr("Импорт плейлиста / канала / файла")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Вставьте публичную ссылку на плейлист, канал, профиль или отдельный трек (в том числе Яндекс Музыки: плейлисты, «Мне нравится», альбомы). Также можно импортировать M3U, JSON, CSV или TXT. Дальше выберете, куда добавить: в библиотеку или в плейлист.")
+                    Text(tr("Вставьте публичную ссылку на плейлист, канал, профиль или отдельный трек (в том числе Яндекс Музыки: плейлисты, «Мне нравится», альбомы). Также можно импортировать M3U, JSON, CSV или TXT. Дальше выберете, куда добавить: в библиотеку или в плейлист."))
                     OutlinedTextField(
                         value = importUrl,
                         onValueChange = { importUrl = it },
@@ -1852,7 +1992,7 @@ fun Screen(
                         onClick = { importFileLauncher.launch(arrayOf("text/*", "application/json", "audio/x-mpegurl", "application/vnd.apple.mpegurl")) },
                         enabled = !importing,
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text("Выбрать файл M3U / JSON / CSV / TXT") }
+                    ) { Text(tr("Выбрать файл M3U / JSON / CSV / TXT")) }
                     if (importing) LinearProgressIndicator(Modifier.fillMaxWidth())
                 }
             },
@@ -1877,7 +2017,7 @@ fun Screen(
                                         searchedQuery = ""
                                     } else {
                                         val imported = withContext(Dispatchers.IO) { CollectionImporter.importUrl(u) }
-                                        if (imported.isEmpty()) error = "По ссылке не найдено треков"
+                                        if (imported.isEmpty()) error = tr("По ссылке не найдено треков")
                                         results = imported
                                         importTarget = target
                                         importKeys = imported.map { it.url }.toSet()
@@ -1885,7 +2025,7 @@ fun Screen(
                                         nextPage = null
                                         searchedQuery = ""
                                     }
-                                    tab = 2
+                                    openSearch()
                                     importUrl = ""
                                     importDialog = false
                                 } catch (e: Exception) {
@@ -1943,7 +2083,7 @@ fun Screen(
                     } else {
                         refreshLibrary()
                         editTarget = null
-                        android.widget.Toast.makeText(ctx, "Изменения сохранены", android.widget.Toast.LENGTH_SHORT).show()
+                        android.widget.Toast.makeText(ctx, tr("Изменения сохранены"), android.widget.Toast.LENGTH_SHORT).show()
                     }
                 }
             }
@@ -1954,8 +2094,8 @@ fun Screen(
         val victims = tracks.filter { it.file.absolutePath in libSel }
         AlertDialog(
             onDismissRequest = { confirmDeleteSel = false },
-            title = { Text("Удалить ${victims.size} трек(ов)?") },
-            text = { Text("Файлы будут удалены с устройства без возможности восстановления.") },
+            title = { Text(tr("Удалить {0} трек(ов)?", victims.size)) },
+            text = { Text(tr("Файлы будут удалены с устройства без возможности восстановления.")) },
             confirmButton = {
                 TextButton(onClick = {
                     deleteTracks(victims)
@@ -1975,7 +2115,7 @@ fun Screen(
         }
         AlertDialog(
             onDismissRequest = { groupTargets = emptyList() },
-            title = { Text("В плейлист (${groupTargets.size})") },
+            title = { Text(tr("В плейлист ({0})", groupTargets.size)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (groups.isNotEmpty()) {
@@ -2049,8 +2189,8 @@ fun Screen(
         val g = activeGroup
         AlertDialog(
             onDismissRequest = { deleteGroupDialog = false },
-            title = { Text("Удалить плейлист «${g.orEmpty()}»?") },
-            text = { Text("Сами треки останутся в библиотеке.") },
+            title = { Text(tr("Удалить плейлист «{0}»?", g.orEmpty())) },
+            text = { Text(tr("Сами треки останутся в библиотеке.")) },
             confirmButton = {
                 TextButton(onClick = {
                     if (g != null) store.deleteGroup(g)

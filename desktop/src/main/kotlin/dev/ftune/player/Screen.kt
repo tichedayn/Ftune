@@ -79,6 +79,8 @@ fun Screen(
     onSetDark: (Boolean) -> Unit,
     theme: String = "classic",
     onSetTheme: (String) -> Unit = {},
+    dynamicThemes: Boolean = false,
+    onSetDynamicThemes: (Boolean) -> Unit = {},
     sharedUrl: String?,
     onSharedConsumed: () -> Unit,
     /** Высота полосы заголовка окна, лежащей поверх экрана. Плеер на весь экран заходит под неё. */
@@ -88,6 +90,10 @@ fun Screen(
     titleBar: @Composable (transparent: Boolean, center: @Composable () -> Unit) -> Unit = { _, _ -> }
 ) {
     val scope = rememberCoroutineScope()
+    var appLanguage by remember(store) { mutableStateOf(store.language) }
+    // язык ставится сразу, до первого кадра, а не после него
+    remember(store) { setAppLanguage(store.language) }
+    SideEffect { setAppLanguage(appLanguage) }
     val systemDark = isSystemInDarkTheme()
     var url by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
@@ -157,10 +163,22 @@ fun Screen(
     var worker by remember { mutableStateOf<Job?>(null) }
     var nextDlId by remember { mutableLongStateOf(1L) }
     var dlOpen by remember { mutableStateOf(false) }
+    // Выдвижное окно поиска поверх текущего раздела (сама вкладка «Поиск» остаётся как была)
+    var searchSheet by remember { mutableStateOf(false) }
+    var sheetBounds by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
+    // Из любой вкладки, кроме самого «Поиска», поиск открывается шторкой и не переносит на другую вкладку
+    val openSearch: () -> Unit = { if (tab != 2) { dlOpen = false; searchSheet = true } }
     var searchOpen by remember { mutableStateOf(false) }
+    // Во вкладке «Поиск» поле запроса — в самой странице (как в «Библиотеке»), его надо сфокусировать
+    var searchFocusPending by remember { mutableStateOf(false) }
+    val pageSearchFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(tab) { if (tab == 2) searchOpen = false }
+    // Окно поиска открыто (любым способом) — вводить запрос можно только в строке сверху, она раскрыта
+    LaunchedEffect(searchSheet) { if (searchSheet) searchOpen = true }
     var searchGen by remember { mutableIntStateOf(0) } // меняется при очистке: поздние ответы старого поиска отбрасываются
     var searchBounds by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
     var cardBounds by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
+    var dlButtonBounds by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     var lastDlActivity by remember { mutableLongStateOf(0L) }
     var dlClock by remember { mutableLongStateOf(0L) }
@@ -181,6 +199,7 @@ fun Screen(
     var shuffle by remember { mutableStateOf(store.shuffle) }
     var trayOnClose by remember { mutableStateOf(store.trayOnClose) }
     var globalKeys by remember { mutableStateOf(store.globalHotkeys) }
+    var pulseOn by remember { mutableStateOf(store.pulseEnabled) }
     var customFrameOn by remember { mutableStateOf(store.customFrame) }
     var repeatMode by remember { mutableIntStateOf(store.repeatMode) }
     var playingFrom by remember { mutableStateOf<String?>(store.lastSource) }
@@ -239,7 +258,7 @@ fun Screen(
     }
     // Добавление своих файлов (один или несколько); внутри открытого плейлиста — сразу в него
     val addOwnTracks: () -> Unit = {
-        val picked = pickOpenFiles("Выберите треки (можно несколько)")
+        val picked = pickOpenFiles(tr("Выберите треки (можно несколько)"))
         if (picked.isNotEmpty()) {
             val group = activeGroup
             scope.launch {
@@ -254,6 +273,8 @@ fun Screen(
     val applyStoredSettings: () -> Unit = {
         copyToMusic = store.copyToMusic
         trayOnClose = store.trayOnClose
+        pulseOn = store.pulseEnabled
+        Pulse.enabled = pulseOn
         shuffle = store.shuffle
         queue.applyShuffle(shuffle)
         repeatMode = store.repeatMode
@@ -283,10 +304,10 @@ fun Screen(
             }
         }
     }
-    LaunchedEffect(tab) { if (tab != 2) closeImportResult() }
+    LaunchedEffect(tab, searchSheet) { if (tab != 2 && !searchSheet) closeImportResult() }
 
     val pickImportFile: () -> Unit = {
-        val picked = pickOpenFile("Выберите файл M3U / JSON / CSV / TXT")
+        val picked = pickOpenFile(tr("Выберите файл M3U / JSON / CSV / TXT"))
         if (picked != null) {
             destCallback = { target ->
                 scope.launch {
@@ -298,14 +319,14 @@ fun Screen(
                             val content = picked.readText()
                             CollectionImporter.importText(content, name)
                         }
-                        if (imported.isEmpty()) error = "В файле не найдено треков"
+                        if (imported.isEmpty()) error = tr("В файле не найдено треков")
                         results = imported
                         importTarget = target
                         importKeys = imported.map { it.url }.toSet()
                         importedPlaylist = emptyList()
                         nextPage = null
                         searchedQuery = ""
-                        tab = 2
+                        openSearch()
                         importDialog = false
                     } catch (e: Exception) {
                         error = e.message ?: e.toString()
@@ -327,16 +348,16 @@ fun Screen(
                             LibraryExport.write(format, out, snapshot, store)
                         }
                     }
-                    exportMsg = "Экспортировано треков: ${snapshot.size} (${format.name})"
+                    exportMsg = tr("Экспортировано треков: {0} ({1})", snapshot.size, format.name)
                 } catch (e: Exception) {
-                    exportMsg = "Ошибка экспорта: " + (e.message ?: e.toString())
+                    exportMsg = tr("Ошибка экспорта: ") + (e.message ?: e.toString())
                 }
                 exportBusy = false
             }
         }
     }
     val pickZipImport: () -> Unit = {
-        val picked = pickOpenFile("Выберите ZIP, созданный экспортом")
+        val picked = pickOpenFile(tr("Выберите ZIP, созданный экспортом"))
         if (picked != null) {
             destCallback = { target ->
                 scope.launch {
@@ -353,13 +374,13 @@ fun Screen(
                         }
                         if (r.state?.settings == true) applyStoredSettings()
                         refreshLibrary()
-                        importMsg = "Импортировано треков: ${r.imported}" +
-                                (if (r.skipped > 0) ", уже были: ${r.skipped}" else "") +
-                                (if (r.groupsRestored > 0) ", плейлистов восстановлено: ${r.groupsRestored}" else "") +
-                                (if (target != null) ". Добавлено в плейлист «$target»" else ". Добавлено в библиотеку") +
-                                (if (r.state?.settings == true) ". Настройки, плейлисты и история восстановлены" else "")
+                        importMsg = tr("Импортировано треков: {0}", r.imported) +
+                                (if (r.skipped > 0) tr(", уже были: {0}", r.skipped) else "") +
+                                (if (r.groupsRestored > 0) tr(", плейлистов восстановлено: {0}", r.groupsRestored) else "") +
+                                (if (target != null) tr(". Добавлено в плейлист «{0}»", target) else tr(". Добавлено в библиотеку")) +
+                                (if (r.state?.settings == true) tr(". Настройки, плейлисты и история восстановлены") else "")
                     } catch (e: Exception) {
-                        importMsg = "Ошибка импорта: " + (e.message ?: e.toString())
+                        importMsg = tr("Ошибка импорта: ") + (e.message ?: e.toString())
                     }
                     exportBusy = false
                 }
@@ -369,7 +390,7 @@ fun Screen(
     val launchExport: (ExportFormat) -> Unit = { f ->
         val day = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
         val name = "ftune_library_$day.${f.ext}"
-        val target = pickSaveFile("Экспорт библиотеки", name)
+        val target = pickSaveFile(tr("Экспорт библиотеки"), name)
         runExport(target?.withExtension(f.ext), f)
     }
 
@@ -389,11 +410,15 @@ fun Screen(
         onDispose { player.removeListener(l) }
     }
 
-    // История: трек засчитывается, если играет дольше 5 секунд
-    LaunchedEffect(currentId) {
+    // История: трек засчитывается, если он именно играет (а не просто выбран на паузе) дольше 5 секунд.
+    // Трек, восстановленный после запуска, стоит на паузе и в историю сам не попадает.
+    var historyCountedId by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(currentId, isPlaying) {
         val id = currentId ?: return@LaunchedEffect
+        if (!isPlaying || historyCountedId == id) return@LaunchedEffect
         delay(5_000)
         if (currentId == id && tracks.any { it.file.absolutePath == id }) {
+            historyCountedId = id
             store.addHistory(File(id).nameWithoutExtension)
             history = store.history()
         }
@@ -402,7 +427,7 @@ fun Screen(
     LaunchedEffect(sharedUrl) {
         if (sharedUrl != null) {
             url = sharedUrl
-            tab = 2
+            openSearch()
             onSharedConsumed()
         }
     }
@@ -457,7 +482,7 @@ fun Screen(
                 failed
             }
             if (stuck.isNotEmpty()) {
-                Toaster.show("Файл занят другой программой, удалится при следующем запуске: ${stuck.first().name}")
+                Toaster.show(tr("Файл занят другой программой, удалится при следующем запуске: {0}", stuck.first().name))
             }
             refreshLibrary()
         }
@@ -475,6 +500,7 @@ fun Screen(
             applyStoredSettings()
             onSetDark(systemDark) // тема снова по системной
             onSetTheme("classic")
+            onSetDynamicThemes(false)
             store.dark = null
             globalKeys = false
             activeGroup = null
@@ -483,7 +509,7 @@ fun Screen(
             libSel = emptySet()
             expanded = false
             refreshLibrary()
-            Toaster.show(if (wipeTracks) "Всё сброшено, треки удалены" else "Всё сброшено")
+            Toaster.show(if (wipeTracks) tr("Всё сброшено, треки удалены") else tr("Всё сброшено"))
         }
     }
 
@@ -583,7 +609,7 @@ fun Screen(
                             val target = withContext(Dispatchers.IO) {
                                 if (item.found != null) resolveFound(item.found)
                                 else item.track?.let { t -> playlistManager.findAudio(t).firstOrNull()?.url }
-                            } ?: throw Exception("Аудио не найдено: ${e.title}")
+                            } ?: throw Exception(tr("Аудио не найдено: {0}", e.title))
                             val q = listOf(
                                 item.track?.title ?: item.found?.title ?: "",
                                 item.track?.artist ?: item.found?.artist ?: ""
@@ -675,7 +701,7 @@ fun Screen(
                 importedPlaylist = emptyList()
                 importKeys = emptySet()
                 importTarget = null
-                if (results.isEmpty()) error = "Ничего не найдено"
+                if (results.isEmpty()) error = tr("Ничего не найдено")
             } catch (e: Exception) {
                 error = e.message ?: e.toString()
             }
@@ -690,14 +716,14 @@ fun Screen(
             url = q
             kind = SearchKind.MUSIC
             dlOpen = false
-            tab = 2
+            openSearch()
             runSearch(q, SearchKind.MUSIC)
         }
     }
 
     // Ушли с вкладки «Поиск» — строка, результаты, подсказки и выбор очищаются
-    LaunchedEffect(tab) {
-        if (tab != 2) {
+    LaunchedEffect(tab, searchSheet) {
+        if (tab != 2 && !searchSheet) {
             searchGen++
             url = ""
             results = emptyList()
@@ -757,21 +783,21 @@ fun Screen(
                 }
 
                 // Ушли с вкладки «Поиск», пока шла загрузка: результат уже никому не нужен
-                if (tab == 2) {
+                if (tab == 2 || searchSheet) {
                     importedPlaylist = imported
                     playlistMatches = emptyMap()
                     importTarget = target
                     importKeys = imported.map { it.sourceUrl }.toSet()
 
                     if (imported.isEmpty()) {
-                        error = "Плейлист пуст"
+                        error = tr("Плейлист пуст")
                     } else {
                         url = ""
                     }
                 }
 
             } catch (e: Exception) {
-                error = e.message ?: "Ошибка импорта"
+                error = e.message ?: tr("Ошибка импорта")
             }
 
             searching = false
@@ -797,11 +823,11 @@ fun Screen(
                     playlistMatches = playlistMatches + (index to found)
 
                     if (found.isEmpty()) {
-                        error = "Аудио не найдено"
+                        error = tr("Аудио не найдено")
                     }
 
                 } catch (e: Exception) {
-                    error = e.message ?: "Ошибка поиска"
+                    error = e.message ?: tr("Ошибка поиска")
                 }
 
                 searching = false
@@ -845,7 +871,7 @@ fun Screen(
         }
     }
     LaunchedEffect(nearEnd, nextPage, results.size) {
-        if (tab == 2 && nearEnd && nextPage != null && results.isNotEmpty()) loadMore()
+        if ((tab == 2 || searchSheet) && nearEnd && nextPage != null && results.isNotEmpty()) loadMore()
     }
 
     val activeEntry = dl.firstOrNull { it.status == DlStatus.ACTIVE }
@@ -857,425 +883,44 @@ fun Screen(
             when {
                 expanded -> { expanded = false; true }
                 dlOpen -> { dlOpen = false; true }
-                searchOpen -> { searchOpen = false; focusManager.clearFocus(); true }
+                searchOpen -> { searchOpen = false; focusManager.clearFocus(); searchSheet = false; true }
+                searchSheet -> { searchSheet = false; true }
                 tab == 1 && libSel.isNotEmpty() -> { libSel = emptySet(); true }
                 else -> false
             }
         }
     }
 
-    Box(
-        morph.hostModifier.fillMaxSize().pointerInput(Unit) {
-            // Поиск сворачивается от любого нажатия вне него; исключение — область результатов поиска
-            // (вся карточка контента на вкладке «Поиск»: результаты, подсказки, фильтры).
-            awaitPointerEventScope {
-                while (true) {
-                    val ev = awaitPointerEvent(PointerEventPass.Initial)
-                    if (searchOpen && ev.type == PointerEventType.Press) {
-                        val pos = ev.changes.first().position
-                        val inSearch = searchBounds.contains(pos)
-                        val inResults = tab == 2 && cardBounds.contains(pos)
-                        if (!inSearch && !inResults) {
-                            searchOpen = false
-                            focusManager.clearFocus()
-                        }
-                    }
-                }
-            }
-        }
-    ) {
-        Column(Modifier.fillMaxSize().padding(top = topInset)) {
-        Row(Modifier.weight(1f).fillMaxWidth().background(MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp))) {
-        // Вкладки слева: рейка по центру по высоте, плеер остаётся на всю ширину внизу
-        NavigationRail(containerColor = MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp)) {
-            Spacer(Modifier.weight(1f))
-            RailTab(tab == 0, Icons.Rounded.Home, "Главная") { tab = 0 }
-            RailTab(tab == 1, Icons.Rounded.LibraryMusic, "Библиотека") { tab = 1 }
-            RailTab(tab == 2, Icons.Rounded.Search, "Поиск") { tab = 2; searchOpen = true }
-            RailTab(tab == 4, Icons.Rounded.History, "История") { tab = 4 }
-            RailTab(tab == 3, Icons.Rounded.Settings, "Настройки") { tab = 3 }
-            Spacer(Modifier.weight(1f))
-        }
-        // При переключении вкладки содержимое плавно проявляется и чуть «выезжает» снизу
-        // Animatable создаётся заново прямо при смене вкладки (с нуля), иначе новое содержимое на кадр
-        // мелькало полностью видимым, а потом «проигрывалось» второй раз
-        val tabAnim = remember(tab) { Animatable(0f) }
-        LaunchedEffect(tab) { tabAnim.animateTo(1f, tween(220, easing = FastOutSlowInEasing)) }
-        // Область контента — отдельная «карточка»: своё скругление, цвет и тонкая рамка; рейка, заголовок
-        // окна и плеер остаются на цвете рамки интерфейса.
-        val cardShape = RoundedCornerShape(18.dp)
-        Box(
-            Modifier.weight(1f).fillMaxHeight()
-                .padding(start = 2.dp, end = 10.dp, top = 2.dp, bottom = 8.dp)
-                .onGloballyPositioned { cardBounds = it.boundsInRoot() }
-                .clip(cardShape)
-                .background(MaterialTheme.colorScheme.surface)
-                .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), cardShape)
-        ) {
-        Column(
-            Modifier.fillMaxSize().graphicsLayer {
-                alpha = tabAnim.value
-                translationY = (1f - tabAnim.value) * 8.dp.toPx()
-            }
-        ) {
-            Row(
-                Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    when (tab) {
-                        0 -> "Главная"
-                        1 -> "Библиотека"
-                        2 -> "Поиск"
-                        3 -> "Настройки"
-                        else -> "История"
-                    },
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (tab == 1) {
-                        TextButton(onClick = addOwnTracks) {
-                            Icon(Icons.Rounded.Add, null, Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(tr("Добавить треки"))
-                        }
-                    } else {
-                        Spacer(Modifier.height(48.dp))
-                    }
-                }
-            }
-
-            // Короткий статус: скачивание (на главной его заменяет окно загрузок), сообщения, ошибки
-            val showDl = activeEntry != null
-            if (showDl || importing || info != null || error != null) {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)) {
-                    if (showDl && activeEntry != null) {
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                "Скачивание: ${activeEntry.title} · ${activeProgress.toInt()}%" +
-                                        (if (queuedCount > 0) " · в очереди $queuedCount" else ""),
-                                Modifier.weight(1f).clickable { dlOpen = true },
-                                fontSize = 12.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            TextButton(onClick = stopDownloads) { Text(tr("Остановить")) }
-                        }
-                        LinearProgressIndicator(
-                            progress = { (activeProgress / 100f).coerceIn(0f, 1f) },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                    if (importing) LinearProgressIndicator(Modifier.fillMaxWidth())
-                    info?.let {
-                        androidx.compose.foundation.text.selection.SelectionContainer { Text(it, color = MaterialTheme.colorScheme.primary, fontSize = 13.sp) }
-                    }
-                    error?.let {
-                        androidx.compose.foundation.text.selection.SelectionContainer { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
-                    }
-                }
-            }
-
-            if (tab == 0) {
-                // ========================= Вкладка «Главная» =========================
-                HomeTab(
-                    modifier = Modifier.weight(1f),
-                    tracks = tracks,
-                    playlists = groups,
-                    customCovers = groupCovers,
-                    onOpenPlaylist = { name ->
-                        activeGroup = name
-                        libSel = emptySet()
-                        tab = 1
-                    },
-                    onPlayPlaylist = playPlaylist,
-                    playingFrom = playingFrom,
-                    hasCurrent = currentId != null,
-                    isPlaying = isPlaying,
-                    onRenamePlaylist = { g -> activeGroup = g; renameText = g; renameGroupDialog = true },
-                    onDeletePlaylist = { g -> activeGroup = g; deleteGroupDialog = true },
-                    onCreatePlaylist = { name ->
-                        store.addToGroup(name, emptyList())
-                        groups = store.groups()
-                    }
-                )
-            } else if (tab == 1) {
-                // ======================= Вкладка «Библиотека» =======================
-                if (libSel.isNotEmpty()) {
-                    Surface(tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            IconButton(onClick = { libSel = emptySet() }) {
-                                Icon(Icons.Rounded.Close, tr("Отмена"))
-                            }
-                            Text(
-                                "Выбрано: ${libSel.size}",
-                                Modifier.weight(1f),
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                            IconButton(onClick = {
-                                libSel = shownTracks.map { it.file.absolutePath }.toSet()
-                            }) { Icon(Icons.Rounded.SelectAll, tr("Выбрать все")) }
-                            IconButton(onClick = {
-                                newGroupName = ""
-                                groupTargets = tracks.filter { it.file.absolutePath in libSel }.map { it.title }
-                            }) { Icon(Icons.Rounded.CreateNewFolder, tr("В плейлист")) }
-                            activeGroup?.let { g ->
-                                TextButton(onClick = {
-                                    store.removeFromGroup(
-                                        g,
-                                        tracks.filter { it.file.absolutePath in libSel }.map { it.title }
-                                    )
-                                    groups = store.groups()
-                                    libSel = emptySet()
-                                }) { Text(tr("Из плейлиста")) }
-                            }
-                            IconButton(onClick = { confirmDeleteSel = true }) {
-                                Icon(Icons.Rounded.Delete, tr("Удалить"))
-                            }
-                        }
-                    }
-                }
-                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                val wide = maxWidth >= 640.dp
-                val trackList: @Composable (Modifier) -> Unit = { listMod ->
-                LazyColumn(listMod, contentPadding = PaddingValues(bottom = 8.dp)) {
-                    if (groups.isNotEmpty()) {
-                        item {
-                            LazyRow(
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                item {
-                                    FilterChip(
-                                        selected = activeGroup == null,
-                                        onClick = { activeGroup = null },
-                                        label = { Text("Все · ${tracks.size}") }
-                                    )
-                                }
-                                items(groups.keys.toList(), key = { it }) { g ->
-                                    FilterChip(
-                                        selected = activeGroup == g,
-                                        onClick = { activeGroup = g },
-                                        label = { Text("$g · ${groups[g]?.size ?: 0}") }
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    item {
-                        var sortMenu by remember { mutableStateOf(false) }
-                        Row(
-                            Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            CompactSearchField(
-                                value = libQuery,
-                                onValueChange = { libQuery = it },
-                                placeholder = "Поиск по названию и исполнителю",
-                                modifier = Modifier.weight(1f)
-                            )
-                            Box {
-                                IconButton(onClick = { sortMenu = true }) {
-                                    Icon(Icons.Rounded.Sort, tr("Сортировка"))
-                                }
-                                DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
-                                    LibSort.values().forEach { opt ->
-                                        DropdownMenuItem(
-                                            text = { Text(opt.label) },
-                                            leadingIcon = {
-                                                if (opt == libSort) Icon(Icons.Rounded.Check, null)
-                                                else Spacer(Modifier.size(24.dp))
-                                            },
-                                            onClick = {
-                                                libSort = opt
-                                                store.librarySort = opt.id
-                                                sortMenu = false
-                                            }
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                        Text(
-                            "Сортировка: ${libSort.label}",
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(start = 20.dp, top = 2.dp)
-                        )
-                    }
-                    if (!wide) item {
-                        val g = activeGroup
-                        var groupMenu by remember { mutableStateOf(false) }
-                        Row(
-                            Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 4.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                (g ?: "Все треки") + (if (libQuery.isNotBlank()) " · ${shownTracks.size} из ${visibleTracks.size}" else " · ${visibleTracks.size}"),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(vertical = 8.dp)
-                            )
-                            if (g != null) {
-                                Box {
-                                    IconButton(onClick = { groupMenu = true }) {
-                                        Icon(Icons.Rounded.MoreVert, tr("Плейлист"))
-                                    }
-                                    DropdownMenu(expanded = groupMenu, onDismissRequest = { groupMenu = false }) {
-                                        DropdownMenuItem(
-                                            text = { Text(tr("Переименовать")) },
-                                            onClick = {
-                                                groupMenu = false
-                                                renameText = g
-                                                renameGroupDialog = true
-                                            }
-                                        )
-                                        DropdownMenuItem(
-                                            text = { Text(tr("Удалить плейлист")) },
-                                            onClick = {
-                                                groupMenu = false
-                                                deleteGroupDialog = true
-                                            }
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    if (shownTracks.isEmpty()) {
-                        item {
-                            Column(Modifier.padding(horizontal = 20.dp)) {
-                                if (libQuery.isNotBlank()) {
-                                    Text(
-                                        "Ничего не найдено по запросу «${libQuery.trim()}»",
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    TextButton(onClick = { libQuery = "" }) { Text(tr("Сбросить поиск")) }
-                                } else if (activeGroup == null) {
-                                    Text(
-                                        "Пока пусто. Найди музыку во вкладке «Поиск» или вставь ссылку.",
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    TextButton(onClick = { tab = 2 }) { Text(tr("Перейти к поиску")) }
-                                } else {
-                                    Text(
-                                        "В плейлисте пока нет треков. Зажмите трек в библиотеке, чтобы выбрать и добавить.",
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    items(shownTracks, key = { it.file.absolutePath }) { t ->
-                        val path = t.file.absolutePath
-                        androidx.compose.foundation.text.selection.DisableSelection {
-                        TrackRow(
-                            track = t,
-                            isCurrent = path == currentId,
-                            isPlaying = isPlaying,
-                            selectionMode = libSel.isNotEmpty(),
-                            checked = path in libSel,
-                            onClick = {
-                                if (libSel.isNotEmpty()) {
-                                    libSel = if (path in libSel) libSel - path else libSel + path
-                                } else if (path == currentId) {
-                                    // повторное нажатие на играющий трек — пауза / продолжить
-                                    if (isPlaying) player.pause() else player.play()
-                                } else {
-                                    playList(shownTracks, shownTracks.indexOf(t))
-                                }
-                            },
-                            onLongClick = { libSel = libSel + path },
-                            onPlayNext = {
-                                queue.playNext(t.toItem())
-                                Toaster.show("Играть следующим: ${t.title}")
-                            },
-                            onAddToGroup = {
-                                newGroupName = ""
-                                groupTargets = listOf(t.title)
-                            },
-                            onEdit = { editTarget = t },
-                            onDelete = { toDelete = t }
-                        )
-                        }
-                    }
-                }
-                }
-                if (wide) {
-                    Row(Modifier.fillMaxSize()) {
-                        LibraryInfoPane(
-                            modifier = Modifier.fillMaxHeight(),
-                            title = activeGroup ?: "Все треки",
-                            subtitle = if (activeGroup == null) "Ваша библиотека" else "Плейлист",
-                            count = visibleTracks.size,
-                            covers = rememberRandomCovers(visibleTracks),
-                            canPlay = shownTracks.isNotEmpty(),
-                            playing = currentId != null && playingFrom == activeGroup && isPlaying,
-                            onShuffle = {
-                                if (!shuffle) toggleShuffle()
-                                playList(shownTracks, shownTracks.indices.random())
-                            },
-                            onPlay = {
-                                if (currentId != null && playingFrom == activeGroup) {
-                                    if (isPlaying) player.pause() else player.play()
-                                } else {
-                                    if (shuffle) toggleShuffle()
-                                    playList(shownTracks, 0)
-                                }
-                            },
-                            onBack = if (activeGroup != null) ({ activeGroup = null; libSel = emptySet() }) else null,
-                            onRename = activeGroup?.let { g -> { renameText = g; renameGroupDialog = true } },
-                            onDelete = activeGroup?.let { { deleteGroupDialog = true } },
-                            customCover = activeGroup?.let { groupCovers[it] },
-                            onChangeCover = activeGroup?.let { g ->
-                                {
-                                    val picked = pickOpenFile("Выберите картинку для обложки плейлиста")
-                                    if (picked != null) {
-                                        scope.launch {
-                                            val err = withContext(Dispatchers.IO) {
-                                                try { store.setGroupCover(g, picked); null } catch (e: Exception) { e.message ?: e.toString() }
-                                            }
-                                            groupCovers = store.groupCovers()
-                                            Toaster.show(err ?: "Обложка плейлиста изменена")
-                                        }
-                                    }
-                                }
-                            },
-                            onResetCover = activeGroup?.let { g ->
-                                {
-                                    store.clearGroupCover(g)
-                                    groupCovers = store.groupCovers()
-                                }
-                            }
-                        )
-                        trackList(Modifier.weight(1f).fillMaxHeight())
-                    }
-                } else {
-                    trackList(Modifier.fillMaxSize())
-                }
-                }
-            } else if (tab == 2) {
-                // ========================= Вкладка «Поиск» =========================
+    // Содержимое поиска: используется и во вкладке «Поиск», и в выдвижном окне
+    val searchPane: @Composable (Modifier) -> Unit = { paneModifier ->
                 LazyColumn(
-                    Modifier.weight(1f),
+                    paneModifier,
                     state = listState,
                     contentPadding = PaddingValues(bottom = 8.dp)
                 ) {
                     item {
                         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                            // Поле ввода — в строке поиска заголовка окна (вверху); здесь только подсказка и фильтры
+                            // Во вкладке «Поиск» поле ввода — прямо на странице (строки поиска в заголовке окна здесь нет);
+                            // в шторке поле своё, оно лежит в самой шторке
+                            if (tab == 2) {
+                                LaunchedEffect(searchFocusPending) {
+                                    if (searchFocusPending) {
+                                        searchFocusPending = false
+                                        try { pageSearchFocus.requestFocus() } catch (_: Throwable) {}
+                                    }
+                                }
+                                CompactSearchField(
+                                    value = url,
+                                    onValueChange = { url = it; showSuggestions = true },
+                                    placeholder = tr("Название песни или ссылка"),
+                                    modifier = Modifier.fillMaxWidth(),
+                                    onSubmit = { if (url.isNotBlank() && !busy) action() },
+                                    focusRequester = pageSearchFocus
+                                )
+                            }
                             if (url.isBlank() && results.isEmpty() && importedPlaylist.isEmpty() && !searching) {
                                 Text(
-                                    "Введите название песни или вставьте ссылку в строке поиска вверху.",
+                                    tr("Введите название песни или вставьте ссылку в поле поиска."),
                                     fontSize = 13.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(vertical = 8.dp)
@@ -1346,8 +991,8 @@ fun Screen(
                     if (importedPlaylist.isNotEmpty()) {
                         item(key = "playlist_banner") {
                             Text(
-                                "Импорт → " + (importTarget?.let { "плейлист «$it»" } ?: "библиотека") +
-                                        ". Выберите треки и нажмите «Скачать».",
+                                tr("Импорт → ") + (importTarget?.let { tr("плейлист «{0}»", it) } ?: tr("библиотека")) +
+                                        tr(". Выберите треки и нажмите «Скачать»."),
                                 fontSize = 13.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
@@ -1363,8 +1008,8 @@ fun Screen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    "Плейлист · ${importedPlaylist.size}" +
-                                            (if (doneN > 0) " (скачано $doneN)" else ""),
+                                    tr("Плейлист · {0}", importedPlaylist.size) +
+                                            (if (doneN > 0) tr(" (скачано {0})", doneN) else ""),
                                     style = MaterialTheme.typography.titleMedium
                                 )
                                 TextButton(
@@ -1373,7 +1018,7 @@ fun Screen(
                                         selected = if (allSel) selected - selectable.toSet()
                                         else selected + selectable
                                     }
-                                ) { Text(if (allSel) "Снять" else "Выбрать все") }
+                                ) { Text(if (allSel) tr("Снять") else tr("Выбрать все")) }
                             }
                         }
 
@@ -1445,8 +1090,8 @@ fun Screen(
                         if (importKeys.isNotEmpty() && results.any { it.url in importKeys }) {
                             item(key = "import_banner") {
                                 Text(
-                                    "Импорт → " + (importTarget?.let { "плейлист «$it»" } ?: "библиотека") +
-                                            ". Выберите треки и нажмите «Скачать».",
+                                    tr("Импорт → ") + (importTarget?.let { tr("плейлист «{0}»", it) } ?: tr("библиотека")) +
+                                            tr(". Выберите треки и нажмите «Скачать»."),
                                     fontSize = 13.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
@@ -1463,8 +1108,8 @@ fun Screen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    "Результаты · ${results.size}" +
-                                            (if (doneN > 0) " (скачано $doneN)" else ""),
+                                    tr("Результаты · {0}", results.size) +
+                                            (if (doneN > 0) tr(" (скачано {0})", doneN) else ""),
                                     style = MaterialTheme.typography.titleMedium,
                                     color = MaterialTheme.colorScheme.primary
                                 )
@@ -1475,7 +1120,7 @@ fun Screen(
                                             selected = if (allSel) selected - selectable.toSet()
                                             else selected + selectable
                                         }
-                                    ) { Text(if (allSel) "Снять" else "Выбрать все") }
+                                    ) { Text(if (allSel) tr("Снять") else tr("Выбрать все")) }
                                     IconButton(onClick = {
                                         selected = selected - results.map { it.url }.toSet()
                                         results = emptyList()
@@ -1518,6 +1163,398 @@ fun Screen(
                         }
                     }
                 }
+    }
+
+    Box(
+        morph.hostModifier.fillMaxSize().pointerInput(Unit) {
+            // Поиск сворачивается от любого нажатия вне него; исключение — область результатов поиска
+            // (вся карточка контента на вкладке «Поиск»: результаты, подсказки, фильтры).
+            awaitPointerEventScope {
+                while (true) {
+                    val ev = awaitPointerEvent(PointerEventPass.Initial)
+                    if ((searchOpen || searchSheet) && ev.type == PointerEventType.Press) {
+                        val pos = ev.changes.first().position
+                        val inSearch = searchBounds.contains(pos)
+                        val inResults = (tab == 2 && cardBounds.contains(pos)) || (searchSheet && sheetBounds.contains(pos))
+                        // кнопка загрузок смещается, когда строка поиска сворачивается: не сворачиваем до самого нажатия,
+                        // иначе кнопка «уезжает» из-под курсора и срабатывает только со второго раза
+                        val inDownloads = dlButtonBounds.contains(pos)
+                        if (!inSearch && !inResults && !inDownloads) {
+                            searchOpen = false
+                            focusManager.clearFocus()
+                            if (searchSheet) searchSheet = false // нажатие вне окна поиска закрывает и его
+                        }
+                    }
+                }
+            }
+        }
+    ) {
+        Column(Modifier.fillMaxSize().padding(top = topInset)) {
+        Row(Modifier.weight(1f).fillMaxWidth().background(MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp))) {
+        // Вкладки слева: рейка по центру по высоте, плеер остаётся на всю ширину внизу
+        NavigationRail(containerColor = MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp)) {
+            Spacer(Modifier.weight(1f))
+            RailTab(tab == 0, Icons.Rounded.Home, tr("Главная")) { tab = 0 }
+            RailTab(tab == 1, Icons.Rounded.LibraryMusic, tr("Библиотека")) { tab = 1 }
+            RailTab(tab == 2, Icons.Rounded.Search, tr("Поиск")) {
+                // кнопка слева — обычная вкладка в границах интерфейса, как «Библиотека»
+                searchSheet = false
+                searchOpen = false
+                dlOpen = false
+                tab = 2
+                searchFocusPending = true
+            }
+            RailTab(tab == 4, Icons.Rounded.History, tr("История")) { tab = 4 }
+            RailTab(tab == 3, Icons.Rounded.Settings, tr("Настройки")) { tab = 3 }
+            Spacer(Modifier.weight(1f))
+        }
+        // При переключении вкладки содержимое плавно проявляется и чуть «выезжает» снизу
+        // Animatable создаётся заново прямо при смене вкладки (с нуля), иначе новое содержимое на кадр
+        // мелькало полностью видимым, а потом «проигрывалось» второй раз
+        val tabAnim = remember(tab) { Animatable(0f) }
+        LaunchedEffect(tab) { tabAnim.animateTo(1f, tween(220, easing = FastOutSlowInEasing)) }
+        // Область контента — отдельная «карточка»: своё скругление, цвет и тонкая рамка; рейка, заголовок
+        // окна и плеер остаются на цвете рамки интерфейса.
+        val cardShape = RoundedCornerShape(18.dp)
+        Box(
+            Modifier.weight(1f).fillMaxHeight()
+                .padding(start = 2.dp, end = 10.dp, top = 2.dp, bottom = 8.dp)
+                .onGloballyPositioned { cardBounds = it.boundsInRoot() }
+                .clip(cardShape)
+                .background(MaterialTheme.colorScheme.surface)
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), cardShape)
+        ) {
+        Column(
+            Modifier.fillMaxSize().graphicsLayer {
+                alpha = tabAnim.value
+                translationY = (1f - tabAnim.value) * 8.dp.toPx()
+            }
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    when (tab) {
+                        0 -> tr("Главная")
+                        1 -> tr("Библиотека")
+                        2 -> tr("Поиск")
+                        3 -> tr("Настройки")
+                        else -> tr("История")
+                    },
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (tab == 1) {
+                        TextButton(onClick = addOwnTracks) {
+                            Icon(Icons.Rounded.Add, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(tr("Добавить треки"))
+                        }
+                    } else {
+                        Spacer(Modifier.height(48.dp))
+                    }
+                }
+            }
+
+            // Короткий статус: скачивание (на главной его заменяет окно загрузок), сообщения, ошибки
+            if (importing || info != null || error != null) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)) {
+                    if (importing) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    info?.let {
+                        androidx.compose.foundation.text.selection.SelectionContainer { Text(it, color = MaterialTheme.colorScheme.primary, fontSize = 13.sp) }
+                    }
+                    error?.let {
+                        androidx.compose.foundation.text.selection.SelectionContainer { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
+                    }
+                }
+            }
+
+            if (tab == 0) {
+                // ========================= Вкладка «Главная» =========================
+                HomeTab(
+                    modifier = Modifier.weight(1f),
+                    tracks = tracks,
+                    playlists = groups,
+                    customCovers = groupCovers,
+                    onOpenPlaylist = { name ->
+                        activeGroup = name
+                        libSel = emptySet()
+                        tab = 1
+                    },
+                    onPlayPlaylist = playPlaylist,
+                    playingFrom = playingFrom,
+                    hasCurrent = currentId != null,
+                    isPlaying = isPlaying,
+                    onRenamePlaylist = { g -> activeGroup = g; renameText = g; renameGroupDialog = true },
+                    onDeletePlaylist = { g -> activeGroup = g; deleteGroupDialog = true },
+                    onCreatePlaylist = { name ->
+                        store.addToGroup(name, emptyList())
+                        groups = store.groups()
+                    }
+                )
+            } else if (tab == 1) {
+                // ======================= Вкладка «Библиотека» =======================
+                if (libSel.isNotEmpty()) {
+                    Surface(tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            IconButton(onClick = { libSel = emptySet() }) {
+                                Icon(Icons.Rounded.Close, tr("Отмена"))
+                            }
+                            Text(
+                                tr("Выбрано: {0}", libSel.size),
+                                Modifier.weight(1f),
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            IconButton(onClick = {
+                                libSel = shownTracks.map { it.file.absolutePath }.toSet()
+                            }) { Icon(Icons.Rounded.SelectAll, tr("Выбрать все")) }
+                            IconButton(onClick = {
+                                newGroupName = ""
+                                groupTargets = tracks.filter { it.file.absolutePath in libSel }.map { it.title }
+                            }) { Icon(Icons.Rounded.CreateNewFolder, tr("В плейлист")) }
+                            activeGroup?.let { g ->
+                                TextButton(onClick = {
+                                    store.removeFromGroup(
+                                        g,
+                                        tracks.filter { it.file.absolutePath in libSel }.map { it.title }
+                                    )
+                                    groups = store.groups()
+                                    libSel = emptySet()
+                                }) { Text(tr("Из плейлиста")) }
+                            }
+                            IconButton(onClick = { confirmDeleteSel = true }) {
+                                Icon(Icons.Rounded.Delete, tr("Удалить"))
+                            }
+                        }
+                    }
+                }
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                val wide = maxWidth >= 640.dp
+                val trackList: @Composable (Modifier) -> Unit = { listMod ->
+                LazyColumn(listMod, contentPadding = PaddingValues(bottom = 8.dp)) {
+                    if (groups.isNotEmpty()) {
+                        item {
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                item {
+                                    FilterChip(
+                                        selected = activeGroup == null,
+                                        onClick = { activeGroup = null },
+                                        label = { Text(tr("Все · {0}", tracks.size), maxLines = 1, softWrap = false) }
+                                    )
+                                }
+                                items(groups.keys.toList(), key = { it }) { g ->
+                                    FilterChip(
+                                        selected = activeGroup == g,
+                                        onClick = { activeGroup = g },
+                                        label = { Text("$g · ${groups[g]?.size ?: 0}", maxLines = 1, softWrap = false) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    item {
+                        var sortMenu by remember { mutableStateOf(false) }
+                        Row(
+                            Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            CompactSearchField(
+                                value = libQuery,
+                                onValueChange = { libQuery = it },
+                                placeholder = tr("Поиск по названию и исполнителю"),
+                                modifier = Modifier.weight(1f)
+                            )
+                            Box {
+                                IconButton(onClick = { sortMenu = true }) {
+                                    Icon(Icons.Rounded.Sort, tr("Сортировка"))
+                                }
+                                DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                                    LibSort.values().forEach { opt ->
+                                        DropdownMenuItem(
+                                            text = { Text(opt.label) },
+                                            leadingIcon = {
+                                                if (opt == libSort) Icon(Icons.Rounded.Check, null)
+                                                else Spacer(Modifier.size(24.dp))
+                                            },
+                                            onClick = {
+                                                libSort = opt
+                                                store.librarySort = opt.id
+                                                sortMenu = false
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Text(
+                            tr("Сортировка: {0}", libSort.label),
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 20.dp, top = 2.dp)
+                        )
+                    }
+                    if (!wide) item {
+                        val g = activeGroup
+                        var groupMenu by remember { mutableStateOf(false) }
+                        Row(
+                            Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 4.dp)
+                                .onSecondaryClick { if (g != null) groupMenu = true },
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                (g ?: tr("Все треки")) + (if (libQuery.isNotBlank()) tr(" · {0} из {1}", shownTracks.size, visibleTracks.size) else " · ${visibleTracks.size}"),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(vertical = 8.dp)
+                            )
+                            if (g != null) {
+                                Box {
+                                    DropdownMenu(expanded = groupMenu, onDismissRequest = { groupMenu = false }) {
+                                        DropdownMenuItem(
+                                            text = { Text(tr("Переименовать")) },
+                                            onClick = {
+                                                groupMenu = false
+                                                renameText = g
+                                                renameGroupDialog = true
+                                            }
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text(tr("Удалить плейлист")) },
+                                            onClick = {
+                                                groupMenu = false
+                                                deleteGroupDialog = true
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (shownTracks.isEmpty()) {
+                        item {
+                            Column(Modifier.padding(horizontal = 20.dp)) {
+                                if (libQuery.isNotBlank()) {
+                                    Text(
+                                        tr("Ничего не найдено по запросу «{0}»", libQuery.trim()),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    TextButton(onClick = { libQuery = "" }) { Text(tr("Сбросить поиск")) }
+                                } else if (activeGroup == null) {
+                                    Text(
+                                        tr("Пока пусто. Найди музыку во вкладке «Поиск» или вставь ссылку."),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    TextButton(onClick = openSearch) { Text(tr("Перейти к поиску")) }
+                                } else {
+                                    Text(
+                                        tr("В плейлисте пока нет треков. Зажмите трек в библиотеке, чтобы выбрать и добавить."),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    items(shownTracks, key = { it.file.absolutePath }) { t ->
+                        val path = t.file.absolutePath
+                        androidx.compose.foundation.text.selection.DisableSelection {
+                        TrackRow(
+                            track = t,
+                            isCurrent = path == currentId,
+                            isPlaying = isPlaying,
+                            selectionMode = libSel.isNotEmpty(),
+                            checked = path in libSel,
+                            onClick = {
+                                if (libSel.isNotEmpty()) {
+                                    libSel = if (path in libSel) libSel - path else libSel + path
+                                } else if (path == currentId) {
+                                    // повторное нажатие на играющий трек — пауза / продолжить
+                                    if (isPlaying) player.pause() else player.play()
+                                } else {
+                                    playList(shownTracks, shownTracks.indexOf(t))
+                                }
+                            },
+                            onLongClick = { libSel = libSel + path },
+                            onPlayNext = {
+                                queue.playNext(t.toItem())
+                                Toaster.show(tr("Играть следующим: {0}", t.title))
+                            },
+                            onAddToGroup = {
+                                newGroupName = ""
+                                groupTargets = listOf(t.title)
+                            },
+                            onEdit = { editTarget = t },
+                            onDelete = { toDelete = t }
+                        )
+                        }
+                    }
+                }
+                }
+                if (wide) {
+                    Row(Modifier.fillMaxSize()) {
+                        LibraryInfoPane(
+                            modifier = Modifier.fillMaxHeight(),
+                            title = activeGroup ?: tr("Все треки"),
+                            subtitle = if (activeGroup == null) tr("Ваша библиотека") else tr("Плейлист"),
+                            count = visibleTracks.size,
+                            covers = rememberRandomCovers(visibleTracks),
+                            canPlay = shownTracks.isNotEmpty(),
+                            playing = currentId != null && playingFrom == activeGroup && isPlaying,
+                            onShuffle = {
+                                if (!shuffle) toggleShuffle()
+                                playList(shownTracks, shownTracks.indices.random())
+                            },
+                            onPlay = {
+                                if (currentId != null && playingFrom == activeGroup) {
+                                    if (isPlaying) player.pause() else player.play()
+                                } else {
+                                    if (shuffle) toggleShuffle()
+                                    playList(shownTracks, 0)
+                                }
+                            },
+                            onBack = if (activeGroup != null) ({ activeGroup = null; libSel = emptySet() }) else null,
+                            onRename = activeGroup?.let { g -> { renameText = g; renameGroupDialog = true } },
+                            onDelete = activeGroup?.let { { deleteGroupDialog = true } },
+                            customCover = activeGroup?.let { groupCovers[it] },
+                            onChangeCover = activeGroup?.let { g ->
+                                {
+                                    val picked = pickOpenFile(tr("Выберите картинку для обложки плейлиста"))
+                                    if (picked != null) {
+                                        scope.launch {
+                                            val err = withContext(Dispatchers.IO) {
+                                                try { store.setGroupCover(g, picked); null } catch (e: Exception) { e.message ?: e.toString() }
+                                            }
+                                            groupCovers = store.groupCovers()
+                                            Toaster.show(err ?: tr("Обложка плейлиста изменена"))
+                                        }
+                                    }
+                                }
+                            },
+                            onResetCover = activeGroup?.let { g ->
+                                {
+                                    store.clearGroupCover(g)
+                                    groupCovers = store.groupCovers()
+                                }
+                            }
+                        )
+                        trackList(Modifier.weight(1f).fillMaxHeight())
+                    }
+                } else {
+                    trackList(Modifier.fillMaxSize())
+                }
+                }
+            } else if (tab == 2) {
+                // ========================= Вкладка «Поиск» =========================
+                searchPane(Modifier.weight(1f))
             } else if (tab == 3) {
                 // ========================= Вкладка «Настройки» =========================
                 SettingsTab(
@@ -1526,11 +1563,15 @@ fun Screen(
                     onToggleTheme = onToggleTheme,
                     theme = theme,
                     onSetTheme = onSetTheme,
+                    dynamicThemes = dynamicThemes,
+                    onSetDynamicThemes = onSetDynamicThemes,
+                    language = appLanguage,
+                    onSetLanguage = { appLanguage = it; store.language = it; setAppLanguage(it) },
                     customFrame = customFrameOn,
                     onCustomFrame = {
                         customFrameOn = it
                         store.customFrame = it
-                        Toaster.show("Перезапустите приложение, чтобы применить")
+                        Toaster.show(tr("Перезапустите приложение, чтобы применить"))
                     },
                     trayOnClose = trayOnClose,
                     onTrayOnClose = {
@@ -1542,12 +1583,18 @@ fun Screen(
                         copyToMusic = it
                         store.copyToMusic = it
                     },
+                    pulseEnabled = pulseOn,
+                    onPulseEnabled = {
+                        pulseOn = it
+                        store.pulseEnabled = it
+                        Pulse.enabled = it
+                    },
                     globalHotkeys = globalKeys,
                     onGlobalHotkeys = {
                         store.globalHotkeys = it
                         val ok = Hotkeys.setGlobal(it)
                         globalKeys = it
-                        if (it && !ok) Toaster.show("«Везде» не запустилось: ${Hotkeys.lastError ?: "нет прав / Wayland"}. «В окне» работает")
+                        if (it && !ok) Toaster.show(tr("«Везде» не запустилось: {0}. «В окне» работает", Hotkeys.lastError ?: tr("нет прав / Wayland")))
                     },
                     onAddTracks = addOwnTracks,
                     trackCount = tracks.size,
@@ -1562,6 +1609,11 @@ fun Screen(
                     onClearMarks = {
                         store.clearMarks()
                         downloaded = emptySet()
+                    },
+                    historyCount = history.size,
+                    onClearHistory = {
+                        store.clearHistory()
+                        history = store.history()
                     },
                     onResetAll = resetAll
                 )
@@ -1579,12 +1631,8 @@ fun Screen(
                             if (isPlaying) player.pause() else player.play()
                         } else {
                             playList(list, list.indexOfFirst { it.file.absolutePath == t.file.absolutePath }.coerceAtLeast(0))
-                            playingFrom = "История"
+                            playingFrom = tr("История")
                         }
-                    },
-                    onClear = {
-                        store.clearHistory()
-                        history = store.history()
                     }
                 )
             }
@@ -1614,28 +1662,65 @@ fun Screen(
         }
         }
 
-        AnimatedVisibility(
+        // Загрузки — выпадающая панель под кнопкой, как и поиск: страница под ней остаётся на месте
+        TopSheet(
             visible = dlOpen,
-            enter = fadeIn(tween(200)),
-            exit = fadeOut(tween(150))
+            topInset = topInset,
+            onDismiss = { dlOpen = false }
         ) {
-            Surface(Modifier.fillMaxSize().padding(top = topInset)) {
-                DownloadsPanel(
-                    modifier = Modifier.fillMaxSize(),
-                    downloads = dl,
-                    activeProgress = activeProgress,
-                    onStopDownloads = stopDownloads,
-                    onRetry = retryEntry,
-                    onFindInSearch = findInSearch,
-                    onDismiss = dismissEntry,
-                    onClearFinished = clearFinished,
-                    onGoSearch = {
-                        dlOpen = false
-                        tab = 2
-                    },
-                    onClose = { dlOpen = false }
-                )
+            DownloadsPanel(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                downloads = dl,
+                activeProgress = activeProgress,
+                onStopDownloads = stopDownloads,
+                onRetry = retryEntry,
+                onFindInSearch = findInSearch,
+                onDismiss = dismissEntry,
+                onClearFinished = clearFinished,
+                onGoSearch = {
+                    dlOpen = false
+                    openSearch()
+                },
+                onClose = { dlOpen = false }
+            )
+        }
+
+        SearchPanel(
+            visible = searchSheet,
+            topInset = topInset,
+            query = url,
+            onQueryChange = {
+                url = it
+                showSuggestions = true
+            },
+            onSubmit = { if (url.isNotBlank() && !busy) action() },
+            onDismiss = { searchSheet = false },
+            onExpand = {
+                searchSheet = false
+                searchOpen = false
+                tab = 2
+                searchFocusPending = true
+            },
+            onBounds = { sheetBounds = it },
+            showField = false, // ввод только в строке поиска сверху
+            footer = {
+                if (pendingSel > 0) {
+                    SelectionBar(
+                        count = pendingSel,
+                        onDownload = startBatch,
+                        onClear = { selected = emptySet() }
+                    )
+                }
             }
+        ) {
+            if (importing || info != null || error != null) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 2.dp)) {
+                    if (importing) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    info?.let { Text(it, color = MaterialTheme.colorScheme.primary, fontSize = 13.sp) }
+                    error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
+                }
+            }
+            searchPane(Modifier.weight(1f))
         }
 
         PlayerTransform(morph, expanded, current?.cover) {
@@ -1643,7 +1728,7 @@ fun Screen(
                 player = player,
                 track = current,
                 isPlaying = isPlaying,
-                source = playingFrom ?: "Вся библиотека",
+                source = playingFrom ?: tr("Вся библиотека"),
                 shuffle = shuffle,
                 repeatMode = repeatMode,
                 onAddToPlaylist = {
@@ -1657,7 +1742,7 @@ fun Screen(
                 onOpenLocation = {
                     current?.let { t ->
                         if (!openTrackLocation(t.file)) {
-                            Toaster.show("Файл: ${t.file.absolutePath}")
+                            Toaster.show(tr("Файл: {0}", t.file.absolutePath))
                         }
                     }
                 },
@@ -1681,12 +1766,13 @@ fun Screen(
         // новая ошибка загрузки — короткое сообщение сверху (значок загрузок при этом красный)
         var seenFailed by remember { mutableIntStateOf(0) }
         LaunchedEffect(failedCount) {
-            if (failedCount > seenFailed) Toaster.show("Не удалось скачать: $failedCount. Подробности — в загрузках")
+            if (failedCount > seenFailed) Toaster.show(tr("Не удалось скачать: {0}. Подробности — в загрузках", failedCount))
             seenFailed = failedCount
         }
         Box(Modifier.align(Alignment.TopStart).fillMaxWidth()) {
             titleBar(expanded) {
               Row(verticalAlignment = Alignment.CenterVertically) {
+                if (tab != 2) {
                 Spacer(Modifier.width(36.dp)) // зеркало кнопки загрузок: поиск остаётся ровно по центру
                 TitleSearch(
                     modifier = Modifier.onGloballyPositioned { searchBounds = it.boundsInRoot() },
@@ -1694,15 +1780,22 @@ fun Screen(
                     onQueryChange = {
                         url = it
                         showSuggestions = true
-                        if (tab != 2 && it.isNotBlank()) tab = 2
+                        if (it.isNotBlank()) openSearch()
                     },
                     open = searchOpen,
-                    onOpenChange = { searchOpen = it },
+                    onOpenChange = {
+                        if (it) {
+                            searchOpen = true
+                            openSearch() // нажали на поиск сверху — сразу открывается окно поиска, вкладка не меняется
+                        } else if (!searchSheet) {
+                            searchOpen = false // пока окно поиска открыто, строка сверху не сворачивается (клики по фильтрам и результатам)
+                        }
+                    },
                     isLink = isLink,
                     busy = busy,
                     onSubmit = {
                         if (url.isNotBlank() && !busy) {
-                            if (!isLink) tab = 2
+                            if (!isLink) openSearch()
                             action()
                         }
                     },
@@ -1710,13 +1803,22 @@ fun Screen(
                     // по центру, не заходя на кнопки окна справа (и симметрично слева)
                     expandedWidth = (windowW - 200.dp).coerceIn(40.dp, 420.dp)
                 )
+                }
+                Box(Modifier.onGloballyPositioned { dlButtonBounds = it.boundsInRoot() }) {
                 TitleDownloads(
                     visible = dlVisible,
                     liveCount = liveCount,
                     failedCount = failedCount,
+                    doneCount = dl.count { it.status == DlStatus.DONE },
                     progress = activeProgress / 100f,
-                    onClick = { dlOpen = true }
+                    onClick = {
+                        // кнопка загрузок работает как поиск: выезжает шторка, вкладка остаётся прежней
+                        searchSheet = false
+                        searchOpen = false
+                        dlOpen = !dlOpen
+                    }
                 )
+                }
               }
             }
         }
@@ -1725,10 +1827,10 @@ fun Screen(
     if (importDialog) {
         AlertDialog(
             onDismissRequest = { if (!importing) importDialog = false },
-            title = { Text("Импорт плейлиста / канала / файла") },
+            title = { Text(tr("Импорт плейлиста / канала / файла")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Вставьте публичную ссылку на плейлист, канал, профиль или отдельный трек (в том числе Яндекс Музыки: плейлисты, «Мне нравится», альбомы). Также можно импортировать M3U, JSON, CSV или TXT. Дальше выберете, куда добавить: в библиотеку или в плейлист.")
+                    Text(tr("Вставьте публичную ссылку на плейлист, канал, профиль или отдельный трек (в том числе Яндекс Музыки: плейлисты, «Мне нравится», альбомы). Также можно импортировать M3U, JSON, CSV или TXT. Дальше выберете, куда добавить: в библиотеку или в плейлист."))
                     OutlinedTextField(
                         value = importUrl,
                         onValueChange = { importUrl = it },
@@ -1740,7 +1842,7 @@ fun Screen(
                         onClick = { pickImportFile() },
                         enabled = !importing,
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text("Выбрать файл M3U / JSON / CSV / TXT") }
+                    ) { Text(tr("Выбрать файл M3U / JSON / CSV / TXT")) }
                     if (importing) LinearProgressIndicator(Modifier.fillMaxWidth())
                 }
             },
@@ -1765,7 +1867,7 @@ fun Screen(
                                         searchedQuery = ""
                                     } else {
                                         val imported = withContext(Dispatchers.IO) { CollectionImporter.importUrl(u) }
-                                        if (imported.isEmpty()) error = "По ссылке не найдено треков"
+                                        if (imported.isEmpty()) error = tr("По ссылке не найдено треков")
                                         results = imported
                                         importTarget = target
                                         importKeys = imported.map { it.url }.toSet()
@@ -1773,7 +1875,7 @@ fun Screen(
                                         nextPage = null
                                         searchedQuery = ""
                                     }
-                                    tab = 2
+                                    openSearch()
                                     importUrl = ""
                                     importDialog = false
                                 } catch (e: Exception) {
@@ -1816,7 +1918,7 @@ fun Screen(
                     } else {
                         refreshLibrary()
                         editTarget = null
-                        Toaster.show("Изменения сохранены")
+                        Toaster.show(tr("Изменения сохранены"))
                     }
                 }
             }
@@ -1842,8 +1944,8 @@ fun Screen(
         val victims = tracks.filter { it.file.absolutePath in libSel }
         AlertDialog(
             onDismissRequest = { confirmDeleteSel = false },
-            title = { Text("Удалить ${victims.size} трек(ов)?") },
-            text = { Text("Файлы будут удалены с устройства без возможности восстановления.") },
+            title = { Text(tr("Удалить {0} трек(ов)?", victims.size)) },
+            text = { Text(tr("Файлы будут удалены с устройства без возможности восстановления.")) },
             confirmButton = {
                 TextButton(onClick = {
                     deleteTracks(victims)
@@ -1863,7 +1965,7 @@ fun Screen(
         }
         AlertDialog(
             onDismissRequest = { groupTargets = emptyList() },
-            title = { Text("В плейлист (${groupTargets.size})") },
+            title = { Text(tr("В плейлист ({0})", groupTargets.size)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (groups.isNotEmpty()) {
@@ -1937,8 +2039,8 @@ fun Screen(
         val g = activeGroup
         AlertDialog(
             onDismissRequest = { deleteGroupDialog = false },
-            title = { Text("Удалить плейлист «${g.orEmpty()}»?") },
-            text = { Text("Сами треки останутся в библиотеке.") },
+            title = { Text(tr("Удалить плейлист «{0}»?", g.orEmpty())) },
+            text = { Text(tr("Сами треки останутся в библиотеке.")) },
             confirmButton = {
                 TextButton(onClick = {
                     if (g != null) store.deleteGroup(g)

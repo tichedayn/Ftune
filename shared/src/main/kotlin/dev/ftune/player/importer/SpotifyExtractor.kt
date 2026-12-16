@@ -1,6 +1,7 @@
 
 package dev.ftune.player.importer
 
+import dev.ftune.player.tr
 import org.json.JSONObject
 import org.jsoup.Jsoup
 
@@ -25,7 +26,7 @@ class SpotifyExtractor {
             .selectFirst("script#__NEXT_DATA__")
             ?.data()
             ?: throw Exception(
-                "Spotify не предоставил данные плейлиста. Возможно, он закрытый."
+                tr("Spotify не предоставил данные плейлиста. Возможно, он закрытый.")
             )
 
         val root = JSONObject(jsonText)
@@ -38,7 +39,7 @@ class SpotifyExtractor {
             .getJSONObject("entity")
 
         val trackList = entity.optJSONArray("trackList")
-            ?: throw Exception("Не удалось получить список песен Spotify")
+            ?: throw Exception(tr("Не удалось получить список песен Spotify"))
 
         val result = mutableListOf<PlaylistTrack>()
 
@@ -82,7 +83,7 @@ class SpotifyExtractor {
 
         if (result.isEmpty()) {
             throw Exception(
-                "Spotify не вернул песни. Возможно, изменился формат страницы."
+                tr("Spotify не вернул песни. Возможно, изменился формат страницы.")
             )
         }
 

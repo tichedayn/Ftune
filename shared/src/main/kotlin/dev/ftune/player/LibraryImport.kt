@@ -59,7 +59,7 @@ object LibraryImport {
                 try {
                     tmp.outputStream().use { out -> zip.copyTo(out, 64 * 1024) }
                     if (target.exists()) target.delete()
-                    if (!tmp.renameTo(target)) throw IllegalStateException("Не удалось сохранить $name")
+                    if (!tmp.renameTo(target)) throw IllegalStateException(tr("Не удалось сохранить {0}", name))
                 } finally {
                     if (tmp.exists()) tmp.delete()
                 }

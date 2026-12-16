@@ -11,7 +11,6 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.runtime.SideEffect
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -74,6 +73,7 @@ fun main(args: Array<String>) {
     SleepTimer.onExpire = { player.pause() }
     Hotkeys.init(player, store)
     Hotkeys.setGlobal(store.globalHotkeys)
+    Pulse.enabled = store.pulseEnabled
 
     application {
         val icon = remember { BitmapPainter(useResource("icon.png", ::loadImageBitmap)) }
@@ -120,13 +120,13 @@ fun main(args: Array<String>) {
                 tooltip = AppPaths.APP_NAME,
                 onAction = { windowVisible = true; windowState.isMinimized = false; showTick++ },
                 menu = {
-                    Item("Открыть") { windowVisible = true; windowState.isMinimized = false; showTick++ }
+                    Item(tr("Открыть")) { windowVisible = true; windowState.isMinimized = false; showTick++ }
                     Separator()
-                    Item("Предыдущий") { player.seekToPreviousMediaItem() }
-                    Item("Пауза / играть") { player.togglePlayPause() }
-                    Item("Следующий") { player.seekToNextMediaItem() }
+                    Item(tr("Предыдущий")) { player.seekToPreviousMediaItem() }
+                    Item(tr("Пауза / играть")) { player.togglePlayPause() }
+                    Item(tr("Следующий")) { player.seekToNextMediaItem() }
                     Separator()
-                    Item("Выход") { quit() }
+                    Item(tr("Выход")) { quit() }
                 }
             )
         }
@@ -233,7 +233,8 @@ fun App(
     val systemDark = isSystemInDarkTheme()
     var dark by remember { mutableStateOf(store.dark ?: systemDark) }
     var themeId by remember { mutableStateOf(store.theme) }
-    val appTheme = AppTheme.byId(themeId)
+    var dynamicOn by remember { mutableStateOf(store.dynamicThemes) }
+    val appTheme = AppTheme.byId(themeId).let { if (it == AppTheme.DYNAMIC) AppTheme.CLASSIC else it }
     var sharedUrl by remember { mutableStateOf(startUrl) }
     var playerOpen by remember { mutableStateOf(false) }
 
@@ -245,7 +246,13 @@ fun App(
         }
     }
 
-    MaterialTheme(colorScheme = animatedScheme(appColorScheme(appTheme, dark)), shapes = appShapes(appTheme)) {
+    val dynamicTheme = dynamicOn
+    val dynamicPick = rememberDynamicTheme(dynamicTheme)
+    val shownTheme = if (dynamicTheme) dynamicPick else appTheme
+    AppMaterialTheme(
+        colorScheme = animatedScheme(appColorScheme(shownTheme, dark), if (dynamicTheme) DYNAMIC_FADE_MS else 350),
+        shapes = appShapes(appTheme)
+    ) {
       run {
         val bgColor = MaterialTheme.colorScheme.surface
         val stripColor = MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp)
@@ -295,6 +302,11 @@ fun App(
                     onSetTheme = {
                         themeId = it
                         store.theme = it
+                    },
+                    dynamicThemes = dynamicOn,
+                    onSetDynamicThemes = {
+                        dynamicOn = it
+                        store.dynamicThemes = it
                     },
                     sharedUrl = sharedUrl,
                     onSharedConsumed = { sharedUrl = null },

@@ -1,174 +1,69 @@
-# Список изменений Ftune
+# Ftune changelog
 
-Номера 0.x условные: они восстановлены по датам сборок и различиям в коде. Даты приблизительные.
+[Русская версия](GLOBALCHANGES_RU.md)
 
-## [Не выпущено]
+Versions 0.x are approximate: they were reconstructed from build dates and code differences. Dates are approximate.
 
-### Добавлено
-- Таймер сна на 15, 30, 45, 60 и 90 минут (Android и ПК).
-- Пункт «Копировать название» в меню трека.
-- Тесты импорта из файлов и очереди воспроизведения.
-
-### Изменено
-- Темы в настройках убраны в одну кнопку с окном выбора.
-- Общий код Android и ПК вынесен в папку `shared`.
-- Версия берётся из настроек сборки.
-- Крупные файлы частично разделены.
-
-### Исправлено
-- Зависание при выделении текста, в том числе в «О приложении». Обычный текст экранов больше не выделяется.
-
-## [1.0.1] — 13 декабря
-
-### Добавлено
-- Раздел «О приложении»: версия, что нового, связь, отчёт об ошибке с кнопкой «Копировать», данные и конфиденциальность, лицензии.
-- Темы: Лес, Неон, Рубин, Арктика, Мёд, Полночь (чёрная для AMOLED), Мята, Мандарин, Сумерки. Всего 18.
-
-### Изменено
-- Пакет и `applicationId` переименованы в `dev.ftune.player`. На Android это отдельное приложение: библиотеку нужно перенести через экспорт и импорт ZIP.
-- Убраны следы старого названия TubeAudio. Копии треков теперь идут в «Музыка/Ftune».
-- Добавлены README и сборка в GitHub Actions.
-
-### Исправлено
-- Пауза не срабатывала при частых нажатиях (ПК).
-- Массовое удаление треков стало быстрее.
-
-## [0.5] — 10–12 декабря
-
-### Оформление
-- Темы оформления со светлым и тёмным вариантом. Пробная тема «Стекло» заменена восемью цветными.
-- Большой плеер вырастает из нижней полосы, значки плавно превращаются, фон пульсирует в такт басу (ПК).
-- Новая плоская полоса свёрнутого плеера.
-- Свои обложки плейлистов и составные обложки из нескольких треков.
-- Играющий трек выделен рамкой.
-
-### Управление
-- Повторное нажатие на играющий трек ставит паузу.
-- Кнопка «Играть» у плейлиста превращается в «Паузу».
-- Запоминаются трек и позиция после перезапуска.
-- Полный сброс данных с подтверждением.
-
-### ПК
-- Поиск в верхней полосе и компактный поиск по библиотеке.
-- Запускается только одна копия приложения.
-- Переделана рамка окна: есть родная системная и экспериментальный прозрачный верх.
-- Горячие клавиши принимают любые сочетания и по умолчанию выключены.
-- Выделение и копирование текста мышью.
-
-### Android
-- Появились история, сортировка, редактирование треков, добавление своих файлов и темы.
-
-### Исправлено
-- Треки не удалялись, пока файл был открыт плеером (ПК).
-- Неверная длительность «10 секунд» у импортированных и скачанных треков.
-- Белые и чёрные полосы при изменении размера окна.
-- Окно улетало за верхний край при перетаскивании.
-
-## [0.4] — 9 декабря
-
-### Добавлено
-- Импорт из Яндекс Музыки.
-- История прослушивания: недавние и часто слушаемые.
-- Сортировка библиотеки.
-- Изменение названия, исполнителя и обложки трека (ПК).
-- Добавление своих файлов с компьютера.
-- Настраиваемые горячие клавиши.
-- Аудиодвижки JavaFX и JavaSound, VLC как запасной.
-- Своя рамка окна.
-
-## [0.3] — 8 декабря
-
-### Добавлено
-- Главная вкладка и плейлисты.
-- Очередь воспроизведения, «Играть следующим».
-- Обновлённый плеер.
-- Открытие расположения файла.
-- ПК: громкость, сворачивание в трей, управление из трея.
-
-## [0.2] — 7 декабря
-
-### Добавлено
-- Импорт плейлистов, включая Spotify и SoundCloud, с подбором аудио.
-- Настройки, группы треков, тёмная тема.
-- Очередь загрузок.
-- Экспорт и импорт библиотеки в ZIP.
-- Первая версия для ПК.
-
-## [0.1] — 6 декабря
-
-### Добавлено
-- Первая версия для Android.
-- Поиск и скачивание треков.
-- Плеер с повтором и перемешиванием.
-- Импорт коллекции по ссылке и из M3U, JSON, TXT.
-- Копирование в папку «Музыка».
-
-
-# Ftune Changelog
-
-The 0.x version numbers are nominal: they were reconstructed from build dates and code differences. Dates are approximate.
-
-## [Unreleased]
+## [1.0.3] — December 16
 
 ### Added
-- Sleep timer for 15, 30, 45, 60 and 90 minutes (Android and desktop).
-- “Copy title” item in the track menu.
-- Tests for file import and the playback queue.
-
+- Update check and install in Settings → About. Android downloads the APK of the latest release and opens the installer (it must be signed with the same key). Desktop: on Windows the `.msi` is downloaded and launched, on other systems the release page opens.
+- App language selection (Russian, English or system default) and full English localization.
+- Themes: 30 instead of 18. New: Aurora, Lava, Candy, Sand, Steel, Orchid, Lime, Sky, Wine, Cyberpunk, Galaxy, Sage.
+- "Dynamic themes" switch: palettes smoothly change into one another about every 45 seconds.
+- Search opens as a window over any screen without switching tabs (Android: bottom sheet, desktop: side panel). "Open as tab" opens the regular Search tab.
+- Desktop: downloads in a slide-over panel instead of a separate "Downloading…" strip. Android: downloads open in a window from the icon.
+- Desktop: "Background pulse to the music" setting; right-click track menu with "Copy title" and "Select".
+- Playlist menu opens with right-click (desktop) and long-press on the title (Android).
 ### Changed
-- Themes in Settings are now behind a single button that opens a picker.
-- Code common to Android and desktop moved to the `shared` folder.
-- The version is taken from the build settings.
-- Large files partially split up.
-
+- Dialogs, menus and text selection color follow the selected theme.
+- Switches in Settings are smaller. Desktop: tracks are selected by long-press only.
+- Playlist "⋮" buttons are smaller; removed on desktop.
+- Android: volume boost removed.
 ### Fixed
-- Freeze when selecting text, including on the About screen. Ordinary on-screen text can no longer be selected.
+- Android: lag when switching tabs and scrolling the library. The track list is loaded in the background and updated only when something changes; scroll position is kept.
+- Android: stutter when swiping the player and a piece of blurred background showing when it expands.
+- Android: the release APK came out "broken" (about 5 MB) because of R8 shrinking. Shrinking is off; the build now checks the signature and size.
+- Desktop: volume on track change and first start was lower than set (JavaFX and VLC).
 
 ## [1.0.1] — December 13
 
 ### Added
-- About section: version, what’s new, contact, error report with a Copy button, data and privacy, licenses.
-- Themes: Forest, Neon, Ruby, Arctic, Honey, Midnight (black, for AMOLED), Mint, Tangerine, Twilight. 18 in total.
-
+- "About" section: version, what's new, contact, bug report details with a "Copy" button, data and privacy, licenses.
+- Themes: Forest, Neon, Ruby, Arctic, Honey, Midnight (black for AMOLED), Mint, Tangerine, Twilight. 18 in total.
+- Sleep timer for 15, 30, 45, 60 and 90 minutes (Android and desktop).
+- "Copy title" item in the track menu.
+- Tests for file import and the playback queue.
 ### Changed
-- Package and `applicationId` renamed to `dev.ftune.player`. On Android this is a separate app: move your library using ZIP export and import.
-- Removed traces of the old TubeAudio name. Track copies now go to `Music/Ftune`.
-- Added a README and GitHub Actions builds.
-
+- Package and `applicationId` renamed to `dev.ftune.player`. On Android this is a separate app: move your library via ZIP export and import.
+- Track copies now go to "Music/Ftune".
+- Themes in Settings are collected into one button with a picker window.
+- Added a GitHub Actions build.
 ### Fixed
-- Pause did not work when pressed rapidly (desktop).
+- Pause did not work on rapid presses (desktop).
 - Bulk track deletion is faster.
+- Freeze when selecting text, including in "About". Regular screen text is no longer selectable.
 
 ## [0.5] — December 10–12
 
-### Appearance
-- Color themes with light and dark variants. The experimental “Glass” theme was replaced with eight color themes.
-- The full player expands from the bottom bar, icons morph smoothly, the background pulses to the bass (desktop).
-- New flat mini player bar.
-- Custom playlist covers and collage covers made from several tracks.
-- The playing track is highlighted with a border.
-
-### Controls
-- Clicking the playing track again pauses it.
-- A playlist’s Play button turns into Pause.
-- The track and position are remembered after a restart.
+### Added
+- Themes with light and dark variants: eight colored ones replace the trial "Glass" theme.
+- Custom playlist covers and composite covers from several tracks.
+- The playing track is highlighted with a frame.
+- Tapping the playing track again pauses it; a playlist's "Play" button turns into "Pause".
+- Track and position are remembered after restart.
 - Full data reset with confirmation.
-
-### Desktop
-- Search in the top bar and compact library search.
-- Only one instance of the app can run.
-- Reworked window frame: the native system frame plus an experimental transparent top.
-- Hotkeys accept any key combination and are off by default.
-- Text selection and copying with the mouse.
-
-### Android
-- Added history, sorting, track editing, adding your own files, and themes.
-
+- Desktop: search in the top bar and compact library search.
+- Desktop: only one instance of the app runs.
+- Desktop: native system window frame and an experimental transparent top.
+- Desktop: hotkeys accept any combination and are off by default.
+- Desktop: text selection and copying with the mouse; background pulse to the bass.
+- Android: history, sorting, track editing, adding your own files, themes.
 ### Fixed
-- Tracks could not be deleted while the player had the file open (desktop).
-- Imported and downloaded tracks showing a wrong duration of 10 seconds.
-- White and black stripes when resizing the window.
-- The window flying off the top of the screen when dragged.
+- Tracks were not deleted while the file was open in the player (desktop).
+- Wrong "10 seconds" duration for imported and downloaded tracks.
+- White and black bars when resizing the window.
+- The window flew off the top edge when dragged.
 
 ## [0.4] — December 9
 
@@ -176,20 +71,19 @@ The 0.x version numbers are nominal: they were reconstructed from build dates an
 - Import from Yandex Music.
 - Listening history: recent and most played.
 - Library sorting.
-- Editing a track’s title, artist and cover (desktop).
+- Editing a track's title, artist and cover (desktop).
 - Adding your own files from the computer.
-- Customizable hotkeys.
-- JavaFX and JavaSound audio engines, with VLC as a fallback.
+- Configurable hotkeys.
+- JavaFX and JavaSound audio engines, VLC as a fallback.
 - Custom window frame.
 
 ## [0.3] — December 8
 
 ### Added
 - Home tab and playlists.
-- Playback queue and “Play next”.
-- Updated player.
+- Playback queue, "Play next".
 - Open file location.
-- Desktop: volume control, minimize to tray, tray controls.
+- Desktop: volume, minimize to tray, tray controls.
 
 ## [0.2] — December 7
 
@@ -206,5 +100,5 @@ The 0.x version numbers are nominal: they were reconstructed from build dates an
 - First Android version.
 - Track search and download.
 - Player with repeat and shuffle.
-- Collection import by link and from M3U, JSON and TXT.
-- Copying to the Music folder.
+- Collection import by link and from M3U, JSON, TXT.
+- Copying to the "Music" folder.

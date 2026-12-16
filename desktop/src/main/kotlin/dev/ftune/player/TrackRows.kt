@@ -16,6 +16,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -80,8 +81,11 @@ fun ResultRow(
     onDownload: (() -> Unit)? = null
 ) {
     Row(
-        Modifier.fillMaxWidth().clickable(enabled = enabled && status != RowStatus.DONE, onClick = onClick)
-            .padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+        Modifier.fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 2.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(enabled = enabled && status != RowStatus.DONE, onClick = onClick)
+            .padding(start = 8.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (onToggle != null) {
@@ -168,6 +172,19 @@ fun TrackRow(
             .clip(frame)
             .background(fill)
             .border(1.dp, line, frame)
+            // правая кнопка мыши открывает то же меню, что и три точки (клик не засчитывается)
+            .pointerInput(selectionMode) {
+                if (selectionMode) return@pointerInput
+                awaitPointerEventScope {
+                    while (true) {
+                        val ev = awaitPointerEvent(PointerEventPass.Initial)
+                        if (ev.type == PointerEventType.Press && ev.buttons.isSecondaryPressed) {
+                            ev.changes.forEach { it.consume() }
+                            menu = true
+                        }
+                    }
+                }
+            }
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(start = 8.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -219,19 +236,20 @@ fun TrackRow(
                         }
                     )
                     DropdownMenuItem(
+                        text = { Text(tr("Копировать название")) },
+                        leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) },
+                        onClick = {
+                            menu = false
+                            val name = listOf(track.artist, track.title).filter { it.isNotEmpty() }.joinToString(" — ")
+                            clipboard.setText(androidx.compose.ui.text.AnnotatedString(name))
+                        }
+                    )
+                    DropdownMenuItem(
                         text = { Text(tr("В плейлист…")) },
                         leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, null) },
                         onClick = {
                             menu = false
                             onAddToGroup()
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text(tr("Копировать название")) },
-                        onClick = {
-                            menu = false
-                            val name = listOf(track.artist, track.title).filter { it.isNotEmpty() }.joinToString(" — ")
-                            clipboard.setText(androidx.compose.ui.text.AnnotatedString(name))
                         }
                     )
                     DropdownMenuItem(

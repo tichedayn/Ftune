@@ -7,6 +7,8 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
@@ -15,9 +17,11 @@ import androidx.compose.ui.unit.dp
  * Темы оформления. Светлый / тёмный режим переключается отдельно и работает в любой теме:
  * у каждой темы есть и светлая, и тёмная палитра.
  */
-enum class AppTheme(val id: String, val title: String, val description: String) {
+enum class AppTheme(val id: String, private val titleKey: String, private val descriptionKey: String) {
     /** Прежнее оформление приложения — тема по умолчанию. */
     CLASSIC("classic", "Классическая", "Цвета обоев (Android 12+). По умолчанию"),
+    /** Все темы по очереди: цвета очень медленно перетекают из одной палитры в другую. */
+    DYNAMIC("dynamic", "Динамичная", "Все темы плавно сменяют друг друга"),
     OLIVE("olive", "Олива", "Мох, олива и чёрная вишня"),
     VIOLET("violet", "Фиалка", "Лавандовые и фиолетовые тона"),
     SUNSET("sunset", "Закат", "Янтарь, коралл и сливовый"),
@@ -34,7 +38,23 @@ enum class AppTheme(val id: String, val title: String, val description: String) 
     MIDNIGHT("midnight", "Полночь", "Чёрный фон (AMOLED) и синий акцент"),
     MINT("mint", "Мята", "Свежий зелёный с бирюзой"),
     TANGERINE("tangerine", "Мандарин", "Яркий оранжевый и сливочный"),
-    DUSK("dusk", "Сумерки", "Синий, фиолетовый и розовый закат");
+    DUSK("dusk", "Сумерки", "Синий, фиолетовый и розовый закат"),
+    AURORA("aurora", "Аврора", "Зелёное и фиолетовое полярное сияние"),
+    LAVA("lava", "Лава", "Раскалённый красный и оранжевый"),
+    CANDY("candy", "Конфета", "Розовая сладкая вата и бирюза"),
+    SAND("sand", "Песок", "Тёплые дюны и терракота"),
+    STEEL("steel", "Сталь", "Холодный металл и голубой"),
+    ORCHID("orchid", "Орхидея", "Пурпур и нежный розовый"),
+    LIME("lime", "Лайм", "Кислотный зелёный на тёмном"),
+    SKY("sky", "Небо", "Рассвет над облаками"),
+    WINE("wine", "Вино", "Бордо и тёмная слива"),
+    CYBER("cyber", "Киберпанк", "Жёлтый, циан и маджента на чёрном"),
+    GALAXY("galaxy", "Галактика", "Космос: индиго, пурпур и звёзды"),
+    SAGE("sage", "Шалфей", "Спокойный серо-зелёный");
+
+    /** Название и описание на текущем языке: переводятся при показе, а не один раз при запуске. */
+    val title: String get() = tr(titleKey)
+    val description: String get() = tr(descriptionKey)
 
     companion object {
         fun byId(id: String?): AppTheme = values().firstOrNull { it.id == id } ?: CLASSIC
@@ -117,6 +137,55 @@ fun appColorScheme(theme: AppTheme, dark: Boolean, ctx: android.content.Context?
         palette(true, 0xFF14102A, 0xFFEAE6FF, 0xFF8E8CFF, 0xFFC79BE8, 0xFFFF8FB8)
     else
         palette(false, 0xFFF2F0FF, 0xFF1A1740, 0xFF4A45C9, 0xFF8447A8, 0xFFC2457E)
+    AppTheme.AURORA -> if (dark)
+        palette(true, 0xFF08171A, 0xFFE0F5EE, 0xFF4DF0B0, 0xFF9A7CFF, 0xFF4FC3F7)
+    else
+        palette(false, 0xFFEAF7F3, 0xFF0A2420, 0xFF0B8F66, 0xFF6B4FD0, 0xFF1B87B8)
+    AppTheme.LAVA -> if (dark)
+        palette(true, 0xFF1A0B08, 0xFFFFE8DC, 0xFFFF6A2B, 0xFFFF3D3D, 0xFFFFC04D)
+    else
+        palette(false, 0xFFFFF0E8, 0xFF2A0F08, 0xFFC23B00, 0xFFB3202A, 0xFF9A6A00)
+    AppTheme.CANDY -> if (dark)
+        palette(true, 0xFF221028, 0xFFFFE9F6, 0xFFFF7ACB, 0xFF7AE8F0, 0xFFFFE27A)
+    else
+        palette(false, 0xFFFFF0FA, 0xFF361440, 0xFFC21F8E, 0xFF16899A, 0xFF9B7C00)
+    AppTheme.SAND -> if (dark)
+        palette(true, 0xFF1B1710, 0xFFF2E8D5, 0xFFE0B26B, 0xFFC98A6B, 0xFF9FB58A)
+    else
+        palette(false, 0xFFF7F0E1, 0xFF2B2314, 0xFF9A6A1A, 0xFFA45C3E, 0xFF5E7A45)
+    AppTheme.STEEL -> if (dark)
+        palette(true, 0xFF10151B, 0xFFE6ECF2, 0xFF7FB2E5, 0xFF9AA8B8, 0xFF6FD0C4)
+    else
+        palette(false, 0xFFEEF2F6, 0xFF141B24, 0xFF2C65A0, 0xFF5A6B7D, 0xFF1E8C80)
+    AppTheme.ORCHID -> if (dark)
+        palette(true, 0xFF1D0F22, 0xFFF7E8FA, 0xFFD97BFF, 0xFFFF9BD0, 0xFF9BA8FF)
+    else
+        palette(false, 0xFFFAF0FC, 0xFF2D1334, 0xFF9A2FC4, 0xFFC23A86, 0xFF4A5BC4)
+    AppTheme.LIME -> if (dark)
+        palette(true, 0xFF10150A, 0xFFEBF5D8, 0xFFB8F23A, 0xFF7ED957, 0xFFF2E24A)
+    else
+        palette(false, 0xFFF2F8E4, 0xFF1A2308, 0xFF4F7A00, 0xFF2F8A3A, 0xFF8A7A00)
+    AppTheme.SKY -> if (dark)
+        palette(true, 0xFF0F1A2E, 0xFFE8F1FF, 0xFF6FB6FF, 0xFFFFB38A, 0xFFB7A6FF)
+    else
+        palette(false, 0xFFEAF4FF, 0xFF0F2038, 0xFF1565C0, 0xFFC75A2A, 0xFF6A55C9)
+    AppTheme.WINE -> if (dark)
+        palette(true, 0xFF1C0A14, 0xFFF5E1EA, 0xFFE0517D, 0xFFB57BC9, 0xFFE8B36B)
+    else
+        palette(false, 0xFFF8ECF0, 0xFF2A0C1A, 0xFF9C1F4A, 0xFF7C3FA0, 0xFF9A6410)
+    AppTheme.CYBER -> if (dark)
+        palette(true, 0xFF0A0A10, 0xFFF2F2E0, 0xFFFFE600, 0xFF00E5FF, 0xFFFF2E93)
+    else
+        palette(false, 0xFFF7F6E6, 0xFF15140A, 0xFF8F7C00, 0xFF00809A, 0xFFC2155F)
+    AppTheme.GALAXY -> if (dark)
+        palette(true, 0xFF0A0820, 0xFFEDE9FF, 0xFF9D8CFF, 0xFFFF7ED8, 0xFF5CE1FF)
+    else
+        palette(false, 0xFFF1EEFF, 0xFF140F33, 0xFF4A38C9, 0xFFB32F94, 0xFF0E86A6)
+    AppTheme.SAGE -> if (dark)
+        palette(true, 0xFF141A16, 0xFFE4EBE2, 0xFFA5C4A0, 0xFFB7B49A, 0xFF8FB8B0)
+    else
+        palette(false, 0xFFEFF3EC, 0xFF1B241C, 0xFF4F7A4A, 0xFF7A7650, 0xFF3F7A70)
+    AppTheme.DYNAMIC -> appColorScheme(dynamicCycle[0], dark)
 }
 
 /** Мягко скруглённые панели у «нежных» тем, у остальных — стандартные формы. */
@@ -132,10 +201,33 @@ fun appShapes(theme: AppTheme): Shapes = when (theme) {
 }
 
 
+/** Темы, между которыми гуляет «Динамичная». */
+val dynamicCycle: List<AppTheme> = AppTheme.values().filter { it != AppTheme.CLASSIC && it != AppTheme.DYNAMIC }
+
+/** Как часто «Динамичная» тема переходит к следующей палитре, и сколько длится сам переход. */
+const val DYNAMIC_PERIOD_MS = 45_000L
+const val DYNAMIC_FADE_MS = 8_000
+
+/** Палитра, которую «Динамичная» тема показывает сейчас: меняется раз в [periodMs], пока [active]. */
+@androidx.compose.runtime.Composable
+fun rememberDynamicTheme(active: Boolean, periodMs: Long = DYNAMIC_PERIOD_MS): AppTheme {
+    var i by androidx.compose.runtime.remember {
+        androidx.compose.runtime.mutableIntStateOf(kotlin.random.Random.nextInt(dynamicCycle.size))
+    }
+    androidx.compose.runtime.LaunchedEffect(active, periodMs) {
+        if (!active) return@LaunchedEffect
+        while (true) {
+            kotlinx.coroutines.delay(periodMs)
+            i = (i + 1) % dynamicCycle.size
+        }
+    }
+    return dynamicCycle[i]
+}
+
 /** Плавный переход между темами: каждый цвет схемы меняется за ~350 мс. */
 @androidx.compose.runtime.Composable
-fun animatedScheme(t: ColorScheme): ColorScheme {
-    val spec = androidx.compose.animation.core.tween<Color>(350)
+fun animatedScheme(t: ColorScheme, durationMs: Int = 350): ColorScheme {
+    val spec = androidx.compose.animation.core.tween<Color>(durationMs)
     @androidx.compose.runtime.Composable
     fun a(c: Color): Color = androidx.compose.animation.animateColorAsState(c, spec, label = "theme").value
     return t.copy(

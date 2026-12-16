@@ -2,8 +2,6 @@ package dev.ftune.player
 
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -54,6 +52,7 @@ fun HomeTab(
 ) {
     var createDialog by remember { mutableStateOf(false) }
     var newName by remember { mutableStateOf("") }
+    val playlistNames = remember(playlists) { playlists.keys.toList() }
 
     LazyColumn(modifier, contentPadding = PaddingValues(bottom = 16.dp)) {
         item {
@@ -92,9 +91,12 @@ fun HomeTab(
                         playing = hasCurrent && playingFrom == null && isPlaying
                     )
                 }
-                items(playlists.keys.toList(), key = { it }) { name ->
-                    val bases = playlists[name]?.toSet() ?: emptySet()
-                    val inside = tracks.filter { it.title in bases }
+                items(playlistNames, key = { it }) { name ->
+                    // фильтрация треков плейлиста — один раз на изменение данных, а не на каждую перекомпоновку
+                    val inside = remember(tracks, playlists[name]) {
+                        val bases = playlists[name]?.toSet() ?: emptySet()
+                        tracks.filter { it.title in bases }
+                    }
                     PlaylistCard(
                         name = name,
                         count = inside.size,
@@ -111,7 +113,7 @@ fun HomeTab(
         if (playlists.isEmpty()) {
             item {
                 Text(
-                    "Плейлистов пока нет. Создайте плейлист или добавьте трек через меню ⋮ в библиотеке.",
+                    tr("Плейлистов пока нет. Создайте плейлист или добавьте трек через меню ⋮ в библиотеке."),
                     fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
@@ -199,14 +201,14 @@ fun DownloadsPanel(
                     Column(Modifier.fillMaxWidth().padding(16.dp)) {
                         if (downloads.isEmpty()) {
                             Text(
-                                "Загрузок пока нет. Найдите трек в поиске или вставьте ссылку.",
+                                tr("Загрузок пока нет. Найдите трек в поиске или вставьте ссылку."),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             TextButton(onClick = onGoSearch) { Text(tr("Перейти к поиску")) }
                         } else {
                             Text(
-                                "Скачивается: ${if (active != null) 1 else 0} · в очереди: $queued · " +
-                                        "готово: $done · ошибок: $failed",
+                                tr("Скачивается: {0} · в очереди: {1} · ", if (active != null) 1 else 0, queued) +
+                                        tr("готово: {0} · ошибок: {1}", done, failed),
                                 fontSize = 13.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -258,7 +260,7 @@ fun DownloadsPanel(
 /** До 4 случайных обложек из треков плейлиста; набор не меняется, пока не изменится состав. */
 @Composable
 private fun rememberRandomCovers(list: List<Track>): List<java.io.File> =
-    remember(list.map { it.file.absolutePath }) {
+    remember(list.size, list.firstOrNull()?.file, list.lastOrNull()?.file) {
         list.mapNotNull { it.cover }.shuffled().take(4)
     }
 
@@ -275,7 +277,7 @@ private fun PlaylistCover(
 ) {
     val shown = covers.take(4)
     if (shown.size <= 1) {
-        Cover(shown.firstOrNull(), modifier, corner = corner, iconSize = 48.dp)
+        Cover(shown.firstOrNull(), modifier, corner = corner, iconSize = 48.dp, maxSide = 256)
         return
     }
     val gap = 2.dp
@@ -285,10 +287,10 @@ private fun PlaylistCover(
                 for (f in shown) Cover(f, Modifier.weight(1f).fillMaxHeight(), corner = 0.dp, iconSize = 28.dp)
             }
             3 -> Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                Cover(shown[0], Modifier.weight(1f).fillMaxHeight(), corner = 0.dp, iconSize = 28.dp)
+                Cover(shown[0], Modifier.weight(1f).fillMaxHeight(), corner = 0.dp, iconSize = 28.dp, maxSide = 256)
                 Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap)) {
-                    Cover(shown[1], Modifier.weight(1f).fillMaxWidth(), corner = 0.dp, iconSize = 24.dp)
-                    Cover(shown[2], Modifier.weight(1f).fillMaxWidth(), corner = 0.dp, iconSize = 24.dp)
+                    Cover(shown[1], Modifier.weight(1f).fillMaxWidth(), corner = 0.dp, iconSize = 24.dp, maxSide = 256)
+                    Cover(shown[2], Modifier.weight(1f).fillMaxWidth(), corner = 0.dp, iconSize = 24.dp, maxSide = 256)
                 }
             }
             else -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(gap)) {
@@ -298,7 +300,7 @@ private fun PlaylistCover(
                         horizontalArrangement = Arrangement.spacedBy(gap)
                     ) {
                         for (c in 0..1) {
-                            Cover(shown[r * 2 + c], Modifier.weight(1f).fillMaxHeight(), corner = 0.dp, iconSize = 24.dp)
+                            Cover(shown[r * 2 + c], Modifier.weight(1f).fillMaxHeight(), corner = 0.dp, iconSize = 24.dp, maxSide = 256)
                         }
                     }
                 }
@@ -318,19 +320,26 @@ private fun PlaylistCard(
     onPlay: () -> Unit,
     playing: Boolean = false
 ) {
-    Column(Modifier.width(140.dp).clickable(onClick = onOpen)) {
+    var menu by remember { mutableStateOf(false) }
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    // Меню плейлиста — по зажатию карточки (кнопки «⋮» больше нет)
+    Column(
+        Modifier.width(140.dp).clip(RoundedCornerShape(16.dp)).pressAndHold(
+            onLongClick = if (onRename != null && onDelete != null) {
+                {
+                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                    menu = true
+                }
+            } else null,
+            onClick = onOpen
+        )
+    ) {
         Box {
             PlaylistCover(covers)
             if (onRename != null && onDelete != null) {
-                var menu by remember { mutableStateOf(false) }
-                Box(Modifier.align(Alignment.TopEnd)) {
-                    FilledTonalIconButton(onClick = { menu = true }, modifier = Modifier.padding(4.dp).size(32.dp)) {
-                        Icon(Icons.Rounded.MoreVert, tr("Меню"))
-                    }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        DropdownMenuItem(text = { Text(tr("Переименовать")) }, onClick = { menu = false; onRename() })
-                        DropdownMenuItem(text = { Text(tr("Удалить плейлист")) }, onClick = { menu = false; onDelete() })
-                    }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(text = { Text(tr("Переименовать")) }, onClick = { menu = false; onRename() })
+                    DropdownMenuItem(text = { Text(tr("Удалить плейлист")) }, onClick = { menu = false; onDelete() })
                 }
             }
             FilledIconButton(
@@ -352,12 +361,16 @@ private fun PlaylistCard(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(top = 6.dp)
+            // подписи внутри скругления карточки: иначе угол clip(16.dp) срезает нижний левый край текста
+            modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 6.dp)
         )
         Text(
             "$count ${trackWord(count)}",
             fontSize = 12.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp)
         )
     }
 }
@@ -366,10 +379,10 @@ fun trackWord(n: Int): String {
     val m100 = n % 100
     val m10 = n % 10
     return when {
-        m100 in 11..14 -> "треков"
-        m10 == 1 -> "трек"
-        m10 in 2..4 -> "трека"
-        else -> "треков"
+        m100 in 11..14 -> tr("треков")
+        m10 == 1 -> tr("трек")
+        m10 in 2..4 -> tr("трека")
+        else -> tr("треков")
     }
 }
 

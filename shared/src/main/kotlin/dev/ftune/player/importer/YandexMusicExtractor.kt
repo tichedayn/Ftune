@@ -1,5 +1,6 @@
 package dev.ftune.player.importer
 
+import dev.ftune.player.tr
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -57,12 +58,12 @@ class YandexMusicExtractor(private val http: YandexHttp = OkYandexHttp) {
             TRACK.find(path)?.let { return@run singleTrack(it.groupValues[1], null) }
             UUID_PLAYLIST.find(path)?.let { return@run playlistByUuid(it.groupValues[1]) }
             throw IllegalArgumentException(
-                "Не удалось разобрать ссылку Яндекс Музыки. Нужна ссылка на плейлист, альбом или трек."
+                tr("Не удалось разобрать ссылку Яндекс Музыки. Нужна ссылка на плейлист, альбом или трек.")
             )
         }
 
         if (tracks.isEmpty()) {
-            throw IllegalStateException("Яндекс Музыка не вернула ни одного трека. Список пуст или закрыт.")
+            throw IllegalStateException(tr("Яндекс Музыка не вернула ни одного трека. Список пуст или закрыт."))
         }
         return tracks.distinctBy { it.sourceUrl }
     }
@@ -78,9 +79,9 @@ class YandexMusicExtractor(private val http: YandexHttp = OkYandexHttp) {
         val result = requestResult(
             "$API/playlist/${enc(uuid)}",
             closedHint = true,
-            notFound = "Ссылку вида music.yandex.ru/playlists/… открыть не удалось. " +
-                    "Откройте плейлист в браузере и скопируйте ссылку из адресной строки: " +
-                    "она должна выглядеть как music.yandex.ru/users/…/playlists/…"
+            notFound = tr("Ссылку вида music.yandex.ru/playlists/… открыть не удалось. ") +
+                    tr("Откройте плейлист в браузере и скопируйте ссылку из адресной строки: ") +
+                    tr("она должна выглядеть как music.yandex.ru/users/…/playlists/…")
         )
         return tracksOfPlaylist(result)
     }
@@ -187,7 +188,7 @@ class YandexMusicExtractor(private val http: YandexHttp = OkYandexHttp) {
             durationMs = t.optLong("durationMs", 0L).coerceAtLeast(0L),
             artworkUrl = cover,
             sourceUrl = link,
-            source = "Яндекс Музыка"
+            source = tr("Яндекс Музыка")
         )
     }
 
@@ -206,10 +207,10 @@ class YandexMusicExtractor(private val http: YandexHttp = OkYandexHttp) {
             http.get(url)
         } catch (e: YandexHttpException) {
             throw when {
-                e.code == 404 -> IllegalStateException(notFound ?: "Яндекс Музыка: ничего не найдено по этой ссылке.")
+                e.code == 404 -> IllegalStateException(notFound ?: tr("Яндекс Музыка: ничего не найдено по этой ссылке."))
                 (e.code == 401 || e.code == 403) && closedHint -> closedError()
-                e.code == 429 -> IllegalStateException("Яндекс Музыка просит подождать: слишком много запросов. Повторите позже.")
-                else -> IllegalStateException("Яндекс Музыка вернула ошибку HTTP ${e.code}.")
+                e.code == 429 -> IllegalStateException(tr("Яндекс Музыка просит подождать: слишком много запросов. Повторите позже."))
+                else -> IllegalStateException(tr("Яндекс Музыка вернула ошибку HTTP {0}.", e.code))
             }
         }
         val root = JSONObject(body)
@@ -219,19 +220,19 @@ class YandexMusicExtractor(private val http: YandexHttp = OkYandexHttp) {
             if (closedHint && (name.contains("session", true) || name.contains("forbidden", true) || name.contains("access", true))) {
                 throw closedError()
             }
-            throw IllegalStateException("Яндекс Музыка: ${name.ifBlank { "ошибка сервиса" }}.")
+            throw IllegalStateException(tr("Яндекс Музыка: {0}.", name.ifBlank { tr("ошибка сервиса") }))
         }
         val result = root.opt("result")
         return when (result) {
             is JSONObject -> result
-            is JSONArray -> result.optJSONObject(0) ?: throw IllegalStateException("Яндекс Музыка вернула пустой ответ.")
-            else -> throw IllegalStateException("Яндекс Музыка вернула неожиданный ответ.")
+            is JSONArray -> result.optJSONObject(0) ?: throw IllegalStateException(tr("Яндекс Музыка вернула пустой ответ."))
+            else -> throw IllegalStateException(tr("Яндекс Музыка вернула неожиданный ответ."))
         }
     }
 
     private fun closedError() = IllegalStateException(
-        "Плейлист закрыт. В Яндекс Музыке откройте его настройки и сделайте доступным по ссылке " +
-                "(для «Мне нравится» проверьте, что профиль и список лайков не скрыты)."
+        tr("Плейлист закрыт. В Яндекс Музыке откройте его настройки и сделайте доступным по ссылке ") +
+                tr("(для «Мне нравится» проверьте, что профиль и список лайков не скрыты).")
     )
 
     private fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8").replace("+", "%20")

@@ -130,8 +130,12 @@ fun Modifier.swipeGestures(
                 }
             )
         }
-        .offset { IntOffset(ox.value.roundToInt(), oy.value.roundToInt()) }
-        .graphicsLayer { alpha = 1f - (abs(ox.value) / 800f).coerceAtMost(0.4f) }
+        // смещение и прозрачность — только в фазе рисования: раскладка не пересчитывается на каждом кадре жеста
+        .graphicsLayer {
+            translationX = ox.value
+            translationY = oy.value
+            alpha = 1f - (abs(ox.value) / 800f).coerceAtMost(0.4f)
+        }
 }
 
 @Composable
@@ -172,7 +176,7 @@ fun MiniPlayer(player: Player, track: Track, isPlaying: Boolean, onOpen: () -> U
             ) {
                 Box(Modifier.size(48.dp)) {
                     PlayingRing(isPlaying, 10.dp, Modifier.fillMaxSize())
-                    Cover(track.cover, Modifier.size(48.dp), corner = 10.dp)
+                    Cover(track.cover, Modifier.size(48.dp), corner = 10.dp, maxSide = 192)
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
@@ -193,7 +197,7 @@ fun MiniPlayer(player: Player, track: Track, isPlaying: Boolean, onOpen: () -> U
                     }
                 }
                 IconButton(onClick = { player.seekToPreviousMediaItem() }) {
-                    Icon(Icons.Rounded.SkipPrevious, "Предыдущий трек", Modifier.size(28.dp))
+                    Icon(Icons.Rounded.SkipPrevious, tr("Предыдущий трек"), Modifier.size(28.dp))
                 }
                 IconButton(onClick = { if (player.isPlaying) player.pause() else player.play() }) {
                     Icon(
@@ -202,7 +206,7 @@ fun MiniPlayer(player: Player, track: Track, isPlaying: Boolean, onOpen: () -> U
                     )
                 }
                 IconButton(onClick = { player.seekToNextMediaItem() }) {
-                    Icon(Icons.Rounded.SkipNext, "Следующий трек", Modifier.size(28.dp))
+                    Icon(Icons.Rounded.SkipNext, tr("Следующий трек"), Modifier.size(28.dp))
                 }
             }
         }
@@ -214,31 +218,82 @@ fun MiniPlayer(player: Player, track: Track, isPlaying: Boolean, onOpen: () -> U
  * чтобы текст и кнопки читались. При смене трека фон плавно перетекает. Без обложки — обычный фон.
  * Размытие работает на Android 12+; на более старых версиях показывается просто обычный фон.
  */
+/**
+ * Размытие делается один раз при смене трека на маленькой копии обложки (~64 px), а на экране эта копия
+ * просто растягивается на весь фон со сглаживанием. Так нет ни RenderEffect на весь экран, ни слоёв с масштабом,
+ * из-за которых при выезде плеера мог мелькать «кусок» фона; работает и на Android ниже 12.
+ */
+private fun softBlurredCover(file: File): ImageBitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(file.absolutePath, bounds)
+    val longest = maxOf(bounds.outWidth, bounds.outHeight)
+    if (longest <= 0) return null
+    var sample = 1
+    while (longest / (sample * 2) >= 64) sample *= 2
+    val src = BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply { inSampleSize = sample })
+        ?: return null
+    val bmp = src.copy(android.graphics.Bitmap.Config.ARGB_8888, true) ?: return null
+    if (bmp !== src) src.recycle()
+    val w = bmp.width
+    val h = bmp.height
+    val px = IntArray(w * h)
+    bmp.getPixels(px, 0, w, 0, 0, w, h)
+    val r = (maxOf(w, h) / 10).coerceAtLeast(2)
+    val tmp = IntArray(w * h)
+    repeat(3) {
+        boxBlurPass(px, tmp, w, h, r, horizontal = true)
+        boxBlurPass(tmp, px, w, h, r, horizontal = false)
+    }
+    bmp.setPixels(px, 0, w, 0, 0, w, h)
+    return bmp.asImageBitmap()
+}
+
+private fun boxBlurPass(src: IntArray, dst: IntArray, w: Int, h: Int, r: Int, horizontal: Boolean) {
+    val lines = if (horizontal) h else w
+    val len = if (horizontal) w else h
+    val div = 2 * r + 1
+    for (line in 0 until lines) {
+        fun idx(i: Int): Int {
+            val c = i.coerceIn(0, len - 1)
+            return if (horizontal) line * w + c else c * w + line
+        }
+        var sr = 0; var sg = 0; var sb = 0
+        for (i in -r..r) {
+            val c = src[idx(i)]
+            sr += (c shr 16) and 0xFF; sg += (c shr 8) and 0xFF; sb += c and 0xFF
+        }
+        for (i in 0 until len) {
+            dst[idx(i)] = (0xFF shl 24) or ((sr / div) shl 16) or ((sg / div) shl 8) or (sb / div)
+            val add = src[idx(i + r + 1)]
+            val rem = src[idx(i - r)]
+            sr += ((add shr 16) and 0xFF) - ((rem shr 16) and 0xFF)
+            sg += ((add shr 8) and 0xFF) - ((rem shr 8) and 0xFF)
+            sb += (add and 0xFF) - (rem and 0xFF)
+        }
+    }
+}
+
 @Composable
 fun BlurredCoverBackground(cover: File?, stamp: Long) {
-    if (Build.VERSION.SDK_INT < 31) return
     val bmp by produceState<ImageBitmap?>(null, cover?.absolutePath, stamp) {
         value = withContext(Dispatchers.IO) {
             try {
-                if (cover != null && cover.exists()) {
-                    val o = BitmapFactory.Options().apply { inSampleSize = 4 }
-                    BitmapFactory.decodeFile(cover.absolutePath, o)?.asImageBitmap()
-                } else null
-            } catch (e: Exception) {
+                if (cover != null && cover.exists()) softBlurredCover(cover) else null
+            } catch (e: Throwable) {
                 null
             }
         }
     }
     val surface = MaterialTheme.colorScheme.surface
-    Box(Modifier.fillMaxSize().clipToBounds()) {
+    // подложка цвета темы под фоном: пока обложка грузится или меняется, ничего не мелькает
+    Box(Modifier.fillMaxSize().background(surface).clipToBounds()) {
         Crossfade(targetState = bmp, animationSpec = tween(500), label = "cover-bg") { b ->
             if (b != null) {
                 Image(
                     b, null,
-                    Modifier.fillMaxSize()
-                        .graphicsLayer { scaleX = 1.6f; scaleY = 1.6f }
-                        .blur(48.dp, BlurredEdgeTreatment.Unbounded),
-                    contentScale = ContentScale.Crop
+                    Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                    filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium
                 )
             } else {
                 Box(Modifier.fillMaxSize())
@@ -354,12 +409,13 @@ fun FullPlayer(
                     followX = true
                 ),
                 corner = 24.dp,
+                maxSide = 1024,
                 iconSize = 96.dp
             )
             Spacer(Modifier.weight(1f))
 
             Text(
-                track?.title ?: "Ничего не играет",
+                track?.title ?: tr("Ничего не играет"),
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
                 maxLines = 2,
@@ -406,7 +462,7 @@ fun FullPlayer(
             ) {
                 IconButton(onClick = onToggleShuffle) {
                     Icon(
-                        Icons.Rounded.Shuffle, "Случайный порядок",
+                        Icons.Rounded.Shuffle, tr("Случайный порядок"),
                         tint = if (shuffle) MaterialTheme.colorScheme.primary
                         else MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -420,7 +476,7 @@ fun FullPlayer(
                 ) {
                     Icon(
                         if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        "Пуск/пауза", Modifier.size(40.dp)
+                        tr("Пуск/пауза"), Modifier.size(40.dp)
                     )
                 }
                 IconButton(onClick = { player.seekToNextMediaItem() }) {
@@ -430,9 +486,9 @@ fun FullPlayer(
                     Icon(
                         if (repeatMode == REPEAT_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
                         when (repeatMode) {
-                            REPEAT_ONE -> "Повтор: один трек"
-                            REPEAT_ALL -> "Повтор: весь список"
-                            else -> "Повтор выключен"
+                            REPEAT_ONE -> tr("Повтор: один трек")
+                            REPEAT_ALL -> tr("Повтор: весь список")
+                            else -> tr("Повтор выключен")
                         },
                         tint = if (repeatMode != REPEAT_OFF) MaterialTheme.colorScheme.primary
                         else MaterialTheme.colorScheme.onSurfaceVariant
@@ -441,10 +497,10 @@ fun FullPlayer(
             }
             Text(
                 when (repeatMode) {
-                    REPEAT_ONE -> "Повтор: один трек"
-                    REPEAT_ALL -> "Повтор: весь список"
-                    else -> "Повтор выключен"
-                } + if (shuffle) " · случайный порядок" else "",
+                    REPEAT_ONE -> tr("Повтор: один трек")
+                    REPEAT_ALL -> tr("Повтор: весь список")
+                    else -> tr("Повтор выключен")
+                } + if (shuffle) tr(" · случайный порядок") else "",
                 fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp)

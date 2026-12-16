@@ -127,9 +127,80 @@ import android.graphics.Bitmap
 
 class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
+    private var exo: ExoPlayer? = null
+    private lateinit var store: LibraryStore
+
+    private val shuffleCmd = androidx.media3.session.SessionCommand(CMD_SHUFFLE, Bundle.EMPTY)
+    private val repeatCmd = androidx.media3.session.SessionCommand(CMD_REPEAT, Bundle.EMPTY)
+
+    /** Кнопки «перемешать» и «повтор» в уведомлении; включённое состояние рисуется ярче выключенного. */
+    private fun layout(): com.google.common.collect.ImmutableList<androidx.media3.session.CommandButton> {
+        val shuffle = androidx.media3.session.CommandButton.Builder()
+            .setDisplayName(tr("Перемешать"))
+            .setIconResId(if (store.shuffle) R.drawable.ic_notif_shuffle_on else R.drawable.ic_notif_shuffle)
+            .setSessionCommand(shuffleCmd)
+            .build()
+        val repeat = androidx.media3.session.CommandButton.Builder()
+            .setDisplayName(tr("Повтор"))
+            .setIconResId(
+                when (store.repeatMode) {
+                    REPEAT_ALL -> R.drawable.ic_notif_repeat_on
+                    REPEAT_ONE -> R.drawable.ic_notif_repeat_one
+                    else -> R.drawable.ic_notif_repeat
+                }
+            )
+            .setSessionCommand(repeatCmd)
+            .build()
+        return com.google.common.collect.ImmutableList.of(shuffle, repeat)
+    }
+
+    private inner class Callback : MediaSession.Callback {
+        override fun onConnect(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo
+        ): MediaSession.ConnectionResult {
+            val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
+                .add(shuffleCmd)
+                .add(repeatCmd)
+                .build()
+            return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                .setAvailableSessionCommands(commands)
+                .setCustomLayout(layout())
+                .build()
+        }
+
+        override fun onCustomCommand(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            customCommand: androidx.media3.session.SessionCommand,
+            args: Bundle
+        ): ListenableFuture<androidx.media3.session.SessionResult> {
+            val p = session.player
+            when (customCommand.customAction) {
+                CMD_SHUFFLE -> {
+                    val on = !store.shuffle
+                    store.shuffle = on
+                    QueueManager(p).applyShuffle(on)
+                }
+                CMD_REPEAT -> {
+                    val m = (store.repeatMode + 1) % 3
+                    store.repeatMode = m
+                    QueueManager(p).applyRepeat(m)
+                }
+                else -> return com.google.common.util.concurrent.Futures.immediateFuture(
+                    androidx.media3.session.SessionResult(androidx.media3.session.SessionResult.RESULT_ERROR_NOT_SUPPORTED)
+                )
+            }
+            PlaybackHub.modesChanged() // обновит кнопки в уведомлении и состояние в приложении
+            return com.google.common.util.concurrent.Futures.immediateFuture(
+                androidx.media3.session.SessionResult(androidx.media3.session.SessionResult.RESULT_SUCCESS)
+            )
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
+        store = LibraryStore(this)
         val player = ExoPlayer.Builder(this)
             .setAudioAttributes(
                 AudioAttributes.Builder()
@@ -140,7 +211,26 @@ class PlaybackService : MediaSessionService() {
             )
             .setHandleAudioBecomingNoisy(true)
             .build()
-        session = MediaSession.Builder(this, player).build()
+        exo = player
+        // сервис может стартовать без приложения (кнопки гарнитуры) — режимы берём из настроек
+        QueueManager(player).applyRepeat(store.repeatMode)
+        player.shuffleModeEnabled = false
+
+        // тап по уведомлению открывает приложение
+        val open = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val pending = android.app.PendingIntent.getActivity(
+            this, 0, open,
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+        )
+        session = MediaSession.Builder(this, player)
+            .setCallback(Callback())
+            .setSessionActivity(pending)
+            .setCustomLayout(layout())
+            .build()
+
+        PlaybackHub.modesListener = { session?.setCustomLayout(layout()) }
         SleepTimer.onExpire = { player.pause() }
     }
 
@@ -152,6 +242,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        PlaybackHub.modesListener = null
         SleepTimer.cancel()
         SleepTimer.onExpire = null
         session?.run {
@@ -159,6 +250,12 @@ class PlaybackService : MediaSessionService() {
             release()
         }
         session = null
+        exo = null
         super.onDestroy()
+    }
+
+    companion object {
+        private const val CMD_SHUFFLE = "dev.ftune.player.SHUFFLE"
+        private const val CMD_REPEAT = "dev.ftune.player.REPEAT"
     }
 }

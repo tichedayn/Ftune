@@ -1,6 +1,7 @@
 
 package dev.ftune.player.importer
 
+import dev.ftune.player.tr
 import org.schabi.newpipe.extractor.NewPipe
 import org.schabi.newpipe.extractor.playlist.PlaylistInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
@@ -50,7 +51,7 @@ class SoundCloudExtractor {
         }
 
         if (result.isEmpty()) {
-            throw Exception("Не удалось получить реальные треки SoundCloud")
+            throw Exception(tr("Не удалось получить реальные треки SoundCloud"))
         }
 
         return result.distinctBy { it.sourceUrl }

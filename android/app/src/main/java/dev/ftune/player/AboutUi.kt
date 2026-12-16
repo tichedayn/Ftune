@@ -19,12 +19,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,19 +46,21 @@ object AppInfo {
 }
 
 /** Что нового в текущей версии. */
-private val whatsNew = listOf(
-    "18 тем оформления (9 новых), у каждой есть светлый и тёмный вариант",
-    "Запоминается трек и секунда, на которых остановились; «Сбросить всё» в настройках",
-    "Играющий трек: рамка, эквалайзер на обложке, волны в мини-плеере, плавный таймлайн",
-    "Кнопка «играть / пауза» у плейлиста на главной",
-    "Красный значок и сообщение при ошибке загрузки",
-    "Быстрее массовое удаление треков, меньше размер приложения",
-    "Новый раздел «О приложении»"
+private fun whatsNew() = listOf(
+    tr("Выбор языка приложения: Настройки → «Общее» (русский, английский или как в системе)"),
+    tr("Проверка и установка обновлений прямо из «О приложении» (нужен релиз, подписанный тем же ключом)"),
+    tr("Поиск открывается окном поверх любого раздела, вкладка не переключается; «На всю вкладку» открывает обычный поиск"),
+    tr("Быстрее переключение вкладок и прокрутка списков, плавнее свайпы плеера; фон большого плеера без артефактов"),
+    tr("Новая тема «Динамичная»: все темы медленно перетекают одна в другую, смена примерно раз в 45 секунд"),
+    tr("Ещё 12 тем: теперь 30, у каждой есть светлый и тёмный вариант"),
+    tr("Окна и меню оформлены в стиле выбранной темы, цвет выделения текста берётся из темы"),
+    tr("Кнопки «⋮» у плейлистов стали меньше"),
+    tr("Исправлена сборка релиза: APK больше не получается «битым»")
 )
 
 /** Использованные открытые компоненты. */
-private val libraries = listOf(
-    "Jetpack Compose и Material 3 — Apache-2.0",
+private fun libraries() = listOf(
+    tr("Jetpack Compose и Material 3 — Apache-2.0"),
     "AndroidX Media3 (ExoPlayer) — Apache-2.0",
     "NewPipe Extractor — GPL-3.0",
     "OkHttp — Apache-2.0",
@@ -65,7 +68,7 @@ private val libraries = listOf(
     "jsoup — MIT"
 )
 
-private fun installedVersion(ctx: Context): String = try {
+fun installedVersion(ctx: Context): String = try {
     @Suppress("DEPRECATION")
     ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: AppInfo.VERSION
 } catch (e: Exception) {
@@ -94,8 +97,7 @@ fun AboutDialog(onDismiss: () -> Unit) {
         onDismissRequest = onDismiss,
         title = { Text(tr("О приложении")) },
         text = {
-            SelectionContainer {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         Modifier.size(56.dp).clip(RoundedCornerShape(16.dp))
@@ -107,22 +109,25 @@ fun AboutDialog(onDismiss: () -> Unit) {
                     Spacer(Modifier.width(14.dp))
                     Column {
                         Text(AppInfo.NAME, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                        Text("Версия $version", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(tr("Версия {0}", version), fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                SelectionContainer {
+                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text(
-                    "Музыкальный плеер: поиск и загрузка треков, плейлисты, история, импорт из Spotify, Яндекс Музыки, " +
-                        "SoundCloud и YouTube, экспорт и импорт всей библиотеки одним файлом.",
+                    tr("Музыкальный плеер: поиск и загрузка треков, плейлисты, история, импорт из Spotify, Яндекс Музыки, ") +
+                        tr("SoundCloud и YouTube, экспорт и импорт всей библиотеки одним файлом."),
                     fontSize = 14.sp
                 )
-                AboutBlock("Что нового в $version") {
-                    Text(whatsNew.joinToString("\n") { "• $it" }, fontSize = 13.sp)
+                AboutBlock(tr("Что нового в {0}", version)) {
+                    Text(whatsNew().joinToString("\n") { "• $it" }, fontSize = 13.sp)
                 }
                 AboutBlock(tr("Связь")) {
-                    Text("Вопросы, ошибки и предложения — в Telegram.", fontSize = 13.sp)
+                    Text(tr("Вопросы, ошибки и предложения — в Telegram."), fontSize = 13.sp)
                     TextButton(onClick = { uri.openUri(AppInfo.TELEGRAM_URL) }) { Text("Telegram: @${AppInfo.TELEGRAM_HANDLE}") }
                 }
-                AboutBlock("Сведения для отчёта об ошибке") {
+                AboutBlock(tr("Сведения для отчёта об ошибке")) {
                     Text(details, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     TextButton(onClick = {
                         val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -132,23 +137,25 @@ fun AboutDialog(onDismiss: () -> Unit) {
                 }
                 AboutBlock(tr("Данные")) {
                     Text(
-                        "Библиотека, плейлисты, история и настройки хранятся на вашем устройстве. " +
-                            "Интернет нужен для поиска, загрузки треков и импорта плейлистов.",
+                        tr("Библиотека, плейлисты, история и настройки хранятся на вашем устройстве. ") +
+                            tr("Интернет нужен для поиска, загрузки треков и импорта плейлистов."),
                         fontSize = 13.sp
                     )
                 }
                 AboutBlock(tr("Использованные компоненты")) {
-                    Text(libraries.joinToString("\n") { "• $it" }, fontSize = 13.sp)
+                    Text(libraries().joinToString("\n") { "• $it" }, fontSize = 13.sp)
                 }
                 AboutBlock(tr("Важно")) {
                     Text(
-                        "Приложение предназначено для личного использования. Загружайте только то, на что у вас есть права, " +
-                            "и соблюдайте условия сервисов и законы вашей страны.",
+                        tr("Приложение предназначено для личного использования. Загружайте только то, на что у вас есть права, ") +
+                            tr("и соблюдайте условия сервисов и законы вашей страны."),
                         fontSize = 13.sp
                     )
                 }
                 Text("© ${AppInfo.YEAR} ${AppInfo.NAME}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+                }
+                }
+                }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(tr("Закрыть")) } }

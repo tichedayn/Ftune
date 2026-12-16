@@ -50,24 +50,117 @@ class JfxEngine : AudioEngine {
     @Volatile private var volume = 100
     /** Перемотка, запрошенная до готовности плеера (например, возврат на сохранённую секунду). */
     @Volatile private var pendingSeek = -1L
-    @Volatile private var levelV = 0f
+    /**
+     * Уровень баса с меткой медиавремени. Раньше хранилось одно «последнее» значение, и пульс шёл по времени
+     * прихода события, а не по тому, что сейчас слышно: любая задержка потока JavaFX/UI сдвигала вспышки.
+     * Теперь спектр кладётся в кольцо вместе с timestamp, а читается по текущей позиции воспроизведения.
+     */
+    private val ringT = LongArray(RING)
+    private val ringV = FloatArray(RING)
+    private var ringN = 0
+    private var ringHead = 0 // куда писать следующим
+    private val ringLock = Any()
+    @Volatile private var posAtNs = 0L
     /**
      * Чего хочет пользователь: играть или стоять. У JavaFX MediaPlayer пауза, пришедшая сразу после play()
      * (пока статус ещё не стал PLAYING), молча теряется — при частых нажатиях трек шёл дальше.
      * Поэтому по событиям PLAYING / PAUSED состояние сверяется с желаемым и при расхождении исправляется.
      */
     @Volatile private var want = false
+    /**
+     * Позиция, на которой поставили на паузу (мс), пока «играть» её не подтвердило; -1 — нет.
+     * У JavaFX при частых «пауза / играть» часы медиа уходят вперёд (звук догоняет, а позиция прыгает),
+     * поэтому перед каждым возобновлением плеер возвращается ровно на эту позицию.
+     */
+    @Volatile private var anchor = -1L
+    @Volatile private var anchorAt = 0L
+
+    /** Якорь живёт недолго: он нужен только пока идёт серия частых нажатий. */
+    private fun anchorValid() = anchor >= 0L && System.nanoTime() - anchorAt < 1_500_000_000L
 
     override fun supports(file: File) = file.extension.lowercase() in EXT
 
     override val isPlaying: Boolean get() = playing
     override val position: Long get() = pos
     override val length: Long get() = len
-    override val level: Float get() = levelV
+    /** Позиция «прямо сейчас»: currentTime у JavaFX обновляется рывками, между обновлениями продолжаем по часам. */
+    private fun playheadMs(): Long {
+        val base = pos
+        if (!playing) return base
+        val since = ((System.nanoTime() - posAtNs) / 1_000_000L).coerceIn(0L, 80L)
+        return base + since
+    }
+
+    private fun ringClear() {
+        synchronized(ringLock) { ringN = 0; ringHead = 0 }
+    }
+
+    private fun ringPut(tMs: Long, v: Float) {
+        synchronized(ringLock) {
+        if (ringN > 0) {
+            val last = ringT[(ringHead - 1 + RING) % RING]
+            if (tMs < last - 150) { ringN = 0; ringHead = 0 } // перемотка назад — старые отсчёты не годятся
+        }
+        ringT[ringHead] = tMs
+        ringV[ringHead] = v
+        ringHead = (ringHead + 1) % RING
+        if (ringN < RING) ringN++
+        }
+    }
+
+    override val level: Float
+        get() {
+            val target = playheadMs() + PULSE_OFFSET_MS
+            synchronized(ringLock) {
+                if (ringN == 0) return 0f
+                // идём от свежего к старому: берём последний отсчёт, который уже «наступил»
+                var i = (ringHead - 1 + RING) % RING
+                var left = ringN
+                while (left > 0) {
+                    if (ringT[i] <= target) {
+                        // отсчёт старше 250 мс — это не «то, что играет», а остаток до паузы/перемотки
+                        return if (target - ringT[i] > 250L) 0f else ringV[i]
+                    }
+                    i = (i - 1 + RING) % RING
+                    left--
+                }
+                return 0f
+            }
+        }
+
+    /** Спектр для «пульса»: снимается только пока пульс включён в настройках. */
+    private fun attachSpectrum(p: MediaPlayer) {
+        if (!Pulse.enabled) { try { p.setAudioSpectrumListener(null) } catch (_: Throwable) {}; return }
+        // только бас. 512 полос по ~43 Гц: полосы 1–3 (≈43–172 Гц) — бочка и бас-гитара,
+        // нулевая (постоянная составляющая, гул) и четвёртая (низ голоса) идут с малым весом.
+        // Линейная амплитуда — чтобы удары были резкими.
+        try {
+            p.audioSpectrumNumBands = 512
+            p.audioSpectrumInterval = 0.02
+            p.setAudioSpectrumListener { timestamp, _, mags, _ ->
+                if (mp === p && mags.size >= 5) {
+                    fun amp(db: Float) = (Math.pow(10.0, db / 20.0).toFloat() - 0.001f).coerceIn(0f, 1f)
+                    val v = (0.25f * amp(mags[0]) + amp(mags[1]) + amp(mags[2]) + 0.7f * amp(mags[3]) +
+                            0.2f * amp(mags[4])) / 3.15f
+                    ringPut((timestamp * 1000.0).toLong(), v)
+                }
+            }
+        } catch (_: Throwable) {}
+    }
+
+    init {
+        Pulse.listeners += {
+            JfxRuntime.run {
+                val p = mp
+                if (p != null) { attachSpectrum(p); if (!Pulse.enabled) ringClear() }
+            }
+        }
+    }
 
     override fun load(file: File, autoPlay: Boolean) = JfxRuntime.run {
         disposeCurrent()
         want = autoPlay
+        anchor = -1L
         pos = 0L
         len = -1L
         pendingSeek = -1L
@@ -84,6 +177,7 @@ class JfxEngine : AudioEngine {
                 }
             }
             p.setOnReady {
+                if (mp === p) p.volume = volume / 100.0 // громкость задаётся ещё и по готовности: на старте она бывает не применена
                 refreshLen.run()
                 val want = pendingSeek
                 if (mp === p && want >= 0L) {
@@ -93,40 +187,34 @@ class JfxEngine : AudioEngine {
             }
             p.totalDurationProperty().addListener(ChangeListener<Duration> { _, _, _ -> refreshLen.run() })
             p.currentTimeProperty().addListener(ChangeListener<Duration> { _, _, t ->
-                if (mp === p && t != null) pos = t.toMillis().toLong()
-            })
-            // спектр для «пульса»: только бас. 512 полос по ~43 Гц: полосы 1–3 (≈43–172 Гц) — бочка и бас-гитара,
-            // нулевая (постоянная составляющая, гул) и четвёртая (низ голоса) идут с малым весом.
-            // Линейная амплитуда — чтобы удары были резкими.
-            try {
-                p.audioSpectrumNumBands = 512
-                p.audioSpectrumInterval = 0.02
-                p.setAudioSpectrumListener { _, _, mags, _ ->
-                    if (mp === p && mags.size >= 5) {
-                        fun amp(db: Float) = (Math.pow(10.0, db / 20.0).toFloat() - 0.001f).coerceIn(0f, 1f)
-                        levelV = (0.25f * amp(mags[0]) + amp(mags[1]) + amp(mags[2]) + 0.7f * amp(mags[3]) +
-                                0.2f * amp(mags[4])) / 3.15f
-                    }
+                if (mp === p && t != null) {
+                    pos = t.toMillis().toLong()
+                    posAtNs = System.nanoTime()
                 }
-            } catch (_: Throwable) {}
+            })
+            attachSpectrum(p)
             p.setOnPlaying {
                 if (mp === p) {
                     if (!want) { // пауза успела прийти раньше, чем плеер начал играть
                         try { p.pause() } catch (_: Throwable) {}
                         return@setOnPlaying
                     }
+                    anchor = -1L
+                    posAtNs = System.nanoTime()
                     playing = true
+                    p.volume = volume / 100.0
                     listener?.onPlaying(this@JfxEngine)
                 }
             }
             p.setOnPaused {
                 if (mp === p) {
                     if (want) { // «играть» пришло раньше, чем плеер встал на паузу
+                        restoreAnchor(p)
                         try { p.play() } catch (_: Throwable) {}
                         return@setOnPaused
                     }
                     playing = false
-                    levelV = 0f
+                    ringClear()
                     listener?.onPaused(this@JfxEngine)
                 }
             }
@@ -159,20 +247,43 @@ class JfxEngine : AudioEngine {
         mp = null // события старого плеера после этого игнорируются
         want = false
         playing = false
+        ringClear()
         try {
             p?.stop()
             p?.dispose()
         } catch (_: Throwable) {}
     }
 
+    /** Возвращает плеер на позицию, где поставили паузу (если она запомнена). */
+    private fun restoreAnchor(p: MediaPlayer) {
+        if (!anchorValid()) { anchor = -1L; return }
+        val a = anchor
+        try { p.seek(Duration.millis(a.toDouble())) } catch (_: Throwable) {}
+        pos = a
+    }
+
     override fun resume() {
         want = true
-        JfxRuntime.run { mp?.play() }
+        JfxRuntime.run {
+            val p = mp ?: return@run
+            restoreAnchor(p)
+            p.play()
+        }
     }
 
     override fun pause() {
         want = false
-        JfxRuntime.run { mp?.pause() }
+        JfxRuntime.run {
+            val p = mp ?: return@run
+            // запоминаем только первую паузу из серии: повторные нажатия не сдвигают позицию
+            if (!anchorValid() && p.status == MediaPlayer.Status.PLAYING) {
+                anchor = try { p.currentTime.toMillis().toLong() } catch (_: Throwable) { pos }
+                anchorAt = System.nanoTime()
+            } else if (anchorValid()) {
+                anchorAt = System.nanoTime() // серия продолжается — позиция остаётся прежней
+            }
+            p.pause()
+        }
     }
     override fun stop() = JfxRuntime.run { disposeCurrent() }
 
@@ -193,6 +304,9 @@ class JfxEngine : AudioEngine {
 
     override fun seek(ms: Long) {
         pos = ms
+        posAtNs = System.nanoTime()
+        ringClear()
+        if (anchorValid()) { anchor = ms; anchorAt = System.nanoTime() } // перемотка в паузе — возобновляем уже с новой позиции
         JfxRuntime.run {
             val p = mp ?: return@run
             val st = p.status
@@ -213,5 +327,13 @@ class JfxEngine : AudioEngine {
 
     companion object {
         private val EXT = setOf("mp3", "m4a", "aac", "wav", "aif", "aiff")
+        private const val RING = 128 // 128 × 20 мс ≈ 2,5 с спектра
+
+        /**
+         * Подгонка пульса под слышимый звук, мс. Положительное — вспышка позже, отрицательное — раньше.
+         * 0 = ровно по часам медиа (так же считается позиция трека). Если на конкретной системе звук идёт
+         * с заметной задержкой выхода (Bluetooth и т. п.), здесь единственное место, которое надо подкрутить.
+         */
+        const val PULSE_OFFSET_MS = 0L
     }
 }

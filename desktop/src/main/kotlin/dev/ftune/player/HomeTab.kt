@@ -2,8 +2,6 @@ package dev.ftune.player
 
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -109,7 +107,7 @@ fun HomeTab(
         if (playlists.isEmpty()) {
             item {
                 Text(
-                    "Плейлистов пока нет. Создайте плейлист или добавьте трек через меню ⋮ в библиотеке.",
+                    tr("Плейлистов пока нет. Создайте плейлист или добавьте трек через меню ⋮ в библиотеке."),
                     fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
@@ -197,14 +195,14 @@ fun DownloadsPanel(
                     Column(Modifier.fillMaxWidth().padding(16.dp)) {
                         if (downloads.isEmpty()) {
                             Text(
-                                "Загрузок пока нет. Найдите трек в поиске или вставьте ссылку.",
+                                tr("Загрузок пока нет. Найдите трек в поиске или вставьте ссылку."),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             TextButton(onClick = onGoSearch) { Text(tr("Перейти к поиску")) }
                         } else {
                             Text(
-                                "Скачивается: ${if (active != null) 1 else 0} · в очереди: $queued · " +
-                                        "готово: $done · ошибок: $failed",
+                                tr("Скачивается: {0} · в очереди: {1} · ", if (active != null) 1 else 0, queued) +
+                                        tr("готово: {0} · ошибок: {1}", done, failed),
                                 fontSize = 13.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -316,15 +314,16 @@ private fun PlaylistCard(
     playing: Boolean,
     onPlay: () -> Unit
 ) {
-    Column(Modifier.width(140.dp).clickable(onClick = onOpen)) {
+    var menu by remember { mutableStateOf(false) }
+    Column(
+        Modifier.width(140.dp).clip(RoundedCornerShape(16.dp))
+            .onSecondaryClick { if (onRename != null && onDelete != null) menu = true }
+            .clickable(onClick = onOpen)
+    ) {
         Box {
             PlaylistCover(covers)
             if (onRename != null && onDelete != null) {
-                var menu by remember { mutableStateOf(false) }
-                Box(Modifier.align(Alignment.TopEnd)) {
-                    FilledTonalIconButton(onClick = { menu = true }, modifier = Modifier.padding(4.dp).size(32.dp)) {
-                        Icon(Icons.Rounded.MoreVert, tr("Меню"))
-                    }
+                Box(Modifier.align(Alignment.TopStart)) {
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         DropdownMenuItem(text = { Text(tr("Переименовать")) }, onClick = { menu = false; onRename() })
                         DropdownMenuItem(text = { Text(tr("Удалить плейлист")) }, onClick = { menu = false; onDelete() })
@@ -342,12 +341,16 @@ private fun PlaylistCard(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(top = 6.dp)
+            // подписи внутри скругления карточки: иначе угол clip(16.dp) срезает нижний левый край текста
+            modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 6.dp)
         )
         Text(
             "$count ${trackWord(count)}",
             fontSize = 12.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp)
         )
     }
 }
@@ -356,10 +359,10 @@ fun trackWord(n: Int): String {
     val m100 = n % 100
     val m10 = n % 10
     return when {
-        m100 in 11..14 -> "треков"
-        m10 == 1 -> "трек"
-        m10 in 2..4 -> "трека"
-        else -> "треков"
+        m100 in 11..14 -> tr("треков")
+        m10 == 1 -> tr("трек")
+        m10 in 2..4 -> tr("трека")
+        else -> tr("треков")
     }
 }
 

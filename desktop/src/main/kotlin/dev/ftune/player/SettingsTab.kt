@@ -1,12 +1,12 @@
 package dev.ftune.player
 
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
@@ -45,10 +45,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 fun formatSize(bytes: Long): String = when {
-    bytes >= 1L shl 30 -> "%.1f ГБ".format(bytes / (1L shl 30).toDouble())
-    bytes >= 1L shl 20 -> "%.1f МБ".format(bytes / (1L shl 20).toDouble())
-    bytes >= 1L shl 10 -> "%.0f КБ".format(bytes / 1024.0)
-    else -> "$bytes Б"
+    bytes >= 1L shl 30 -> tr("%.1f ГБ").format(bytes / (1L shl 30).toDouble())
+    bytes >= 1L shl 20 -> tr("%.1f МБ").format(bytes / (1L shl 20).toDouble())
+    bytes >= 1L shl 10 -> tr("%.0f КБ").format(bytes / 1024.0)
+    else -> tr("{0} Б", bytes)
 }
 
 @Composable
@@ -90,6 +90,10 @@ fun SettingsTab(
     onToggleTheme: () -> Unit,
     theme: String,
     onSetTheme: (String) -> Unit,
+    dynamicThemes: Boolean,
+    onSetDynamicThemes: (Boolean) -> Unit,
+    language: String,
+    onSetLanguage: (String) -> Unit,
     customFrame: Boolean,
     onCustomFrame: (Boolean) -> Unit,
     trayOnClose: Boolean,
@@ -98,6 +102,8 @@ fun SettingsTab(
     onCopyToMusic: (Boolean) -> Unit,
     globalHotkeys: Boolean,
     onGlobalHotkeys: (Boolean) -> Unit,
+    pulseEnabled: Boolean = true,
+    onPulseEnabled: (Boolean) -> Unit = {},
     onAddTracks: () -> Unit,
     trackCount: Int,
     totalBytes: Long,
@@ -109,23 +115,59 @@ fun SettingsTab(
     onImportCollection: () -> Unit,
     importMessage: String?,
     onClearMarks: () -> Unit,
+    historyCount: Int,
+    onClearHistory: () -> Unit,
     onResetAll: (wipeTracks: Boolean) -> Unit
 ) {
     var resetDialog by remember { mutableStateOf(false) }
+    var historyDialog by remember { mutableStateOf(false) }
     var aboutOpen by remember { mutableStateOf(false) }
     var themesOpen by remember { mutableStateOf(false) }
+    var languageOpen by remember { mutableStateOf(false) }
     val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
     Column(modifier.verticalScroll(rememberScrollState())) {
+        SettingsGroup(tr("Общее")) {
+            ListItem(
+                headlineContent = { Text(tr("Язык приложения")) },
+                supportingContent = { Text(tr(when (language) { "ru" -> "Русский"; "en" -> "Английский"; else -> "Как в системе" })) },
+                modifier = Modifier.clickable { languageOpen = true }
+            )
+            if (languageOpen) {
+                AlertDialog(
+                    onDismissRequest = { languageOpen = false },
+                    title = { Text(tr("Язык приложения")) },
+                    text = {
+                        Column {
+                            listOf("system" to tr("Как в системе"), "ru" to "Русский", "en" to "English").forEach { (id, label) ->
+                                TextButton(onClick = { onSetLanguage(id); languageOpen = false }, modifier = Modifier.fillMaxWidth()) {
+                                    Text(if (language == id) "✓  $label" else label)
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = { TextButton(onClick = { languageOpen = false }) { Text(tr("Закрыть")) } }
+                )
+            }
+        }
         SettingsGroup(tr("Оформление")) {
             ListItem(
                 headlineContent = { Text(tr("Тёмная тема")) },
-                trailingContent = { Switch(checked = dark, onCheckedChange = { onToggleTheme() }) }
+                trailingContent = { SmallSwitch(checked = dark, onCheckedChange = { onToggleTheme() }) }
+            )
+            ListItem(
+                headlineContent = { Text(tr("Динамичные темы")) },
+                supportingContent = { Text(tr("Палитры плавно сменяют друг друга, примерно раз в 45 секунд")) },
+                trailingContent = { SmallSwitch(checked = dynamicThemes, onCheckedChange = onSetDynamicThemes) }
             )
             OutlinedButton(
                 onClick = { themesOpen = true },
+                enabled = !dynamicThemes,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
             ) {
-                Text("Тема оформления: ${AppTheme.byId(theme).title}")
+                Text(
+                    if (dynamicThemes) tr("Тема оформления: динамичная")
+                    else tr("Тема оформления: {0}", AppTheme.byId(theme).title)
+                )
             }
             if (themesOpen) {
                 AlertDialog(
@@ -136,7 +178,7 @@ fun SettingsTab(
                             Modifier.verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            AppTheme.values().toList().chunked(3).forEach { rowThemes ->
+                            AppTheme.values().filter { it != AppTheme.DYNAMIC }.chunked(3).forEach { rowThemes ->
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                     rowThemes.forEach { t ->
                                         ThemeCard(t, selected = AppTheme.byId(theme) == t, dark = dark, modifier = Modifier.weight(1f)) {
@@ -157,7 +199,7 @@ fun SettingsTab(
                     supportingContent = {
                         Text(tr("Своя верхняя полоса: в большом плеере фон трека идёт под ней. Окно двигает и растягивает сама Windows. Нужен перезапуск"))
                     },
-                    trailingContent = { Switch(checked = customFrame, onCheckedChange = onCustomFrame) }
+                    trailingContent = { SmallSwitch(checked = customFrame, onCheckedChange = onCustomFrame) }
                 )
             }
         }
@@ -165,12 +207,17 @@ fun SettingsTab(
             ListItem(
                 headlineContent = { Text(tr("Закрытие в трей")) },
                 supportingContent = { Text(tr("Крестик прячет окно, музыка играет. Выход — в трее")) },
-                trailingContent = { Switch(checked = trayOnClose, onCheckedChange = onTrayOnClose) }
+                trailingContent = { SmallSwitch(checked = trayOnClose, onCheckedChange = onTrayOnClose) }
+            )
+            ListItem(
+                headlineContent = { Text(tr("Пульс фона под музыку")) },
+                supportingContent = { Text(tr("Фон большого плеера бьётся в такт басу. Выключите, если мешает или нагружает систему")) },
+                trailingContent = { SmallSwitch(checked = pulseEnabled, onCheckedChange = onPulseEnabled) }
             )
             ListItem(
                 headlineContent = { Text(tr("Горячие клавиши")) },
                 supportingContent = { Text(if (globalHotkeys) tr("Включены") else tr("Выключены. Включите, чтобы сочетания заработали")) },
-                trailingContent = { Switch(checked = globalHotkeys, onCheckedChange = onGlobalHotkeys) }
+                trailingContent = { SmallSwitch(checked = globalHotkeys, onCheckedChange = onGlobalHotkeys) }
             )
             if (globalHotkeys) HotkeySettings(active = true)
         }
@@ -183,7 +230,7 @@ fun SettingsTab(
             ListItem(
                 headlineContent = { Text(tr("Копия в «Музыка»")) },
                 supportingContent = { Text(tr("Каждый трек копируется в «Музыка/Ftune»")) },
-                trailingContent = { Switch(checked = copyToMusic, onCheckedChange = onCopyToMusic) }
+                trailingContent = { SmallSwitch(checked = copyToMusic, onCheckedChange = onCopyToMusic) }
             )
         }
         SettingsGroup(tr("Таймер сна")) {
@@ -192,7 +239,7 @@ fun SettingsTab(
         SettingsGroup(tr("Перенос библиотеки")) {
             Expandable(tr("Экспорт"), exporting || exportMessage != null) {
                 Text(
-                    "Треков: $trackCount · ${formatSize(totalBytes)}",
+                    tr("Треков: {0} · {1}", trackCount, formatSize(totalBytes)),
                     fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp)
@@ -254,6 +301,7 @@ fun SettingsTab(
             }
         }
         SettingsGroup(tr("О приложении")) {
+            UpdateRow()
             ListItem(
                 headlineContent = { Text("${AppInfo.NAME} ${AppInfo.VERSION}") },
                 supportingContent = { Text(tr("Что нового, сведения, компоненты и лицензии")) },
@@ -267,7 +315,12 @@ fun SettingsTab(
         }
         SettingsGroup(tr("Сброс")) {
             ListItem(
-                headlineContent = { Text("Отметки: $markedCount") },
+                headlineContent = { Text(tr("Очистить историю")) },
+                supportingContent = { Text(tr("Будет удалён список прослушиваний. Сами треки останутся.")) },
+                modifier = Modifier.clickable(enabled = historyCount > 0) { historyDialog = true }
+            )
+            ListItem(
+                headlineContent = { Text(tr("Отметки: {0}", markedCount)) },
                 supportingContent = { Text(tr("Сбрасываются только галочки, файлы целы")) },
                 trailingContent = {
                     IconButtonWithIcon(enabled = markedCount > 0, onClick = onClearMarks)
@@ -284,10 +337,25 @@ fun SettingsTab(
 
     if (aboutOpen) AboutDialog(onDismiss = { aboutOpen = false })
 
+    if (historyDialog) {
+        AlertDialog(
+            onDismissRequest = { historyDialog = false },
+            title = { Text(tr("Очистить историю?")) },
+            text = { Text(tr("Будет удалён список прослушиваний. Сами треки останутся.")) },
+            confirmButton = {
+                TextButton(onClick = {
+                    onClearHistory()
+                    historyDialog = false
+                }) { Text(tr("Очистить")) }
+            },
+            dismissButton = { TextButton(onClick = { historyDialog = false }) { Text(tr("Отмена")) } }
+        )
+    }
+
     if (resetDialog) {
         var wipe by remember { mutableStateOf(false) }
         var typed by remember { mutableStateOf("") }
-        val word = "СБРОС"
+        val word = tr("СБРОС")
         AlertDialog(
             onDismissRequest = { resetDialog = false },
             title = { Text(tr("Сбросить всё?")) },
@@ -300,7 +368,7 @@ fun SettingsTab(
                     ) {
                         Checkbox(checked = wipe, onCheckedChange = { wipe = it })
                         Text(
-                            if (trackCount > 0) "Ещё и удалить все треки ($trackCount, ${formatSize(totalBytes)})"
+                            if (trackCount > 0) tr("Ещё и удалить все треки ({0}, {1})", trackCount, formatSize(totalBytes))
                             else tr("Ещё и удалить все треки"),
                             color = if (wipe) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
                         )
@@ -308,7 +376,7 @@ fun SettingsTab(
                     OutlinedTextField(
                         value = typed,
                         onValueChange = { typed = it },
-                        label = { Text("Для подтверждения введите $word") },
+                        label = { Text(tr("Для подтверждения введите {0}", word)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().trackTextFocus()
                     )
@@ -371,7 +439,7 @@ private fun HotkeySettings(active: Boolean) {
                     capturing = null
                     val other = Hotkeys.conflict(cap.chord, scope, action)
                     if (other != null) {
-                        Toaster.show("Уже занято: «${other.label}»")
+                        Toaster.show(tr("Уже занято: «{0}»", other.label))
                     } else {
                         Hotkeys.setChord(action, scope, cap.chord)
                         version++
@@ -383,9 +451,9 @@ private fun HotkeySettings(active: Boolean) {
 
     Column(Modifier.padding(horizontal = 20.dp)) {
         Text(
-            "Нажмите на поле, затем на любую клавишу или сочетание. Backspace — убрать, Esc — отмена. " +
-                "«В окне» — пока приложение открыто, «Везде» — и при свёрнутом окне " +
-                "(Win и медиаклавиши ловятся только в «Везде»). Не берите сочетания, занятые Windows.",
+            tr("Нажмите на поле, затем на любую клавишу или сочетание. Backspace — убрать, Esc — отмена. ") +
+                tr("«В окне» — пока приложение открыто, «Везде» — и при свёрнутом окне ") +
+                tr("(Win и медиаклавиши ловятся только в «Везде»). Не берите сочетания, занятые Windows."),
             fontSize = 12.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(bottom = 8.dp)
@@ -398,7 +466,7 @@ private fun HotkeySettings(active: Boolean) {
                     val isCapturing = capturing == (action to scope)
                     val chord = remember(version, action, scope) { Hotkeys.chordFor(action, scope) }
                     HotkeyField(
-                        caption = if (scope == HotkeyScope.WINDOW) "В окне" else "Везде",
+                        caption = if (scope == HotkeyScope.WINDOW) tr("В окне") else tr("Везде"),
                         chord = chord,
                         capturing = isCapturing,
                         dimmed = !active,
@@ -416,7 +484,7 @@ private fun HotkeySettings(active: Boolean) {
         TextButton(
             onClick = { Hotkeys.endCapture(); capturing = null; Hotkeys.resetDefaults(); version++ },
             modifier = Modifier.padding(top = 6.dp)
-        ) { Text("Сбросить всё") }
+        ) { Text(tr("Сбросить всё")) }
     }
 }
 
@@ -446,8 +514,8 @@ private fun HotkeyField(
             Box(Modifier.padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) {
                 Text(
                     when {
-                        capturing -> "Нажмите клавишу…"
-                        chord == null -> "нет"
+                        capturing -> tr("Нажмите клавишу…")
+                        chord == null -> tr("нет")
                         else -> chord.label()
                     },
                     maxLines = 1,
@@ -466,7 +534,10 @@ private fun HotkeyField(
 /** Карточка выбора темы: миниатюра в цветах темы (фон, плашка играющего трека, три акцента), название, описание. */
 @Composable
 private fun ThemeCard(theme: AppTheme, selected: Boolean, dark: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val scheme = appColorScheme(theme, dark)
+    // у «Динамичной» миниатюра сама перетекает из палитры в палитру
+    val preview = rememberDynamicTheme(theme == AppTheme.DYNAMIC, 3_000L)
+    val scheme = if (theme == AppTheme.DYNAMIC) animatedScheme(appColorScheme(preview, dark), 1_400)
+        else appColorScheme(theme, dark)
     val shape = RoundedCornerShape(16.dp)
     val line = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
     Column(
@@ -503,6 +574,19 @@ private fun ThemeCard(theme: AppTheme, selected: Boolean, dark: Boolean, modifie
         Text(
             theme.description, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
             color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+
+/** Переключатель чуть меньше стандартного: занимает 42×26 dp вместо 52×32. */
+@Composable
+fun SmallSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?) {
+    Box(Modifier.size(width = 42.dp, height = 26.dp), contentAlignment = Alignment.Center) {
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = Modifier.requiredSize(52.dp, 32.dp).scale(0.8f)
         )
     }
 }

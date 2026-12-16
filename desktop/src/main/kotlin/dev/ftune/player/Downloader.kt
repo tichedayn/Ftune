@@ -43,7 +43,7 @@ object NPDownloader : Downloader() {
         }
         client.newCall(builder.build()).execute().use { resp ->
             if (resp.code == 429) {
-                throw ReCaptchaException("YouTube просит проверку (429)", request.url())
+                throw ReCaptchaException(tr("YouTube просит проверку (429)"), request.url())
             }
             return Response(
                 resp.code,
@@ -73,16 +73,16 @@ fun fetchChunked(url: String, out: File, onProgress: (Float) -> Unit) {
                 .header("Range", "bytes=$start-$end")
                 .build()
             NPDownloader.client.newCall(req).execute().use { r ->
-                if (!r.isSuccessful) throw Exception("Сервер ответил: HTTP ${r.code}")
+                if (!r.isSuccessful) throw Exception(tr("Сервер ответил: HTTP {0}", r.code))
                 val cr = r.header("Content-Range")
                 if (cr != null) total = cr.substringAfter('/').toLongOrNull() ?: -1L
-                val bytes = (r.body ?: throw Exception("Пустой ответ")).bytes()
-                if (bytes.isEmpty()) throw Exception("Пустой ответ")
+                val bytes = (r.body ?: throw Exception(tr("Пустой ответ"))).bytes()
+                if (bytes.isEmpty()) throw Exception(tr("Пустой ответ"))
                 os.write(bytes)
                 start += bytes.size
                 if (r.code == 200) total = start
             }
-            if (total < 0) throw Exception("Не удалось определить размер файла")
+            if (total < 0) throw Exception(tr("Не удалось определить размер файла"))
             onProgress(start * 100f / total)
         }
     }
@@ -113,8 +113,8 @@ fun fetchHls(playlistUrl: String, out: File, onProgress: (Float) -> Unit): Strin
     fun getText(u: String): String {
         val rq = okhttp3.Request.Builder().url(u).header("User-Agent", NPDownloader.UA).build()
         return NPDownloader.client.newCall(rq).execute().use { r ->
-            if (!r.isSuccessful) throw Exception("Сервер ответил: HTTP ${r.code}")
-            r.body?.string() ?: throw Exception("Пустой плейлист")
+            if (!r.isSuccessful) throw Exception(tr("Сервер ответил: HTTP {0}", r.code))
+            r.body?.string() ?: throw Exception(tr("Пустой плейлист"))
         }
     }
 
@@ -129,7 +129,7 @@ fun fetchHls(playlistUrl: String, out: File, onProgress: (Float) -> Unit): Strin
     if (text.contains("#EXT-X-STREAM-INF")) {
         val variant = text.lineSequence().map { it.trim() }
             .firstOrNull { it.isNotEmpty() && !it.startsWith("#") }
-            ?: throw Exception("Пустой плейлист потока")
+            ?: throw Exception(tr("Пустой плейлист потока"))
         plUrl = resolve(plUrl, variant)
         text = getText(plUrl)
     }
@@ -138,7 +138,7 @@ fun fetchHls(playlistUrl: String, out: File, onProgress: (Float) -> Unit): Strin
     for (raw in text.lineSequence()) {
         val l = raw.trim()
         if (l.startsWith("#EXT-X-KEY") && !l.contains("METHOD=NONE")) {
-            throw Exception("Поток защищён шифрованием, такой трек скачать нельзя")
+            throw Exception(tr("Поток защищён шифрованием, такой трек скачать нельзя"))
         }
     }
 
@@ -147,7 +147,7 @@ fun fetchHls(playlistUrl: String, out: File, onProgress: (Float) -> Unit): Strin
         .filter { it.isNotEmpty() && !it.startsWith("#") }
         .map { resolve(plUrl, it) }
         .toList()
-    if (segs.isEmpty()) throw Exception("Пустой плейлист потока")
+    if (segs.isEmpty()) throw Exception(tr("Пустой плейлист потока"))
 
     val ext = if (initUri != null) {
         "m4a"
@@ -169,8 +169,8 @@ fun fetchHls(playlistUrl: String, out: File, onProgress: (Float) -> Unit): Strin
         parts.forEachIndexed { i, u ->
             val req = okhttp3.Request.Builder().url(u).header("User-Agent", NPDownloader.UA).build()
             NPDownloader.client.newCall(req).execute().use { r ->
-                if (!r.isSuccessful) throw Exception("Сервер ответил: HTTP ${r.code}")
-                os.write((r.body ?: throw Exception("Пустой ответ")).bytes())
+                if (!r.isSuccessful) throw Exception(tr("Сервер ответил: HTTP {0}", r.code))
+                os.write((r.body ?: throw Exception(tr("Пустой ответ"))).bytes())
             }
             onProgress((i + 1) * 100f / parts.size)
         }
@@ -196,7 +196,7 @@ fun downloadAudio(videoUrl: String, dir: File, onProgress: (Float) -> Unit): Fil
     if (progressive.isEmpty() && hls.isEmpty()) {
         val all = info.audioStreams.joinToString { "${it.format?.name ?: "?"}/${it.deliveryMethod}" }
         throw Exception(
-            "Не найден подходящий аудиопоток. Доступно: " + (if (all.isEmpty()) "ничего" else all)
+            tr("Не найден подходящий аудиопоток. Доступно: ") + (if (all.isEmpty()) tr("ничего") else all)
         )
     }
 
@@ -225,7 +225,7 @@ fun downloadAudio(videoUrl: String, dir: File, onProgress: (Float) -> Unit): Fil
             last = e
         }
     }
-    throw last ?: Exception("Не удалось скачать")
+    throw last ?: Exception(tr("Не удалось скачать"))
 }
 fun applyPlaylistMetadata(
     downloaded: File,
@@ -253,7 +253,7 @@ fun applyPlaylistMetadata(
     val oldBase = downloaded.nameWithoutExtension
 
     if (!downloaded.renameTo(target)) {
-        throw Exception("Не удалось переименовать аудиофайл")
+        throw Exception(tr("Не удалось переименовать аудиофайл"))
     }
 
     File(dir, "$oldBase.txt").delete()

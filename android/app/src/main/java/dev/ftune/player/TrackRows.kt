@@ -136,8 +136,11 @@ fun ResultRow(
     onDownload: (() -> Unit)? = null
 ) {
     Row(
-        Modifier.fillMaxWidth().clickable(enabled = enabled && status != RowStatus.DONE, onClick = onClick)
-            .padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+        Modifier.fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 2.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(enabled = enabled && status != RowStatus.DONE, onClick = onClick)
+            .padding(start = 8.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (onToggle != null) {
@@ -233,7 +236,7 @@ fun TrackRow(
             Checkbox(checked = checked, onCheckedChange = { onClick() })
         }
         Box(Modifier.size(52.dp)) {
-            Cover(track.cover, Modifier.size(52.dp))
+            Cover(track.cover, Modifier.size(52.dp), maxSide = 192)
             val eqAlpha by androidx.compose.animation.core.animateFloatAsState(
                 if (isCurrent) 1f else 0f, androidx.compose.animation.core.tween(250), label = "eq-alpha"
             )
@@ -265,47 +268,49 @@ fun TrackRow(
             Box {
                 val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
                 IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, tr("Меню")) }
+                if (menu) {
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(
-                        text = { Text(tr("Играть следующим")) },
-                        leadingIcon = { Icon(Icons.Rounded.SkipNext, null) },
-                        onClick = {
-                            menu = false
-                            onPlayNext()
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text(tr("В плейлист…")) },
-                        leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, null) },
-                        onClick = {
-                            menu = false
-                            onAddToGroup()
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text(tr("Копировать название")) },
-                        onClick = {
-                            menu = false
-                            val name = listOf(track.artist, track.title).filter { it.isNotEmpty() }.joinToString(" — ")
-                            clipboard.setText(androidx.compose.ui.text.AnnotatedString(name))
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text(tr("Изменить…")) },
-                        leadingIcon = { Icon(Icons.Rounded.Edit, null) },
-                        onClick = {
-                            menu = false
-                            onEdit()
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text(tr("Удалить")) },
-                        leadingIcon = { Icon(Icons.Rounded.Delete, null) },
-                        onClick = {
-                            menu = false
-                            onDelete()
-                        }
-                    )
+                        DropdownMenuItem(
+                            text = { Text(tr("Играть следующим")) },
+                            leadingIcon = { Icon(Icons.Rounded.SkipNext, null) },
+                            onClick = {
+                                menu = false
+                                onPlayNext()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(tr("В плейлист…")) },
+                            leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, null) },
+                            onClick = {
+                                menu = false
+                                onAddToGroup()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(tr("Копировать название")) },
+                            onClick = {
+                                menu = false
+                                val name = listOf(track.artist, track.title).filter { it.isNotEmpty() }.joinToString(" — ")
+                                clipboard.setText(androidx.compose.ui.text.AnnotatedString(name))
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(tr("Изменить…")) },
+                            leadingIcon = { Icon(Icons.Rounded.Edit, null) },
+                            onClick = {
+                                menu = false
+                                onEdit()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(tr("Удалить")) },
+                            leadingIcon = { Icon(Icons.Rounded.Delete, null) },
+                            onClick = {
+                                menu = false
+                                onDelete()
+                            }
+                        )
+                    }
                 }
             }
         } else {
@@ -329,3 +334,9 @@ fun openTrackLocation(ctx: Context, file: File, copiedToMusic: Boolean): Boolean
         false
     }
 }
+
+
+/** Нажатие + зажатие без ряби на весь элемент: так плейлисты открывают своё меню вместо кнопки «⋮». */
+@OptIn(ExperimentalFoundationApi::class)
+fun Modifier.pressAndHold(onLongClick: (() -> Unit)?, onClick: () -> Unit): Modifier =
+    combinedClickable(onClick = onClick, onLongClick = onLongClick)

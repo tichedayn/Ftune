@@ -1,148 +1,487 @@
 package dev.ftune.player
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import java.util.Locale
 
-private val EN: Map<String, String> = """
-Отмена=Cancel
-Удалить=Delete
-Закрыть=Close
-Очистить=Clear
-Создать=Create
-Новый плейлист=New playlist
-Загрузки=Downloads
-Ошибка=Error
-В очереди=Queued
-Поиск=Search
-История=History
-Выбрать все=Select all
-Не удалось скачать=Download failed
-Назад=Back
-Вся библиотека=Whole library
-Название=Title
-Перейти к поиску=Go to search
-Скачано=Downloaded
-Таймер сна=Sleep timer
-Скачать=Download
-Вперёд=Forward
-Меню=Menu
-В плейлист…=Add to playlist…
-Изменить…=Edit…
-Главная=Home
-Библиотека=Library
-Настройки=Settings
-Плейлист=Playlist
-Снять=Deselect
-Сохранить=Save
-Пауза=Pause
-Сбросить=Reset
-О приложении=About
-Случайный порядок=Shuffle
-Свернуть=Collapse
-Все треки=All tracks
-Переименовать=Rename
-Удалить плейлист=Delete playlist
-Играть=Play
-Мои плейлисты=My playlists
-Остановить всё=Stop all
-Найти в поиске=Find in search
-Повторить=Retry
-Убрать=Remove
-Куда импортировать?=Import where?
-В библиотеку=To library
-или в плейлист:=or to a playlist:
-Создать и импортировать=Create and import
-Выключен=Off
-Выключить=Turn off
-Название песни или ссылка=Song title or link
-Предыдущий=Previous
-Следующий=Next
-Открыть расположение=Show file location
-Ничего не играет=Nothing is playing
-Ничего не найдено=Nothing found
-Плейлист пуст=Playlist is empty
-Ошибка импорта=Import error
-Аудио не найдено=No audio found
-Ошибка поиска=Search error
-Добавить треки=Add tracks
-Остановить=Stop
-В плейлист=Add to playlist
-Из плейлиста=Remove from playlist
-Сортировка=Sort
-Сбросить поиск=Clear search
-Импортировать плейлист=Import playlist
-Найти аудио=Find audio
-Показать ещё=Show more
-Ссылка на коллекцию=Collection link
-Импортировать=Import
-Удалить трек?=Delete track?
-Переименовать плейлист=Rename playlist
-Сегодня=Today
-Вчера=Yesterday
-Недавние=Recent
-Чаще всего=Most played
-Очистить историю=Clear history
-Очистить историю?=Clear history?
-Изменить трек=Edit track
-Исполнитель=Artist
-Оформление=Appearance
-Тёмная тема=Dark theme
-Тема оформления=Color theme
-Готово=Done
-Свои треки=Your own tracks
-Экспорт=Export
-Импорт=Import
-Сброс=Reset
-Сбросить всё…=Reset everything…
-Сбросить всё?=Reset everything?
-Ещё и удалить все треки=Also delete all tracks
-Сбросить отметки=Reset marks
-Играть следующим=Play next
-Копировать название=Copy title
-Сменить обложку…=Change cover…
-Сбросить обложку=Reset cover
-Связь=Contact
-Копировать=Copy
-Скопировано=Copied
-Данные=Data
-Важно=Important
-Открыть=Open
-Проверить обновления=Check for updates
-Поведение=Behavior
-Музыка=Music
-Перенос библиотеки=Library transfer
-Прозрачный верх окна (экспериментально)=Transparent window top (experimental)
-Своя верхняя полоса: в большом плеере фон трека идёт под ней. Окно двигает и растягивает сама Windows. Нужен перезапуск=Custom top bar: the track background extends under it in the full player. Restart required
-Закрытие в трей=Close to tray
-Крестик прячет окно, музыка играет. Выход — в трее=The close button hides the window and music keeps playing. Exit from the tray
-Горячие клавиши=Hotkeys
-Включены=On
-Выключены. Включите, чтобы сочетания заработали=Off. Turn on to use shortcuts
-mp3, m4a, flac, ogg, wav… Обложка и автор — из тегов=mp3, m4a, flac, ogg, wav… Cover and artist come from tags
-Копия в «Музыка»=Copy to Music
-Каждый трек копируется в «Музыка/Ftune»=Every track is copied to Music/Ftune
-Треки, обложки, плейлисты, история, настройки=Tracks, covers, playlists, history, settings
-Список со ссылками и плейлистами, без аудио=Links and playlists, no audio
-Таблица для Excel=Spreadsheet for Excel
-Экспорт… ZIP с большой библиотекой может идти долго=Exporting… a large ZIP can take a while
-Импорт ZIP=Import ZIP
-Архив из экспорта; существующие треки не заменяются=An exported archive; existing tracks are kept
-Ссылка (YouTube, Яндекс, Spotify, SoundCloud…) или файл M3U / JSON / CSV / TXT=A link (YouTube, Yandex, Spotify, SoundCloud…) or an M3U / JSON / CSV / TXT file
-Плейлист / канал / файл=Playlist / channel / file
-Отметки «скачано»=“Downloaded” marks
-Сбрасываются только галочки, файлы целы=Only the checkmarks are cleared, files stay
-Настройки, плейлисты, история, отметки и запомненный трек. Потребуется подтверждение=Settings, playlists, history, marks and the remembered track. Asks to confirm
-Что нового, сведения, компоненты и лицензии=What’s new, details, components and licenses
-Вопросы, ошибки и предложения=Questions, bugs and suggestions
-Вернутся настройки по умолчанию, пропадут плейлисты, история, отметки «скачано», горячие клавиши и запомненный трек. Это нельзя отменить.=Settings return to defaults; playlists, history, marks, hotkeys and the remembered track are lost. This cannot be undone.
-Нажмите, чтобы проверить=Click to check
-Проверяю…=Checking…
-Скачиваю…=Downloading…
-Связь=Contact
-Использованные компоненты=Components used
-Новый плейлист=New playlist
-""".trim().lines().associate { it.substringBefore('=') to it.substringAfter('=') }
+private val EN: Map<String, String> = mapOf(
+    "нет прав / Wayland" to "no permission / Wayland",
+    "ошибка сервиса" to "service error",
+    "Отмена" to "Cancel",
+    "Общее" to "General",
+    "Язык приложения" to "App language",
+    "Русский" to "Russian",
+    "Английский" to "English",
+    "Как в системе" to "Use system language",
+    "На всю вкладку" to "Open as tab",
+    "В виде вкладки" to "Open as tab",
+    "Удалить" to "Delete",
+    "Закрыть" to "Close",
+    "Очистить" to "Clear",
+    "Создать" to "Create",
+    "Новый плейлист" to "New playlist",
+    "Загрузки" to "Downloads",
+    "Ошибка" to "Error",
+    "В очереди" to "Queued",
+    "Поиск" to "Search",
+    "История" to "History",
+    "Выбрать все" to "Select all",
+    "Не удалось скачать" to "Download failed",
+    "Назад" to "Back",
+    "Вся библиотека" to "Whole library",
+    "Название" to "Title",
+    "Перейти к поиску" to "Go to search",
+    "Скачано" to "Downloaded",
+    "Таймер сна" to "Sleep timer",
+    "Скачать" to "Download",
+    "Вперёд" to "Forward",
+    "Меню" to "Menu",
+    "В плейлист…" to "Add to playlist…",
+    "Изменить…" to "Edit…",
+    "Главная" to "Home",
+    "Библиотека" to "Library",
+    "Настройки" to "Settings",
+    "Плейлист" to "Playlist",
+    "Снять" to "Deselect",
+    "Сохранить" to "Save",
+    "Пауза" to "Pause",
+    "Сбросить" to "Reset",
+    "О приложении" to "About",
+    "Случайный порядок" to "Shuffle",
+    "Свернуть" to "Collapse",
+    "Все треки" to "All tracks",
+    "Переименовать" to "Rename",
+    "Удалить плейлист" to "Delete playlist",
+    "Играть" to "Play",
+    "Мои плейлисты" to "My playlists",
+    "Остановить всё" to "Stop all",
+    "Найти в поиске" to "Find in search",
+    "Повторить" to "Retry",
+    "Убрать" to "Remove",
+    "Куда импортировать?" to "Import where?",
+    "В библиотеку" to "To library",
+    "или в плейлист:" to "or to a playlist:",
+    "Создать и импортировать" to "Create and import",
+    "Выключен" to "Off",
+    "Выключить" to "Turn off",
+    "Название песни или ссылка" to "Song title or link",
+    "Предыдущий" to "Previous",
+    "Следующий" to "Next",
+    "Открыть расположение" to "Show file location",
+    "Ничего не играет" to "Nothing is playing",
+    "Ничего не найдено" to "Nothing found",
+    "Плейлист пуст" to "Playlist is empty",
+    "Ошибка импорта" to "Import error",
+    "Аудио не найдено" to "No audio found",
+    "Ошибка поиска" to "Search error",
+    "Добавить треки" to "Add tracks",
+    "Остановить" to "Stop",
+    "В плейлист" to "Add to playlist",
+    "Из плейлиста" to "Remove from playlist",
+    "Сортировка" to "Sort",
+    "Сбросить поиск" to "Clear search",
+    "Импортировать плейлист" to "Import playlist",
+    "Найти аудио" to "Find audio",
+    "Показать ещё" to "Show more",
+    "Ссылка на коллекцию" to "Collection link",
+    "Импортировать" to "Import",
+    "Удалить трек?" to "Delete track?",
+    "Переименовать плейлист" to "Rename playlist",
+    "Сегодня" to "Today",
+    "Вчера" to "Yesterday",
+    "Недавние" to "Recent",
+    "Чаще всего" to "Most played",
+    "Очистить историю" to "Clear history",
+    "Очистить историю?" to "Clear history?",
+    "Изменить трек" to "Edit track",
+    "Исполнитель" to "Artist",
+    "Оформление" to "Appearance",
+    "Тёмная тема" to "Dark theme",
+    "Тема оформления" to "Color theme",
+    "Готово" to "Done",
+    "Свои треки" to "Your own tracks",
+    "Экспорт" to "Export",
+    "Импорт" to "Import",
+    "Сброс" to "Reset",
+    "Сбросить всё…" to "Reset everything…",
+    "Сбросить всё?" to "Reset everything?",
+    "Ещё и удалить все треки" to "Also delete all tracks",
+    "Сбросить отметки" to "Reset marks",
+    "Играть следующим" to "Play next",
+    "Копировать название" to "Copy title",
+    "Сменить обложку…" to "Change cover…",
+    "Сбросить обложку" to "Reset cover",
+    "Связь" to "Contact",
+    "Копировать" to "Copy",
+    "Скопировано" to "Copied",
+    "Данные" to "Data",
+    "Важно" to "Important",
+    "Открыть" to "Open",
+    "Проверить обновления" to "Check for updates",
+    "Поведение" to "Behavior",
+    "Музыка" to "Music",
+    "Перенос библиотеки" to "Library transfer",
+    "Прозрачный верх окна (экспериментально)" to "Transparent window top (experimental)",
+    "Своя верхняя полоса: в большом плеере фон трека идёт под ней. Окно двигает и растягивает сама Windows. Нужен перезапуск" to "Custom top bar: the track background extends under it in the full player. Restart required",
+    "Закрытие в трей" to "Close to tray",
+    "Крестик прячет окно, музыка играет. Выход — в трее" to "The close button hides the window and music keeps playing. Exit from the tray",
+    "Горячие клавиши" to "Hotkeys",
+    "Включены" to "On",
+    "Выключены. Включите, чтобы сочетания заработали" to "Off. Turn on to use shortcuts",
+    "mp3, m4a, flac, ogg, wav… Обложка и автор — из тегов" to "mp3, m4a, flac, ogg, wav… Cover and artist come from tags",
+    "Копия в «Музыка»" to "Copy to Music",
+    "Каждый трек копируется в «Музыка/Ftune»" to "Every track is copied to Music/Ftune",
+    "Треки, обложки, плейлисты, история, настройки" to "Tracks, covers, playlists, history, settings",
+    "Список со ссылками и плейлистами, без аудио" to "Links and playlists, no audio",
+    "Таблица для Excel" to "Spreadsheet for Excel",
+    "Экспорт… ZIP с большой библиотекой может идти долго" to "Exporting… a large ZIP can take a while",
+    "Импорт ZIP" to "Import ZIP",
+    "Архив из экспорта; существующие треки не заменяются" to "An exported archive; existing tracks are kept",
+    "Ссылка (YouTube, Яндекс, Spotify, SoundCloud…) или файл M3U / JSON / CSV / TXT" to "A link (YouTube, Yandex, Spotify, SoundCloud…) or an M3U / JSON / CSV / TXT file",
+    "Плейлист / канал / файл" to "Playlist / channel / file",
+    "Отметки «скачано»" to "“Downloaded” marks",
+    "Сбрасываются только галочки, файлы целы" to "Only the checkmarks are cleared, files stay",
+    "Настройки, плейлисты, история, отметки и запомненный трек. Потребуется подтверждение" to "Settings, playlists, history, marks and the remembered track. Asks to confirm",
+    "Что нового, сведения, компоненты и лицензии" to "What’s new, details, components and licenses",
+    "Вопросы, ошибки и предложения" to "Questions, bugs and suggestions",
+    "Вернутся настройки по умолчанию, пропадут плейлисты, история, отметки «скачано», горячие клавиши и запомненный трек. Это нельзя отменить." to "Settings return to defaults; playlists, history, marks, hotkeys and the remembered track are lost. This cannot be undone.",
+    "Нажмите, чтобы проверить" to "Click to check",
+    "Проверяю…" to "Checking…",
+    "Скачиваю…" to "Downloading…",
+    "Использованные компоненты" to "Components used",
+    "Обновления" to "Updates",
+    "Установить" to "Install",
+    "Проверить" to "Check",
+    "Проверка и установка обновлений прямо из «О приложении» (нужен релиз, подписанный тем же ключом)" to "Check and install updates right from About (needs a release signed with the same key)",
+    "Новая тема «Динамичная»: все темы медленно перетекают одна в другую, смена примерно раз в 45 секунд" to "New “Dynamic” theme: all themes flow into one another, changing about every 45 seconds",
+    "Ещё 12 тем: теперь 30, у каждой есть светлый и тёмный вариант" to "12 more themes: now 30, each with light and dark variants",
+    "Окна и меню оформлены в стиле выбранной темы, цвет выделения текста берётся из темы" to "Windows and menus follow the selected theme, including the text selection color",
+    "Кнопки «⋮» у плейлистов стали меньше" to "Playlist “⋮” buttons are smaller",
+    "Исправлена сборка релиза: APK больше не получается «битым»" to "Fixed the release build: the APK is no longer “corrupted”",
+    "Поиск открывается окном поверх любого раздела, вкладка не переключается; «На всю вкладку» открывает обычный поиск" to "Search opens as a window over any screen without switching tabs; “Open as tab” opens regular search",
+    "Быстрее переключение вкладок и прокрутка списков, плавнее свайпы плеера; фон большого плеера без артефактов" to "Faster tab switching and list scrolling, smoother player swipes; no artifacts in the full player background",
+    "Настройка «Пульс фона под музыку» (Настройки → Поведение)" to "“Background pulse to the music” setting (Settings → Behavior)",
+    "Исправлено: громкость при смене трека и первом запуске больше не ниже выставленной" to "Fixed: volume on track change and first start is no longer below the set level",
+    "Jetpack Compose и Material 3 — Apache-2.0" to "Jetpack Compose and Material 3 — Apache-2.0",
+    "Версия {0}" to "Version {0}",
+    "Что нового в {0}" to "What’s new in {0}",
+    "Музыкальный плеер: поиск и загрузка треков, плейлисты, история, импорт из Spotify, Яндекс Музыки, " to "Music player: search and download tracks, playlists, history, import from Spotify, Yandex Music, ",
+    "SoundCloud и YouTube, экспорт и импорт всей библиотеки одним файлом." to "SoundCloud and YouTube, export and import the whole library as one file.",
+    "Вопросы, ошибки и предложения — в Telegram." to "Questions, bugs and suggestions: Telegram.",
+    "Сведения для отчёта об ошибке" to "Details for a bug report",
+    "Библиотека, плейлисты, история и настройки хранятся на вашем устройстве. " to "Your library, playlists, history and settings are stored on your device. ",
+    "Интернет нужен для поиска, загрузки треков и импорта плейлистов." to "Internet is needed for search, downloads and playlist import.",
+    "Приложение предназначено для личного использования. Загружайте только то, на что у вас есть права, " to "The app is for personal use. Download only what you have the rights to, ",
+    "и соблюдайте условия сервисов и законы вашей страны." to "and follow the services’ terms and your country’s laws.",
+    "Классическая" to "Classic",
+    "Цвета обоев (Android 12+). По умолчанию" to "Wallpaper colors (Android 12+). Default",
+    "Динамичная" to "Dynamic",
+    "Все темы плавно сменяют друг друга" to "All themes smoothly replace one another",
+    "Олива" to "Olive",
+    "Мох, олива и чёрная вишня" to "Moss, olive and black cherry",
+    "Фиалка" to "Violet",
+    "Лавандовые и фиолетовые тона" to "Lavender and purple tones",
+    "Закат" to "Sunset",
+    "Янтарь, коралл и сливовый" to "Amber, coral and plum",
+    "Пастель" to "Pastel",
+    "Нежные голубой, сирень и мята" to "Soft blue, lilac and mint",
+    "Океан" to "Ocean",
+    "Глубокий синий и бирюза" to "Deep blue and teal",
+    "Сакура" to "Sakura",
+    "Розовый и тёплые оттенки" to "Pink and warm shades",
+    "Графит" to "Graphite",
+    "Строгий серый с оранжевым" to "Strict gray with orange",
+    "Кофе" to "Coffee",
+    "Тёплые коричневые и сливки" to "Warm browns and cream",
+    "Лес" to "Forest",
+    "Хвоя, мох и золотистый" to "Pine, moss and gold",
+    "Неон" to "Neon",
+    "Тёмный фон и яркие акценты" to "Dark background, bright accents",
+    "Рубин" to "Ruby",
+    "Глубокий красный и тёплые оттенки" to "Deep red and warm shades",
+    "Арктика" to "Arctic",
+    "Лёд и холодный голубой" to "Ice and cold blue",
+    "Мёд" to "Honey",
+    "Золото и тёплый серый" to "Gold and warm gray",
+    "Полночь" to "Midnight",
+    "Чёрный фон (AMOLED) и синий акцент" to "Black background (AMOLED), blue accent",
+    "Мята" to "Mint",
+    "Свежий зелёный с бирюзой" to "Fresh green with teal",
+    "Мандарин" to "Tangerine",
+    "Яркий оранжевый и сливочный" to "Bright orange and cream",
+    "Сумерки" to "Twilight",
+    "Синий, фиолетовый и розовый закат" to "Blue, violet and pink sunset",
+    "Аврора" to "Aurora",
+    "Зелёное и фиолетовое полярное сияние" to "Green and violet northern lights",
+    "Лава" to "Lava",
+    "Раскалённый красный и оранжевый" to "Glowing red and orange",
+    "Конфета" to "Candy",
+    "Розовая сладкая вата и бирюза" to "Pink cotton candy and teal",
+    "Песок" to "Sand",
+    "Тёплые дюны и терракота" to "Warm dunes and terracotta",
+    "Сталь" to "Steel",
+    "Холодный металл и голубой" to "Cold metal and blue",
+    "Орхидея" to "Orchid",
+    "Пурпур и нежный розовый" to "Purple and soft pink",
+    "Лайм" to "Lime",
+    "Кислотный зелёный на тёмном" to "Acid green on dark",
+    "Небо" to "Sky",
+    "Рассвет над облаками" to "Dawn above the clouds",
+    "Вино" to "Wine",
+    "Бордо и тёмная слива" to "Burgundy and dark plum",
+    "Киберпанк" to "Cyberpunk",
+    "Жёлтый, циан и маджента на чёрном" to "Yellow, cyan and magenta on black",
+    "Галактика" to "Galaxy",
+    "Космос: индиго, пурпур и звёзды" to "Space: indigo, purple and stars",
+    "Шалфей" to "Sage",
+    "Спокойный серо-зелёный" to "Calm gray-green",
+    "Выбрано: {0}" to "Selected: {0}",
+    "Скачать ({0})" to "Download ({0})",
+    " (замену найти не удалось)" to " (no replacement found)",
+    " ({0} замен тоже не скачались)" to " ({0} replacements failed too)",
+    "YouTube просит проверку (429)" to "YouTube asks for verification (429)",
+    "Сервер ответил: HTTP {0}" to "Server replied: HTTP {0}",
+    "Пустой ответ" to "Empty response",
+    "Не удалось определить размер файла" to "Could not determine file size",
+    "Пустой плейлист" to "Empty playlist",
+    "Пустой плейлист потока" to "Empty stream playlist",
+    "Поток защищён шифрованием, такой трек скачать нельзя" to "The stream is encrypted and cannot be downloaded",
+    "Не найден подходящий аудиопоток. Доступно: " to "No suitable audio stream found. Available: ",
+    "ничего" to "none",
+    "Не удалось переименовать аудиофайл" to "Could not rename the audio file",
+    "Прослушиваний: {0} · разных треков: {1}" to "Plays: {0} · unique tracks: {1}",
+    "Пока пусто. Трек попадает в историю, когда он играет дольше пяти секунд." to "Nothing yet. A track appears in history after playing for five seconds.",
+    "Будет удалён список прослушиваний. Сами треки останутся." to "The listening list will be deleted. The tracks stay.",
+    "Плейлистов пока нет. Создайте плейлист или добавьте трек через меню ⋮ в библиотеке." to "No playlists yet. Create one or add a track from the ⋮ menu in the library.",
+    "Загрузок пока нет. Найдите трек в поиске или вставьте ссылку." to "No downloads yet. Find a track in Search or paste a link.",
+    "Скачивается: {0} · в очереди: {1} · " to "Downloading: {0} · queued: {1} · ",
+    "готово: {0} · ошибок: {1}" to "done: {0} · errors: {1}",
+    "треков" to "track(s)",
+    "трек" to "track(s)",
+    "трека" to "track(s)",
+    "Не удалось открыть картинку" to "Could not open the image",
+    "Обложка плейлиста изменена" to "Playlist cover changed",
+    "Не удалось открыть файл" to "Could not open the file",
+    "В файле не найдено треков" to "No tracks found in the file",
+    "Не удалось открыть файл для записи" to "Could not open the file for writing",
+    "Экспортировано треков: {0} ({1})" to "Tracks exported: {0} ({1})",
+    "Ошибка экспорта: " to "Export error: ",
+    "Импортировано треков: {0}" to "Tracks imported: {0}",
+    ", уже были: {0}" to ", already there: {0}",
+    ", плейлистов восстановлено: {0}" to ", playlists restored: {0}",
+    ". Добавлено в плейлист «{0}»" to ". Added to playlist “{0}”",
+    ". Добавлено в библиотеку" to ". Added to library",
+    ". Настройки, плейлисты и история восстановлены" to ". Settings, playlists and history restored",
+    "Ошибка импорта: " to "Import error: ",
+    "Всё сброшено, треки удалены" to "Everything reset, tracks deleted",
+    "Всё сброшено" to "Everything reset",
+    "Аудио не найдено: {0}" to "Audio not found: {0}",
+    "Найти" to "Find",
+    "Импорт → " to "Import → ",
+    "плейлист «{0}»" to "playlist “{0}”",
+    "библиотека" to "library",
+    ". Выберите треки и нажмите «Скачать»." to ". Select tracks and press “Download”.",
+    "Плейлист · {0}" to "Playlist · {0}",
+    " (скачано {0})" to " (downloaded {0})",
+    "Результаты · {0}" to "Results · {0}",
+    "Скачивание: {0} · {1}%" to "Downloading: {0} · {1}%",
+    " · в очереди {0}" to " · queued {0}",
+    "Все · {0}" to "All · {0}",
+    "Поиск по названию и исполнителю" to "Search by title and artist",
+    "Сортировка: {0}" to "Sort: {0}",
+    " · {0} из {1}" to " · {0} of {1}",
+    "Ничего не найдено по запросу «{0}»" to "Nothing found for “{0}”",
+    "Пока пусто. Найди музыку во вкладке «Поиск» или вставь ссылку." to "Nothing yet. Find music in Search or paste a link.",
+    "В плейлисте пока нет треков. Зажмите трек в библиотеке, чтобы выбрать и добавить." to "No tracks in this playlist. Long-press a track in the library to select and add it.",
+    "Играть следующим: {0}" to "Play next: {0}",
+    "Файл: {0}" to "File: {0}",
+    "Импорт плейлиста / канала / файла" to "Import playlist / channel / file",
+    "Вставьте публичную ссылку на плейлист, канал, профиль или отдельный трек (в том числе Яндекс Музыки: плейлисты, «Мне нравится», альбомы). Также можно импортировать M3U, JSON, CSV или TXT. Дальше выберете, куда добавить: в библиотеку или в плейлист." to "Paste a public link to a playlist, channel, profile or track (Yandex Music too: playlists, “Liked”, albums). You can also import M3U, JSON, CSV or TXT. Then choose where to add: library or playlist.",
+    "Выбрать файл M3U / JSON / CSV / TXT" to "Choose an M3U / JSON / CSV / TXT file",
+    "По ссылке не найдено треков" to "No tracks found at this link",
+    "Изменения сохранены" to "Changes saved",
+    "Удалить {0} трек(ов)?" to "Delete {0} track(s)?",
+    "Файлы будут удалены с устройства без возможности восстановления." to "The files will be permanently deleted from the device.",
+    "В плейлист ({0})" to "Add to playlist ({0})",
+    "Удалить плейлист «{0}»?" to "Delete playlist “{0}”?",
+    "Сами треки останутся в библиотеке." to "The tracks stay in your library.",
+    "Предыдущий трек" to "Previous track",
+    "Следующий трек" to "Next track",
+    "Пуск/пауза" to "Play/pause",
+    "Повтор: один трек" to "Repeat: one track",
+    "Повтор: весь список" to "Repeat: all",
+    "Повтор выключен" to "Repeat off",
+    " · случайный порядок" to " · shuffle",
+    "%.1f ГБ" to "%.1f GB",
+    "%.1f МБ" to "%.1f MB",
+    "%.0f КБ" to "%.0f KB",
+    "{0} Б" to "{0} B",
+    "Тема оформления: {0}" to "Color theme: {0}",
+    "Добавить треки с устройства…" to "Add tracks from device…",
+    "Один или несколько файлов: mp3, m4a, flac, ogg, wav… Обложка и исполнитель берутся из тегов" to "One or more files: mp3, m4a, flac, ogg, wav… Cover and artist come from tags",
+    "Копировать в папку «Музыка»" to "Copy to the Music folder",
+    "Скачанные треки появятся в плеере телефона (Android 10+)" to "Downloaded tracks appear in the phone’s player (Android 10+)",
+    "Треков: {0} · {1}" to "Tracks: {0} · {1}",
+    "Всё в одном архиве: треки, обложки, авторы, настройки, плейлисты и история" to "Everything in one archive: tracks, covers, artists, settings, playlists and history",
+    "Список треков со ссылками и плейлистами (без аудио)" to "Track list with links and playlists (no audio)",
+    "Таблица для Excel / Google Таблиц" to "Spreadsheet for Excel / Google Sheets",
+    "Экспорт… для ZIP с большой библиотекой это может занять время" to "Exporting… a large library ZIP can take a while",
+    "Импортировать ZIP" to "Import ZIP",
+    "Архив, созданный экспортом: вместе с треками вернутся настройки, плейлисты и история. Существующие треки не заменяются" to "An exported archive: brings back tracks, settings, playlists and history. Existing tracks are kept",
+    "Ссылка (YouTube, Яндекс Музыка, Spotify, SoundCloud…) или файл M3U / JSON / CSV / TXT" to "Link (YouTube, Yandex Music, Spotify, SoundCloud…) or an M3U / JSON / CSV / TXT file",
+    "Отмечено в списках: {0}" to "Marked in lists: {0}",
+    "Сами файлы не удаляются, сбрасываются только галочки в поиске и плейлистах" to "Files are not deleted, only checkmarks in search and playlists are cleared",
+    "СБРОС" to "RESET",
+    "Вернутся настройки по умолчанию, пропадут плейлисты, история, отметки «скачано» и запомненный трек. Это нельзя отменить." to "Settings return to defaults; playlists, history, “downloaded” marks and the remembered track are lost. This cannot be undone.",
+    "Ещё и удалить все треки ({0}, {1})" to "Also delete all tracks ({0}, {1})",
+    "Для подтверждения введите {0}" to "Type {0} to confirm",
+    "Пауза через {0} мин" to "Pause in {0} min",
+    "{0} минут" to "{0} minutes",
+    "Не удалось прочитать изображение (нужен JPG, PNG, WebP или BMP)" to "Could not read the image (JPG, PNG, WebP or BMP needed)",
+    "Не удалось сохранить обложку" to "Could not save the cover",
+    "Название не может быть пустым" to "The title cannot be empty",
+    "Трек с названием «{0}» уже есть в библиотеке" to "A track named “{0}” is already in the library",
+    "Не удалось переименовать файл" to "Could not rename the file",
+    "Название нельзя менять, пока трек играет. Исполнителя можно." to "The title cannot be changed while the track plays. The artist can.",
+    "Эти файлы не поддерживаются. Подходят: {0}" to "These files are not supported. Supported: {0}",
+    "Не удалось добавить треки" to "Could not add tracks",
+    "Добавлен трек: {0}" to "Track added: {0}",
+    "Добавлено треков: {0}" to "Tracks added: {0}",
+    " (обложек: {0})" to " (covers: {0})",
+    " · пропущено неподдерживаемых: {0}" to " · unsupported skipped: {0}",
+    " · с ошибкой: {0}" to " · failed: {0}",
+    "Не получилось: {0}. Нажмите, чтобы повторить" to "Failed: {0}. Tap to retry",
+    "GitHub ответил {0}" to "GitHub replied {0}",
+    "У вас последняя версия {0}" to "You have the latest version {0}",
+    "в релизе {0} пока нет .apk" to "release {0} has no .apk yet",
+    "Вышла версия {0}. Нажмите, чтобы скачать и установить" to "Version {0} is out. Tap to download and install",
+    "Разрешите Ftune устанавливать приложения и нажмите ещё раз" to "Allow Ftune to install apps and tap again",
+    "скачивание: {0}" to "download: {0}",
+    "файл обновления повреждён ({0} КБ)" to "the update file is damaged ({0} KB)",
+    "Подтвердите установку в окне системы" to "Confirm the installation in the system window",
+    "Проверка обновлений перенесена в Настройки → «О приложении», рядом с Ftune и Telegram; проверяется сама при открытии настроек" to "Update check moved to Settings → About, next to Ftune and Telegram; it runs when settings open",
+    "Поиск сверху работает из любой вкладки: под строкой открывается панель, вкладка не меняется; кнопка «Поиск» слева ведёт во вкладку с обычными границами, строки сверху там нет" to "Top search works from any tab: a panel opens below it without switching tabs; the Search button on the left opens the full tab",
+    "Загрузки открываются выпадающей панелью под кнопкой, как поиск; строка «Скачивание…» на странице убрана. Правая кнопка мыши по треку открывает то же меню, что «⋮»; в меню появились «Копировать название» с иконкой (вторым пунктом) и «Выбрать»" to "Downloads open in a drop-down panel like search. Right-click a track for the “⋮” menu, which now has “Copy title” and “Select”",
+    "Динамичные темы — отдельный переключатель в настройках: все палитры медленно перетекают одна в другую, смена примерно раз в 45 секунд" to "Dynamic themes are a separate switch in Settings: all palettes flow into one another about every 45 seconds",
+    "Переключатели в настройках стали чуть меньше; выделение треков — только зажатием" to "Settings switches are a bit smaller; tracks are selected only by holding",
+    "Окна, меню и контекстное меню текста («Копировать») оформлены в стиле выбранной темы" to "Windows, menus and the text context menu (“Copy”) follow the selected theme",
+    "Исправлено: при частых нажатиях на паузу трек больше не «убегает» вперёд" to "Fixed: pressing pause rapidly no longer makes the track run ahead",
+    "Compose Multiplatform и Material 3 — Apache-2.0" to "Compose Multiplatform and Material 3 — Apache-2.0",
+    "OpenJFX (воспроизведение) — GPL-2.0 с Classpath Exception" to "OpenJFX (playback) — GPL-2.0 with Classpath Exception",
+    "VLCJ / VLC (воспроизведение) — GPL-3.0" to "VLCJ / VLC (playback) — GPL-3.0",
+    "Музыкальный плеер для ПК: поиск и загрузка треков, плейлисты, история, горячие клавиши, " to "Music player for PC: search and download tracks, playlists, history, hotkeys, ",
+    "импорт из Spotify, Яндекс Музыки, SoundCloud и YouTube, экспорт и импорт библиотеки одним файлом." to "import from Spotify, Yandex Music, SoundCloud and YouTube, export and import the library as one file.",
+    "Библиотека, плейлисты, история и настройки хранятся на вашем компьютере. " to "Your library, playlists, history and settings are stored on your computer. ",
+    "Стандартные цвета. По умолчанию" to "Standard colors. Default",
+    "Восстановить" to "Restore",
+    "Развернуть" to "Maximize",
+    "Пробел" to "Space",
+    "Эту клавишу нельзя назначить на «Везде» — выберите другую" to "This key cannot be assigned to “Global” — choose another",
+    "Эту клавишу нельзя назначить «В окне»" to "This key cannot be assigned to “In window”",
+    "Эту клавишу нельзя" to "This key cannot be",
+    "Пауза / играть" to "Pause / play",
+    "Выход" to "Exit",
+    "Перемешать" to "Shuffle",
+    "Выключено" to "Off",
+    "Пульс фона под музыку" to "Background pulse to the music",
+    "Фон большого плеера бьётся в такт басу. Выключите, если мешает или нагружает систему" to "The full player background beats to the bass. Turn off if it bothers you or loads the system",
+    "Повтор" to "Repeat",
+    "Не удалось запустить звук: нет рабочего движка воспроизведения" to "Could not start audio: no working playback engine",
+    "Не удалось воспроизвести «{0}» (.{1}). Для этого формата нужен VLC (videolan.org)" to "Could not play “{0}” (.{1}). This format needs VLC (videolan.org)",
+    "Выберите треки (можно несколько)" to "Choose tracks (you can pick several)",
+    "Выберите файл M3U / JSON / CSV / TXT" to "Choose an M3U / JSON / CSV / TXT file",
+    "Выберите ZIP, созданный экспортом" to "Choose an exported ZIP",
+    "Экспорт библиотеки" to "Export library",
+    "Файл занят другой программой, удалится при следующем запуске: {0}" to "The file is used by another program and will be deleted next launch: {0}",
+    "Введите название песни или вставьте ссылку в поле поиска." to "Enter a song title or paste a link into the search field.",
+    "Ваша библиотека" to "Your library",
+    "Выберите картинку для обложки плейлиста" to "Choose a playlist cover image",
+    "Перезапустите приложение, чтобы применить" to "Restart the app to apply",
+    "«Везде» не запустилось: {0}. «В окне» работает" to "“Global” did not start: {0}. “In window” works",
+    "Не удалось скачать: {0}. Подробности — в загрузках" to "Could not download: {0}. See Downloads",
+    "Динамичные темы" to "Dynamic themes",
+    "Палитры плавно сменяют друг друга, примерно раз в 45 секунд" to "Palettes smoothly replace one another, about every 45 seconds",
+    "Тема оформления: динамичная" to "Color theme: dynamic",
+    "Отметки: {0}" to "Marks: {0}",
+    "Уже занято: «{0}»" to "Already used: “{0}”",
+    "Нажмите на поле, затем на любую клавишу или сочетание. Backspace — убрать, Esc — отмена. " to "Click the field, then press a key or combination. Backspace removes, Esc cancels. ",
+    "«В окне» — пока приложение открыто, «Везде» — и при свёрнутом окне " to "“In window” works while the app is focused, “Global” also when minimized ",
+    "(Win и медиаклавиши ловятся только в «Везде»). Не берите сочетания, занятые Windows." to "(Win and media keys work only in “Global”). Avoid combinations used by Windows.",
+    "В окне" to "In window",
+    "Везде" to "Global",
+    "Сбросить всё" to "Reset everything",
+    "Нажмите клавишу…" to "Press a key…",
+    "нет" to "none",
+    "Не удалось прочитать изображение (нужен JPG, PNG, GIF или BMP)" to "Could not read the image (JPG, PNG, GIF or BMP needed)",
+    "Не удалось переименовать файл (его может держать плеер). Переключитесь на другой трек и повторите" to "Could not rename the file (the player may hold it). Switch to another track and retry",
+    "Название нельзя менять, пока трек играет: файл занят. Исполнителя можно." to "The title cannot be changed while the track plays: the file is busy. The artist can.",
+    "Вышла версия {0}. Нажмите, чтобы открыть страницу релиза" to "Version {0} is out. Click to open the release page",
+    "в релизе {0} пока нет .msi" to "release {0} has no .msi yet",
+    "Вышла версия {0}. Нажмите, чтобы установить (приложение закроется)" to "Version {0} is out. Click to install (the app will close)",
+    "Громкость" to "Volume",
+    "Включить звук" to "Unmute",
+    "Выключить звук" to "Mute",
+    "Вставьте корректную HTTP(S)-ссылку" to "Enter a valid HTTP(S) link",
+    "Не удалось сохранить {0}" to "Could not save {0}",
+    "Название А–Я" to "Title A–Z",
+    "Название Я–А" to "Title Z–A",
+    "Исполнитель А–Я" to "Artist A–Z",
+    "Сначала новые" to "Newest first",
+    "Сначала старые" to "Oldest first",
+    "Недавно прослушанные" to "Recently played",
+    "Чаще слушаемые" to "Most played",
+    "Большие файлы сверху" to "Largest files first",
+    "Видео" to "Videos",
+    "Это ссылка на отдельный трек, а не плейлист" to "This is a link to a single track, not a playlist",
+    "Этот источник пока не поддерживается" to "This source is not supported yet",
+    "Не удалось получить реальные треки SoundCloud" to "Could not get the SoundCloud tracks",
+    "Spotify не предоставил данные плейлиста. Возможно, он закрытый." to "Spotify gave no playlist data. It may be private.",
+    "Не удалось получить список песен Spotify" to "Could not get the Spotify song list",
+    "Spotify не вернул песни. Возможно, изменился формат страницы." to "Spotify returned no songs. The page format may have changed.",
+    "Не удалось разобрать ссылку Яндекс Музыки. Нужна ссылка на плейлист, альбом или трек." to "Could not parse the Yandex Music link. A playlist, album or track link is needed.",
+    "Яндекс Музыка не вернула ни одного трека. Список пуст или закрыт." to "Yandex Music returned no tracks. The list is empty or private.",
+    "Ссылку вида music.yandex.ru/playlists/… открыть не удалось. " to "Could not open a link like music.yandex.ru/playlists/…. ",
+    "Откройте плейлист в браузере и скопируйте ссылку из адресной строки: " to "Open the playlist in a browser and copy the link from the address bar: ",
+    "она должна выглядеть как music.yandex.ru/users/…/playlists/…" to "it should look like music.yandex.ru/users/…/playlists/…",
+    "Яндекс Музыка" to "Yandex Music",
+    "Яндекс Музыка: ничего не найдено по этой ссылке." to "Yandex Music: nothing found at this link.",
+    "Яндекс Музыка просит подождать: слишком много запросов. Повторите позже." to "Yandex Music asks to wait: too many requests. Try later.",
+    "Яндекс Музыка вернула ошибку HTTP {0}." to "Yandex Music returned HTTP error {0}.",
+    "Яндекс Музыка: {0}." to "Yandex Music: {0}.",
+    "Яндекс Музыка вернула пустой ответ." to "Yandex Music returned an empty response.",
+    "Яндекс Музыка вернула неожиданный ответ." to "Yandex Music returned an unexpected response.",
+    "Плейлист закрыт. В Яндекс Музыке откройте его настройки и сделайте доступным по ссылке " to "The playlist is private. In Yandex Music open its settings and make it available by link ",
+    "(для «Мне нравится» проверьте, что профиль и список лайков не скрыты)." to "(for “Liked” check that your profile and likes are not hidden).",
+    "Не удалось извлечь список. Возможно, страница закрыта, требует входа или изменила формат." to "Could not extract the list. The page may be private, require sign-in or have changed its format.",
+    "Файл пуст" to "The file is empty",
+    "Не найдено записей. Поддерживаются M3U, JSON, CSV/TSV/TXT со ссылками." to "No entries found. M3U, JSON and CSV/TSV/TXT files with links are supported.",
+    "У канала нет списка треков или видео" to "The channel has no track or video list",
+    "Не удалось распознать ссылку" to "Could not recognize the link",
+    "Список пуст или закрыт" to "The list is empty or private",
+    "Сайт вернул HTTP {0}" to "The site returned HTTP {0}",
+    "Пустая страница" to "Empty page",
+    "Выбор языка приложения: Настройки → «Общее» (русский, английский или как в системе)" to "App language picker: Settings → General (Russian, English or system default)"
+)
 
-private val russian = Locale.getDefault().language in setOf("ru", "uk", "be", "kk")
+private var languageOverride: String by mutableStateOf("system")
 
-/** Язык берётся из системы. Строки без перевода остаются русскими. */
-fun tr(text: String): String = if (russian) text else EN[text] ?: text
+/** Выбор языка интерфейса: system, ru или en. */
+fun setAppLanguage(language: String) {
+    languageOverride = language.takeIf { it in setOf("system", "ru", "en") } ?: "system"
+}
+
+fun currentAppLanguage(): String = languageOverride
+
+/** Язык берётся из настроек или системы. {0}, {1}… заменяются аргументами. */
+fun tr(text: String, vararg args: Any?): String {
+    val systemRussian = Locale.getDefault().language in setOf("ru", "uk", "be", "kk")
+    val useRussian = when (languageOverride) {
+        "ru" -> true
+        "en" -> false
+        else -> systemRussian
+    }
+    var result = if (useRussian) text else EN[text] ?: text
+    args.forEachIndexed { i, a -> result = result.replace("{$i}", a.toString()) }
+    return result
+}

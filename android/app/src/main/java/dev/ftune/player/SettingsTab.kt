@@ -1,7 +1,6 @@
 package dev.ftune.player
 
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -30,10 +29,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 fun formatSize(bytes: Long): String = when {
-    bytes >= 1L shl 30 -> "%.1f ГБ".format(bytes / (1L shl 30).toDouble())
-    bytes >= 1L shl 20 -> "%.1f МБ".format(bytes / (1L shl 20).toDouble())
-    bytes >= 1L shl 10 -> "%.0f КБ".format(bytes / 1024.0)
-    else -> "$bytes Б"
+    bytes >= 1L shl 30 -> tr("%.1f ГБ").format(bytes / (1L shl 30).toDouble())
+    bytes >= 1L shl 20 -> tr("%.1f МБ").format(bytes / (1L shl 20).toDouble())
+    bytes >= 1L shl 10 -> tr("%.0f КБ").format(bytes / 1024.0)
+    else -> tr("{0} Б", bytes)
 }
 
 @Composable
@@ -75,8 +74,12 @@ fun SettingsTab(
     onToggleTheme: () -> Unit,
     theme: String,
     onSetTheme: (String) -> Unit,
+    dynamicThemes: Boolean,
+    onSetDynamicThemes: (Boolean) -> Unit,
     copyToMusic: Boolean,
     onCopyToMusic: (Boolean) -> Unit,
+    language: String,
+    onSetLanguage: (String) -> Unit,
     onAddTracks: () -> Unit,
     trackCount: Int,
     totalBytes: Long,
@@ -88,23 +91,56 @@ fun SettingsTab(
     onImportCollection: () -> Unit,
     importMessage: String?,
     onClearMarks: () -> Unit,
+    historyCount: Int,
+    onClearHistory: () -> Unit,
     onResetAll: (wipeTracks: Boolean) -> Unit = {}
 ) {
     var resetDialog by remember { mutableStateOf(false) }
+    var historyDialog by remember { mutableStateOf(false) }
     var aboutOpen by remember { mutableStateOf(false) }
     var themesOpen by remember { mutableStateOf(false) }
+    var languageOpen by remember { mutableStateOf(false) }
     val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
     Column(modifier.verticalScroll(rememberScrollState())) {
+        SettingsGroup(tr("Общее")) {
+            ListItem(
+                headlineContent = { Text(tr("Язык приложения")) },
+                supportingContent = { Text(tr(when (language) { "ru" -> "Русский"; "en" -> "Английский"; else -> "Как в системе" })) },
+                modifier = Modifier.clickable { languageOpen = true }
+            )
+            if (languageOpen) {
+                AlertDialog(
+                    onDismissRequest = { languageOpen = false },
+                    title = { Text(tr("Язык приложения")) },
+                    text = {
+                        Column {
+                            listOf("system" to tr("Как в системе"), "ru" to "Русский", "en" to "English").forEach { (id, label) ->
+                                TextButton(onClick = { onSetLanguage(id); languageOpen = false }, modifier = Modifier.fillMaxWidth()) {
+                                    Text(if (language == id) "✓  $label" else label)
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = { TextButton(onClick = { languageOpen = false }) { Text(tr("Закрыть")) } }
+                )
+            }
+        }
         SettingsGroup(tr("Оформление")) {
             ListItem(
                 headlineContent = { Text(tr("Тёмная тема")) },
                 trailingContent = { Switch(checked = dark, onCheckedChange = { onToggleTheme() }) }
             )
+            ListItem(
+                headlineContent = { Text(tr("Динамичные темы")) },
+                supportingContent = { Text(tr("Палитры плавно сменяют друг друга, примерно раз в 45 секунд")) },
+                trailingContent = { androidx.compose.material3.Switch(checked = dynamicThemes, onCheckedChange = onSetDynamicThemes) }
+            )
             OutlinedButton(
                 onClick = { themesOpen = true },
+                enabled = !dynamicThemes,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
             ) {
-                Text("Тема оформления: ${AppTheme.byId(theme).title}")
+                Text(if (dynamicThemes) tr("Тема оформления: динамичная") else tr("Тема оформления: {0}", AppTheme.byId(theme).title))
             }
             if (themesOpen) {
                 AlertDialog(
@@ -115,7 +151,7 @@ fun SettingsTab(
                             Modifier.verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            AppTheme.values().toList().chunked(2).forEach { rowThemes ->
+                            AppTheme.values().filter { it != AppTheme.DYNAMIC }.chunked(2).forEach { rowThemes ->
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                     rowThemes.forEach { t ->
                                         ThemeCard(t, selected = AppTheme.byId(theme) == t, dark = dark, modifier = Modifier.weight(1f)) {
@@ -134,13 +170,13 @@ fun SettingsTab(
         }
         SettingsGroup(tr("Музыка")) {
             ListItem(
-                headlineContent = { Text("Добавить треки с устройства…") },
-                supportingContent = { Text("Один или несколько файлов: mp3, m4a, flac, ogg, wav… Обложка и исполнитель берутся из тегов") },
+                headlineContent = { Text(tr("Добавить треки с устройства…")) },
+                supportingContent = { Text(tr("Один или несколько файлов: mp3, m4a, flac, ogg, wav… Обложка и исполнитель берутся из тегов")) },
                 modifier = Modifier.clickable(onClick = onAddTracks)
             )
             ListItem(
-                headlineContent = { Text("Копировать в папку «Музыка»") },
-                supportingContent = { Text("Скачанные треки появятся в плеере телефона (Android 10+)") },
+                headlineContent = { Text(tr("Копировать в папку «Музыка»")) },
+                supportingContent = { Text(tr("Скачанные треки появятся в плеере телефона (Android 10+)")) },
                 trailingContent = { Switch(checked = copyToMusic, onCheckedChange = onCopyToMusic) }
             )
         }
@@ -150,7 +186,7 @@ fun SettingsTab(
         SettingsGroup(tr("Перенос библиотеки")) {
             Expandable(tr("Экспорт"), exporting || exportMessage != null) {
                 Text(
-                    "Треков: $trackCount · ${formatSize(totalBytes)}",
+                    tr("Треков: {0} · {1}", trackCount, formatSize(totalBytes)),
                     fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp)
@@ -159,21 +195,21 @@ fun SettingsTab(
                 val canExport = trackCount > 0 && !exporting
                 ExportButton(
                     Icons.Rounded.Archive, "ZIP",
-                    "Всё в одном архиве: треки, обложки, авторы, настройки, плейлисты и история", canExport
+                    tr("Всё в одном архиве: треки, обложки, авторы, настройки, плейлисты и история"), canExport
                 ) { onExport(ExportFormat.ZIP) }
                 ExportButton(
                     Icons.Rounded.Code, "JSON",
-                    "Список треков со ссылками и плейлистами (без аудио)", canExport
+                    tr("Список треков со ссылками и плейлистами (без аудио)"), canExport
                 ) { onExport(ExportFormat.JSON) }
                 ExportButton(
                     Icons.Rounded.TableChart, "CSV",
-                    "Таблица для Excel / Google Таблиц", canExport
+                    tr("Таблица для Excel / Google Таблиц"), canExport
                 ) { onExport(ExportFormat.CSV) }
                 if (exporting) {
                     Spacer(Modifier.height(8.dp))
                     LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 20.dp))
                     Text(
-                        "Экспорт… для ZIP с большой библиотекой это может занять время",
+                        tr("Экспорт… для ZIP с большой библиотекой это может занять время"),
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
@@ -191,13 +227,13 @@ fun SettingsTab(
             }
             Expandable(tr("Импорт"), importMessage != null) {
                 ExportButton(
-                    Icons.Rounded.Archive, "Импортировать ZIP",
-                    "Архив, созданный экспортом: вместе с треками вернутся настройки, плейлисты и история. Существующие треки не заменяются",
+                    Icons.Rounded.Archive, tr("Импортировать ZIP"),
+                    tr("Архив, созданный экспортом: вместе с треками вернутся настройки, плейлисты и история. Существующие треки не заменяются"),
                     !exporting, onImportZip
                 )
                 ExportButton(
                     Icons.Rounded.Link, tr("Плейлист / канал / файл"),
-                    "Ссылка (YouTube, Яндекс Музыка, Spotify, SoundCloud…) или файл M3U / JSON / CSV / TXT",
+                    tr("Ссылка (YouTube, Яндекс Музыка, Spotify, SoundCloud…) или файл M3U / JSON / CSV / TXT"),
                     !exporting, onImportCollection
                 )
                 importMessage?.let {
@@ -212,6 +248,7 @@ fun SettingsTab(
             }
         }
         SettingsGroup(tr("О приложении")) {
+            UpdateRow()
             ListItem(
                 headlineContent = { Text("${AppInfo.NAME} ${AppInfo.VERSION}") },
                 supportingContent = { Text(tr("Что нового, сведения, компоненты и лицензии")) },
@@ -225,8 +262,13 @@ fun SettingsTab(
         }
         SettingsGroup(tr("Сброс")) {
             ListItem(
-                headlineContent = { Text("Отмечено в списках: $markedCount") },
-                supportingContent = { Text("Сами файлы не удаляются, сбрасываются только галочки в поиске и плейлистах") },
+                headlineContent = { Text(tr("Очистить историю")) },
+                supportingContent = { Text(tr("Будет удалён список прослушиваний. Сами треки останутся.")) },
+                modifier = Modifier.clickable(enabled = historyCount > 0) { historyDialog = true }
+            )
+            ListItem(
+                headlineContent = { Text(tr("Отмечено в списках: {0}", markedCount)) },
+                supportingContent = { Text(tr("Сами файлы не удаляются, сбрасываются только галочки в поиске и плейлистах")) },
                 trailingContent = {
                     IconButtonWithIcon(enabled = markedCount > 0, onClick = onClearMarks)
                 }
@@ -242,23 +284,38 @@ fun SettingsTab(
 
     if (aboutOpen) AboutDialog(onDismiss = { aboutOpen = false })
 
+    if (historyDialog) {
+        AlertDialog(
+            onDismissRequest = { historyDialog = false },
+            title = { Text(tr("Очистить историю?")) },
+            text = { Text(tr("Будет удалён список прослушиваний. Сами треки останутся.")) },
+            confirmButton = {
+                TextButton(onClick = {
+                    onClearHistory()
+                    historyDialog = false
+                }) { Text(tr("Очистить")) }
+            },
+            dismissButton = { TextButton(onClick = { historyDialog = false }) { Text(tr("Отмена")) } }
+        )
+    }
+
     if (resetDialog) {
         var wipe by remember { mutableStateOf(false) }
         var typed by remember { mutableStateOf("") }
-        val word = "СБРОС"
+        val word = tr("СБРОС")
         AlertDialog(
             onDismissRequest = { resetDialog = false },
             title = { Text(tr("Сбросить всё?")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Вернутся настройки по умолчанию, пропадут плейлисты, история, отметки «скачано» и запомненный трек. Это нельзя отменить.")
+                    Text(tr("Вернутся настройки по умолчанию, пропадут плейлисты, история, отметки «скачано» и запомненный трек. Это нельзя отменить."))
                     Row(
                         Modifier.fillMaxWidth().clickable { wipe = !wipe },
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Checkbox(checked = wipe, onCheckedChange = { wipe = it })
                         Text(
-                            if (trackCount > 0) "Ещё и удалить все треки ($trackCount, ${formatSize(totalBytes)})"
+                            if (trackCount > 0) tr("Ещё и удалить все треки ({0}, {1})", trackCount, formatSize(totalBytes))
                             else tr("Ещё и удалить все треки"),
                             color = if (wipe) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
                         )
@@ -266,7 +323,7 @@ fun SettingsTab(
                     OutlinedTextField(
                         value = typed,
                         onValueChange = { typed = it },
-                        label = { Text("Для подтверждения введите $word") },
+                        label = { Text(tr("Для подтверждения введите {0}", word)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -298,7 +355,10 @@ private fun IconButtonWithIcon(enabled: Boolean, onClick: () -> Unit) {
 /** Карточка выбора темы: миниатюра в цветах темы (фон, плашка играющего трека, три акцента), название, описание. */
 @Composable
 private fun ThemeCard(theme: AppTheme, selected: Boolean, dark: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val scheme = appColorScheme(theme, dark, androidx.compose.ui.platform.LocalContext.current)
+    // у «Динамичной» миниатюра сама перетекает из палитры в палитру
+    val preview = rememberDynamicTheme(theme == AppTheme.DYNAMIC, 3_000L)
+    val scheme = if (theme == AppTheme.DYNAMIC) animatedScheme(appColorScheme(preview, dark, androidx.compose.ui.platform.LocalContext.current), 1_400)
+        else appColorScheme(theme, dark, androidx.compose.ui.platform.LocalContext.current)
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
     val line = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
     Column(

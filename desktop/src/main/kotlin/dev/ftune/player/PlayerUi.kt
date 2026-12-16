@@ -277,22 +277,22 @@ fun MiniPlayer(
                         info(Modifier.weight(1f).padding(end = 8.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             IconButton(onClick = onToggleShuffle) {
-                                MorphIcon(Icons.Rounded.Shuffle, "Случайный порядок", Modifier.size(22.dp).popOnChange(shuffle), tint = if (shuffle) active else idle)
+                                MorphIcon(Icons.Rounded.Shuffle, tr("Случайный порядок"), Modifier.size(22.dp).popOnChange(shuffle), tint = if (shuffle) active else idle)
                             }
                             IconButton(onClick = { prevPresses++; player.seekToPreviousMediaItem() }) {
-                                SkipIcon(Icons.Rounded.SkipPrevious, "Назад", prevPresses, -1, 30.dp)
+                                SkipIcon(Icons.Rounded.SkipPrevious, tr("Назад"), prevPresses, -1, 30.dp)
                             }
                             playBtn()
                             IconButton(onClick = { nextPresses++; player.seekToNextMediaItem() }) {
-                                SkipIcon(Icons.Rounded.SkipNext, "Вперёд", nextPresses, 1, 30.dp)
+                                SkipIcon(Icons.Rounded.SkipNext, tr("Вперёд"), nextPresses, 1, 30.dp)
                             }
                             IconButton(onClick = onCycleRepeat) {
                                 MorphIcon(
                                     if (repeatMode == REPEAT_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
                                     when (repeatMode) {
-                                        REPEAT_ONE -> "Повтор: один трек"
-                                        REPEAT_ALL -> "Повтор: весь список"
-                                        else -> "Повтор выключен"
+                                        REPEAT_ONE -> tr("Повтор: один трек")
+                                        REPEAT_ALL -> tr("Повтор: весь список")
+                                        else -> tr("Повтор выключен")
                                     },
                                     Modifier.size(22.dp).popOnChange(repeatMode),
                                     tint = if (repeatMode != REPEAT_OFF) active else idle
@@ -319,11 +319,11 @@ fun MiniPlayer(
                     ) {
                         info(Modifier.weight(1f))
                         IconButton(onClick = { prevPresses++; player.seekToPreviousMediaItem() }) {
-                            SkipIcon(Icons.Rounded.SkipPrevious, "Назад", prevPresses, -1, 28.dp)
+                            SkipIcon(Icons.Rounded.SkipPrevious, tr("Назад"), prevPresses, -1, 28.dp)
                         }
                         playBtn()
                         IconButton(onClick = { nextPresses++; player.seekToNextMediaItem() }) {
-                            SkipIcon(Icons.Rounded.SkipNext, "Вперёд", nextPresses, 1, 28.dp)
+                            SkipIcon(Icons.Rounded.SkipNext, tr("Вперёд"), nextPresses, 1, 28.dp)
                         }
                     }
                 }
@@ -426,8 +426,17 @@ fun FullPlayer(
     val pulse = remember { mutableFloatStateOf(0f) }
     val detector = remember(player) { BeatDetector() }
     val windowActive = WindowActivity.active
-    LaunchedEffect(player, isPlaying, windowActive) {
-        if (!windowActive) {
+    // смена трека / пауза / возобновление: детектор прогревается заново, иначе старт даёт серию ложных вспышек
+    val pulseOn = Pulse.enabled
+    var pulseTick by remember { mutableIntStateOf(0) }
+    DisposableEffect(Unit) {
+        val l: () -> Unit = { pulseTick++ }
+        Pulse.listeners += l
+        onDispose { Pulse.listeners -= l }
+    }
+    LaunchedEffect(player, isPlaying, windowActive, track?.file, pulseTick) {
+        detector.reset()
+        if (!windowActive || !Pulse.enabled) {
             pulse.floatValue = 0f
             return@LaunchedEffect
         }
@@ -548,7 +557,7 @@ fun FullPlayer(
 
             Column(appear.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
-                track?.title ?: "Ничего не играет",
+                track?.title ?: tr("Ничего не играет"),
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
                 maxLines = 2,
@@ -595,13 +604,13 @@ fun FullPlayer(
             ) {
                 IconButton(onClick = onToggleShuffle) {
                     MorphIcon(
-                        Icons.Rounded.Shuffle, "Случайный порядок", Modifier.popOnChange(shuffle),
+                        Icons.Rounded.Shuffle, tr("Случайный порядок"), Modifier.popOnChange(shuffle),
                         tint = if (shuffle) MaterialTheme.colorScheme.primary
                         else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 IconButton(onClick = { prevPresses++; player.seekToPreviousMediaItem() }) {
-                    SkipIcon(Icons.Rounded.SkipPrevious, "Назад", prevPresses, -1, 36.dp)
+                    SkipIcon(Icons.Rounded.SkipPrevious, tr("Назад"), prevPresses, -1, 36.dp)
                 }
                 FilledIconButton(
                     onClick = { player.togglePlayPause() },
@@ -610,15 +619,15 @@ fun FullPlayer(
                     PlayPauseIcon(isPlaying, 40.dp)
                 }
                 IconButton(onClick = { nextPresses++; player.seekToNextMediaItem() }) {
-                    SkipIcon(Icons.Rounded.SkipNext, "Вперёд", nextPresses, 1, 36.dp)
+                    SkipIcon(Icons.Rounded.SkipNext, tr("Вперёд"), nextPresses, 1, 36.dp)
                 }
                 IconButton(onClick = onCycleRepeat) {
                     MorphIcon(
                         if (repeatMode == REPEAT_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
                         when (repeatMode) {
-                            REPEAT_ONE -> "Повтор: один трек"
-                            REPEAT_ALL -> "Повтор: весь список"
-                            else -> "Повтор выключен"
+                            REPEAT_ONE -> tr("Повтор: один трек")
+                            REPEAT_ALL -> tr("Повтор: весь список")
+                            else -> tr("Повтор выключен")
                         },
                         modifier = Modifier.popOnChange(repeatMode),
                         tint = if (repeatMode != REPEAT_OFF) MaterialTheme.colorScheme.primary
@@ -628,10 +637,10 @@ fun FullPlayer(
             }
             Text(
                 when (repeatMode) {
-                    REPEAT_ONE -> "Повтор: один трек"
-                    REPEAT_ALL -> "Повтор: весь список"
-                    else -> "Повтор выключен"
-                } + if (shuffle) " · случайный порядок" else "",
+                    REPEAT_ONE -> tr("Повтор: один трек")
+                    REPEAT_ALL -> tr("Повтор: весь список")
+                    else -> tr("Повтор выключен")
+                } + if (shuffle) tr(" · случайный порядок") else "",
                 fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp)

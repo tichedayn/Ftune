@@ -1,5 +1,8 @@
 name: Android release
 
+# Запуск: git tag v1.0.3 && git push origin v1.0.3 (или вручную: Actions -> Android release -> Run workflow)
+# Секреты репозитория (Settings -> Secrets and variables -> Actions): KEYSTORE_BASE64, STORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD.
+# Как их создать — docs/RELEASE_RU.md.
 on:
   push:
     tags: ['v*']
@@ -21,12 +24,26 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
+
       - name: Restore signing key
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
-          test -n "$KEYSTORE_BASE64" || { echo "Secret KEYSTORE_BASE64 is missing"; exit 1; }
-          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/ftune.keystore"
+          test -n "$KEYSTORE_BASE64" || { echo "::error::Секрет KEYSTORE_BASE64 не задан (см. docs/RELEASE_RU.md)"; exit 1; }
+          # переводы строк и пробелы внутри секрета ломают декодирование — убираем их
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > "$RUNNER_TEMP/ftune.keystore"
+          test -s "$RUNNER_TEMP/ftune.keystore" || { echo "::error::Из KEYSTORE_BASE64 получился пустой файл"; exit 1; }
+
+      - name: Check keystore
+        env:
+          FTUNE_STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          FTUNE_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          # Отпечаток должен быть одним и тем же в каждом релизе, иначе Android не станет обновлять приложение
+          keytool -list -keystore "$RUNNER_TEMP/ftune.keystore" \
+            -storepass "$FTUNE_STORE_PASSWORD" -alias "$FTUNE_KEY_ALIAS" \
+            || { echo "::error::Не открывается хранилище ключей: проверьте STORE_PASSWORD, KEY_ALIAS и KEYSTORE_BASE64"; exit 1; }
+
       - name: Build signed APK
         env:
           FTUNE_KEYSTORE: ${{ runner.temp }}/ftune.keystore
@@ -34,6 +51,19 @@ jobs:
           FTUNE_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           FTUNE_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: bash ./gradlew assembleRelease --no-daemon
+
+      - name: Verify APK
+        run: |
+          APK=$(ls app/build/outputs/apk/release/*.apk | head -n1)
+          echo "APK: $APK"
+          case "$APK" in *unsigned*) echo "::error::APK не подписан"; exit 1;; esac
+          SIZE=$(stat -c%s "$APK")
+          echo "Размер: $SIZE байт"
+          # нормальная сборка — десятки мегабайт; несколько МБ означают, что из неё вырезано лишнее
+          test "$SIZE" -gt 8000000 || { echo "::error::APK подозрительно мал ($SIZE байт), сборка сломана"; exit 1; }
+          BT=$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n1)
+          "$ANDROID_HOME/build-tools/$BT/apksigner" verify --print-certs "$APK"
+
       - uses: actions/upload-artifact@v4
         with:
           name: ftune-android

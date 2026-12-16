@@ -10,13 +10,13 @@ import java.io.File
 data class AddResult(val bases: List<String>, val withCover: Int, val skipped: Int, val failed: Int) {
     fun summary(): String {
         if (bases.isEmpty()) {
-            return if (skipped > 0 && failed == 0) "Эти файлы не поддерживаются. Подходят: ${AUDIO_EXT.sorted().joinToString(", ")}"
-            else "Не удалось добавить треки"
+            return if (skipped > 0 && failed == 0) tr("Эти файлы не поддерживаются. Подходят: {0}", AUDIO_EXT.sorted().joinToString(", "))
+            else tr("Не удалось добавить треки")
         }
-        val sb = StringBuilder(if (bases.size == 1) "Добавлен трек: ${bases[0]}" else "Добавлено треков: ${bases.size}")
-        if (withCover > 0 && bases.size > 1) sb.append(" (обложек: $withCover)")
-        if (skipped > 0) sb.append(" · пропущено неподдерживаемых: $skipped")
-        if (failed > 0) sb.append(" · с ошибкой: $failed")
+        val sb = StringBuilder(if (bases.size == 1) tr("Добавлен трек: {0}", bases[0]) else tr("Добавлено треков: {0}", bases.size))
+        if (withCover > 0 && bases.size > 1) sb.append(tr(" (обложек: {0})", withCover))
+        if (skipped > 0) sb.append(tr(" · пропущено неподдерживаемых: {0}", skipped))
+        if (failed > 0) sb.append(tr(" · с ошибкой: {0}", failed))
         return sb.toString()
     }
 }

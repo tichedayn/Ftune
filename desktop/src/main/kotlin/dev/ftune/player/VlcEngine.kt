@@ -20,7 +20,14 @@ class VlcEngine : AudioEngine {
     private val mpLazy = lazy {
         factoryLazy.value?.mediaPlayers()?.newMediaPlayer()?.also { p ->
             p.events().addMediaPlayerEventListener(object : MediaPlayerEventAdapter() {
-                override fun playing(mediaPlayer: MediaPlayer) { listener?.onPlaying(this@VlcEngine) }
+                override fun playing(mediaPlayer: MediaPlayer) {
+                    pushVolume(mediaPlayer) // выход звука уже создан — иначе VLC играет с уровнем прошлого трека
+                    listener?.onPlaying(this@VlcEngine)
+                }
+                override fun buffering(mediaPlayer: MediaPlayer, newCache: Float) { if (newCache >= 100f) pushVolume(mediaPlayer) }
+                override fun timeChanged(mediaPlayer: MediaPlayer, newTime: Long) {
+                    if (newTime < 2000L) pushVolume(mediaPlayer)
+                }
                 override fun paused(mediaPlayer: MediaPlayer) { listener?.onPaused(this@VlcEngine) }
                 override fun finished(mediaPlayer: MediaPlayer) { listener?.onFinished(this@VlcEngine) }
                 override fun error(mediaPlayer: MediaPlayer) { listener?.onError(this@VlcEngine) }
@@ -41,14 +48,25 @@ class VlcEngine : AudioEngine {
         // file:///… — безопасно для кириллицы и символов # % ? в названиях
         val mrl = file.toPath().toUri().toASCIIString()
         if (autoPlay) p.media().play(mrl) else p.media().prepare(mrl)
+        pushVolume(p)
     }
 
     override fun resume() { try { mp?.controls()?.play() } catch (_: Throwable) {} }
     override fun pause() { try { mp?.controls()?.setPause(true) } catch (_: Throwable) {} }
     override fun stop() { if (mpLazy.isInitialized()) try { mp?.controls()?.stop() } catch (_: Throwable) {} }
     override fun seek(ms: Long) { try { mp?.controls()?.setTime(ms.coerceAtLeast(0L)) } catch (_: Throwable) {} }
+    @Volatile private var volume = 100
+
+    private fun pushVolume(p: MediaPlayer) {
+        try {
+            p.audio().isMute = false
+            if (p.audio().volume() != volume) p.audio().setVolume(volume)
+        } catch (_: Throwable) {}
+    }
+
     override fun setVolume(v: Int) {
-        if (mpLazy.isInitialized()) try { mp?.audio()?.setVolume(v.coerceIn(0, 100)) } catch (_: Throwable) {}
+        volume = v.coerceIn(0, 100)
+        if (mpLazy.isInitialized()) try { mp?.let { pushVolume(it) } } catch (_: Throwable) {}
     }
 
     override fun release() {

@@ -101,7 +101,7 @@ fun VolumeButton(state: VolumeState, tint: Color = LocalContentColor.current) {
     val gap = with(androidx.compose.ui.platform.LocalDensity.current) { 4.dp.roundToPx() }
     Box {
         IconButton(onClick = { open = !open }) {
-            MorphIcon(volumeIcon(state.value), "Громкость", Modifier.size(22.dp), tint = tint)
+            MorphIcon(volumeIcon(state.value), tr("Громкость"), Modifier.size(22.dp), tint = tint)
         }
         if (visible.currentState || visible.targetState) {
             Popup(
@@ -130,7 +130,7 @@ fun VolumeButton(state: VolumeState, tint: Color = LocalContentColor.current) {
                             IconButton(onClick = { state.toggleMute() }) {
                                 MorphIcon(
                                     volumeIcon(state.value),
-                                    if (state.value == 0) "Включить звук" else "Выключить звук",
+                                    if (state.value == 0) tr("Включить звук") else tr("Выключить звук"),
                                     Modifier.size(22.dp),
                                     tint = if (state.value == 0) MaterialTheme.colorScheme.primary
                                     else MaterialTheme.colorScheme.onSurfaceVariant

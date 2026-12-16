@@ -22,10 +22,13 @@ import java.util.logging.Logger
 import java.awt.event.KeyEvent as AwtKeyEvent
 
 /** Действия, на которые можно повесить сочетание клавиш. По умолчанию ничего не назначено — нечему конфликтовать с Windows. */
-enum class HotkeyAction(val id: String, val label: String, val defWindow: String, val defGlobal: String) {
+enum class HotkeyAction(val id: String, private val key: String, val defWindow: String, val defGlobal: String) {
     PLAY_PAUSE("play_pause", "Пауза", "", ""),
     NEXT("next", "Следующий", "", ""),
-    PREV("prev", "Предыдущий", "", "")
+    PREV("prev", "Предыдущий", "", "");
+
+    /** Подпись на текущем языке: переводится при показе, а не один раз при запуске. */
+    val label: String get() = tr(key)
 }
 
 /** WINDOW — работает, пока приложение в фокусе; GLOBAL — даже при свёрнутом окне. */
@@ -58,7 +61,7 @@ object KeyTable {
         for (c in 'A'..'Z') add("$c", "$c", "VK_$c", "VC_$c")
         for (d in 0..9) add("$d", "$d", "VK_$d", "VC_$d")
         for (n in 1..24) add("F$n", "F$n", "VK_F$n", "VC_F$n")
-        add("SPACE", "Пробел", "VK_SPACE", "VC_SPACE")
+        add("SPACE", tr("Пробел"), "VK_SPACE", "VC_SPACE")
         add("TAB", "Tab", "VK_TAB", "VC_TAB")
         add("ENTER", "Enter", "VK_ENTER", "VC_ENTER")
         add("LEFT", "←", "VK_LEFT", "VC_LEFT")
@@ -287,9 +290,9 @@ object Hotkeys {
     private fun offer(scope: HotkeyScope, chord: Chord) {
         when {
             scope == HotkeyScope.GLOBAL && chord.key.vc < 0 ->
-                deliver(Capture.Bad("Эту клавишу нельзя назначить на «Везде» — выберите другую"))
+                deliver(Capture.Bad(tr("Эту клавишу нельзя назначить на «Везде» — выберите другую")))
             scope == HotkeyScope.WINDOW && chord.key.vk < 0 ->
-                deliver(Capture.Bad("Эту клавишу нельзя назначить «В окне»"))
+                deliver(Capture.Bad(tr("Эту клавишу нельзя назначить «В окне»")))
             else -> deliver(Capture.Picked(chord))
         }
     }
@@ -333,7 +336,7 @@ object Hotkeys {
                 AwtKeyEvent.VK_WINDOWS, AwtKeyEvent.VK_ALT_GRAPH, AwtKeyEvent.VK_CAPS_LOCK -> {} // ждём основную клавишу
                 else -> {
                     val def = KeyTable.byVk(code)
-                    if (def == null) deliver(Capture.Bad("Эту клавишу нельзя"))
+                    if (def == null) deliver(Capture.Bad(tr("Эту клавишу нельзя")))
                     else offer(scope, Chord(e.isControlDown, e.isAltDown, e.isShiftDown, e.isMetaDown, def))
                 }
             }
@@ -415,7 +418,7 @@ object Hotkeys {
             NativeKeyEvent.VC_ALT, NativeKeyEvent.VC_META -> {}
             else -> {
                 val def = KeyTable.byVc(code)
-                if (def == null) deliver(Capture.Bad("Эту клавишу нельзя"))
+                if (def == null) deliver(Capture.Bad(tr("Эту клавишу нельзя")))
                 else offer(HotkeyScope.GLOBAL, nativeChord(def, m))
             }
         }

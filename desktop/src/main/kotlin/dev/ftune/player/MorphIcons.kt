@@ -29,7 +29,7 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun PlayPauseIcon(isPlaying: Boolean, size: Dp, tint: Color = LocalContentColor.current) {
     val t by animateFloatAsState(if (isPlaying) 1f else 0f, tween(320, easing = FastOutSlowInEasing))
-    val label = if (isPlaying) "Пауза" else "Играть"
+    val label = if (isPlaying) tr("Пауза") else tr("Играть")
     Canvas(Modifier.size(size).semantics { contentDescription = label }) {
         val unit = this.size.minDimension / 24f
         // Обе половинки лежат в ОДНОМ контуре и рисуются за один проход, а в «играть» заходят друг на друга:

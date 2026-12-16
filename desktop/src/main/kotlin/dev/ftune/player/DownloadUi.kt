@@ -76,12 +76,12 @@ fun StatusSlot(status: RowStatus, selected: Boolean, onToggle: () -> Unit, enabl
         ) { shown ->
         when (shown) {
             RowStatus.DONE -> Icon(
-                Icons.Rounded.CheckCircle, "Скачано",
+                Icons.Rounded.CheckCircle, tr("Скачано"),
                 tint = MaterialTheme.colorScheme.primary
             )
             RowStatus.ACTIVE -> CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
             RowStatus.QUEUED -> Icon(
-                Icons.Rounded.Schedule, "В очереди",
+                Icons.Rounded.Schedule, tr("В очереди"),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
             RowStatus.FAILED -> Checkbox(
@@ -111,13 +111,13 @@ fun SelectionBar(count: Int, onDownload: () -> Unit, onClear: () -> Unit) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Выбрано: $count", style = MaterialTheme.typography.titleSmall)
+            Text(tr("Выбрано: {0}", count), style = MaterialTheme.typography.titleSmall)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = onClear) { Text(tr("Сбросить")) }
                 Button(onClick = onDownload) {
                     Icon(Icons.Rounded.Download, null)
                     Spacer(Modifier.width(8.dp))
-                    Text("Скачать ($count)")
+                    Text(tr("Скачать ({0})", count))
                 }
             }
         }
@@ -152,8 +152,8 @@ fun downloadWithFallback(
         }
         throw Exception(
             (first.message ?: first.toString()) +
-                    if (alternatives.isEmpty()) " (замену найти не удалось)"
-                    else " (${alternatives.size} замен тоже не скачались)"
+                    if (alternatives.isEmpty()) tr(" (замену найти не удалось)")
+                    else tr(" ({0} замен тоже не скачались)", alternatives.size)
         )
     }
 }

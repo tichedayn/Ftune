@@ -31,13 +31,13 @@ fun saveCoverAsJpeg(src: File, dst: File) {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeFile(src.absolutePath, bounds)
     if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
-        throw IllegalArgumentException("Не удалось прочитать изображение (нужен JPG, PNG, WebP или BMP)")
+        throw IllegalArgumentException(tr("Не удалось прочитать изображение (нужен JPG, PNG, WebP или BMP)"))
     }
     var sample = 1
     while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 1000) sample *= 2
     val img = BitmapFactory.decodeFile(
         src.absolutePath, BitmapFactory.Options().apply { inSampleSize = sample }
-    ) ?: throw IllegalArgumentException("Не удалось прочитать изображение (нужен JPG, PNG, WebP или BMP)")
+    ) ?: throw IllegalArgumentException(tr("Не удалось прочитать изображение (нужен JPG, PNG, WebP или BMP)"))
     val scale = minOf(1f, 1000f / maxOf(img.width, img.height))
     val w = maxOf(1, (img.width * scale).toInt())
     val h = maxOf(1, (img.height * scale).toInt())
@@ -52,11 +52,11 @@ fun saveCoverAsJpeg(src: File, dst: File) {
     val tmp = File(dst.path + ".tmp")
     tmp.outputStream().use { out ->
         if (!flat.compress(Bitmap.CompressFormat.JPEG, 90, out)) {
-            throw IllegalStateException("Не удалось сохранить обложку")
+            throw IllegalStateException(tr("Не удалось сохранить обложку"))
         }
     }
     if (dst.exists()) dst.delete()
-    if (!tmp.renameTo(dst)) throw IllegalStateException("Не удалось сохранить обложку")
+    if (!tmp.renameTo(dst)) throw IllegalStateException(tr("Не удалось сохранить обложку"))
 }
 
 /** Копирует выбранную картинку (content://) во временный файл, чтобы её можно было прочитать как File. */
@@ -85,17 +85,17 @@ fun applyTrackEdit(
 ): String? {
     val oldBase = t.file.nameWithoutExtension
     val newBase = sanitizeTrackName(rawTitle)
-    if (newBase.isBlank()) return "Название не может быть пустым"
+    if (newBase.isBlank()) return tr("Название не может быть пустым")
     val ext = t.file.extension
     var base = oldBase
     try {
         if (newBase != oldBase) {
             val sameNameDifferentCase = newBase.equals(oldBase, ignoreCase = true)
             if (!sameNameDifferentCase && AUDIO_EXT.any { File(dir, "$newBase.$it").exists() }) {
-                return "Трек с названием «$newBase» уже есть в библиотеке"
+                return tr("Трек с названием «{0}» уже есть в библиотеке", newBase)
             }
             val target = File(dir, "$newBase.$ext")
-            if (!t.file.renameTo(target)) return "Не удалось переименовать файл"
+            if (!t.file.renameTo(target)) return tr("Не удалось переименовать файл")
             File(dir, "$oldBase.jpg").takeIf { it.exists() }?.renameTo(File(dir, "$newBase.jpg"))
             File(dir, "$oldBase.txt").takeIf { it.exists() }?.renameTo(File(dir, "$newBase.txt"))
             store.renameTrack(oldBase, newBase)
@@ -137,7 +137,7 @@ fun EditTrackDialog(
                 )
                 if (isCurrent) {
                     Text(
-                        "Название нельзя менять, пока трек играет. Исполнителя можно.",
+                        tr("Название нельзя менять, пока трек играет. Исполнителя можно."),
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
