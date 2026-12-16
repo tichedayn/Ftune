@@ -27,7 +27,7 @@ Ready-made builds are on the [Releases](../../releases) page.
 
 Version history: [GLOBALCHANGES.md](GLOBALCHANGES.md).
 
-## Build
+[## Site https://tichedayn.github.io/Ftune
 
 ### Desktop (JDK 17–21)
 ```bash
