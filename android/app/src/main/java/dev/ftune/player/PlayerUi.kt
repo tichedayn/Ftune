@@ -218,8 +218,50 @@ fun MiniPlayer(player: Player, track: Track, isPlaying: Boolean, onOpen: () -> U
  * чтобы текст и кнопки читались. При смене трека фон плавно перетекает. Без обложки — обычный фон.
  * Размытие работает на Android 12+; на более старых версиях показывается просто обычный фон.
  */
+/** Длинная сторона уменьшенной копии обложки, на которой считается размытие. */
+private const val BLUR_SIZE = 32
+
+/** При быстром переключении треков размытие считается только для последнего, после этой паузы. */
+private const val BLUR_DEBOUNCE_MS = 150L
+
+/** Готовые размытые фоны недавних треков: возврат к ним мгновенный. */
+private val blurCache = object : LinkedHashMap<String, ImageBitmap>(16, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>?): Boolean = size > 16
+}
+
+private fun blurKey(cover: File): String = "${cover.absolutePath}:${cover.lastModified()}"
+
+/** Размытый фон для обложки: из памяти, иначе считается и кладётся в память. Вызывать не на UI-потоке. */
+private fun blurFor(cover: File): ImageBitmap? {
+    val key = blurKey(cover)
+    synchronized(blurCache) { blurCache[key] }?.let { return it }
+    val bmp = softBlurredCover(cover) ?: return null
+    synchronized(blurCache) { blurCache[key] = bmp }
+    return bmp
+}
+
+/** Заранее готовит размытие для следующего трека очереди, пока играет текущий. */
+@Composable
+private fun PreloadNextBlur(player: Player, currentId: String?, shuffle: Boolean, repeatMode: Int) {
+    LaunchedEffect(currentId, shuffle, repeatMode) {
+        // не мешаем самому показу текущего трека
+        kotlinx.coroutines.delay(400)
+        // Player у Media3 нужно трогать с главного потока; эффект как раз на нём
+        val idx = player.nextMediaItemIndex
+        if (idx < 0 || idx >= player.mediaItemCount) return@LaunchedEffect
+        val audio = File(player.getMediaItemAt(idx).mediaId)
+        val cover = File(audio.parentFile, audio.nameWithoutExtension + ".jpg")
+        withContext(Dispatchers.IO) {
+            try {
+                if (cover.exists()) blurFor(cover)
+            } catch (_: Throwable) {
+            }
+        }
+    }
+}
+
 /**
- * Размытие делается один раз при смене трека на маленькой копии обложки (~64 px), а на экране эта копия
+ * Размытие делается один раз при смене трека на маленькой копии обложки (~32 px), а на экране эта копия
  * просто растягивается на весь фон со сглаживанием. Так нет ни RenderEffect на весь экран, ни слоёв с масштабом,
  * из-за которых при выезде плеера мог мелькать «кусок» фона; работает и на Android ниже 12.
  */
@@ -228,12 +270,23 @@ private fun softBlurredCover(file: File): ImageBitmap? {
     BitmapFactory.decodeFile(file.absolutePath, bounds)
     val longest = maxOf(bounds.outWidth, bounds.outHeight)
     if (longest <= 0) return null
+    // грубо уменьшаем при декодировании (дёшево по памяти), затем точно до BLUR_SIZE по длинной стороне
     var sample = 1
-    while (longest / (sample * 2) >= 64) sample *= 2
-    val src = BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply { inSampleSize = sample })
+    while (longest / (sample * 2) >= BLUR_SIZE * 2) sample *= 2
+    val decoded = BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply { inSampleSize = sample })
         ?: return null
-    val bmp = src.copy(android.graphics.Bitmap.Config.ARGB_8888, true) ?: return null
-    if (bmp !== src) src.recycle()
+    val scale = BLUR_SIZE.toFloat() / maxOf(decoded.width, decoded.height)
+    val small = if (scale < 1f) {
+        android.graphics.Bitmap.createScaledBitmap(
+            decoded,
+            (decoded.width * scale).toInt().coerceAtLeast(1),
+            (decoded.height * scale).toInt().coerceAtLeast(1),
+            true
+        )
+    } else decoded
+    if (small !== decoded) decoded.recycle()
+    val bmp = small.copy(android.graphics.Bitmap.Config.ARGB_8888, true) ?: return null
+    if (bmp !== small) small.recycle()
     val w = bmp.width
     val h = bmp.height
     val px = IntArray(w * h)
@@ -275,10 +328,27 @@ private fun boxBlurPass(src: IntArray, dst: IntArray, w: Int, h: Int, r: Int, ho
 
 @Composable
 fun BlurredCoverBackground(cover: File?, stamp: Long) {
-    val bmp by produceState<ImageBitmap?>(null, cover?.absolutePath, stamp) {
+    // stamp в ключ не входит: от текста автора картинка не меняется, а меняется lastModified самой обложки
+    val key = cover?.let { blurKey(it) }
+    val first = remember { booleanArrayOf(true) }
+    val bmp by produceState<ImageBitmap?>(key?.let { k -> synchronized(blurCache) { blurCache[k] } }, key) {
+        if (cover == null || key == null) {
+            value = null
+            first[0] = false
+            return@produceState
+        }
+        val hit = synchronized(blurCache) { blurCache[key] }
+        if (hit != null) {
+            value = hit
+            first[0] = false
+            return@produceState
+        }
+        // при быстром листании ждём: если трек успеет смениться, эта задача отменится и ничего не посчитается
+        if (!first[0]) kotlinx.coroutines.delay(BLUR_DEBOUNCE_MS)
+        first[0] = false
         value = withContext(Dispatchers.IO) {
             try {
-                if (cover != null && cover.exists()) softBlurredCover(cover) else null
+                if (cover.exists()) blurFor(cover) else null
             } catch (e: Throwable) {
                 null
             }
@@ -339,6 +409,7 @@ fun FullPlayer(
 
     Surface(Modifier.fillMaxSize()) {
         BlurredCoverBackground(track?.cover, track?.stamp ?: 0L)
+        PreloadNextBlur(player, track?.file?.absolutePath, shuffle, repeatMode)
         Column(
             Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
                 .swipeGestures(onDown = onClose, followDown = true)

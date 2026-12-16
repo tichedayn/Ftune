@@ -130,6 +130,7 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         NewPipe.init(NPDownloader)
+        initAudioFx(this)
     }
 }
 
@@ -501,6 +502,7 @@ fun Screen(
     // Применяет сохранённые настройки к интерфейсу и плееру (после импорта резервной копии)
     val applyStoredSettings: () -> Unit = {
         setAppLanguage(store.language)
+        AudioFx.restore(store.eqEnabled, store.eqGains, store.crossfadeEnabled, store.crossfadeSec)
         copyToMusic = store.copyToMusic
         shuffle = store.shuffle
         queue.applyShuffle(shuffle)

@@ -1,6 +1,6 @@
 name: Android release
 
-# Запуск: git tag v1.0.4 && git push origin v1.0.4 (или вручную: Actions -> Android release -> Run workflow)
+# Запуск: git tag v1.0.5 && git push origin v1.0.5 (или вручную: Actions -> Android release -> Run workflow)
 # Секреты репозитория (Settings -> Secrets and variables -> Actions): KEYSTORE_BASE64, STORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD.
 # Как их создать — README_RU.md.
 on:

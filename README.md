@@ -23,6 +23,7 @@ Ready-made builds are on the [Releases](../../releases) page.
 - Import playlists by link (YouTube, Spotify, SoundCloud, Yandex Music and more) and from M3U, JSON, CSV or TXT files.
 - Add your own tracks and edit their information.
 - Move your whole library as a single ZIP.
+- Equalizer (10 bands, presets) and track crossfade, both switchable in Settings → Sound.
 - Themes, Russian and English languages, update checks.
 
 Version history: [GLOBALCHANGES.md](GLOBALCHANGES.md).

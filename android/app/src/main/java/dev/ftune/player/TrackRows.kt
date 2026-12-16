@@ -1,6 +1,7 @@
 package dev.ftune.player
 
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.animation.core.animateFloat
 import android.Manifest
 import android.app.Application
@@ -222,99 +223,141 @@ fun TrackRow(
         if (isCurrent) scheme.primary.copy(alpha = 0.38f) else androidx.compose.ui.graphics.Color.Transparent,
         androidx.compose.animation.core.tween(250), label = "row-line"
     )
-    Row(
-        Modifier.fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 2.dp)
-            .background(fill, frame)
-            .border(1.5.dp, line, frame)
-            .clip(frame)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(start = 8.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (selectionMode) {
-            Checkbox(checked = checked, onCheckedChange = { onClick() })
-        }
-        Box(Modifier.size(52.dp)) {
-            Cover(track.cover, Modifier.size(52.dp), maxSide = 192)
-            val eqAlpha by androidx.compose.animation.core.animateFloatAsState(
-                if (isCurrent) 1f else 0f, androidx.compose.animation.core.tween(250), label = "eq-alpha"
-            )
-            if (eqAlpha > 0.01f) {
-                EqualizerOverlay(isPlaying, 12.dp, Modifier.size(52.dp).graphicsLayer { alpha = eqAlpha })
+    // Свайп справа налево — «Играть следующим»: строка уезжает влево, за ней проявляется значок
+    val swipeX = remember { androidx.compose.animation.core.Animatable(0f) }
+    val swipeScope = rememberCoroutineScope()
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val swipeLimit = with(androidx.compose.ui.platform.LocalDensity.current) { 120.dp.toPx() }
+    val swipeTrigger = swipeLimit * 0.7f
+    val playNextNow by rememberUpdatedState(onPlayNext)
+    val swipeModifier = if (selectionMode) Modifier else Modifier.pointerInput(Unit) {
+        androidx.compose.foundation.gestures.detectHorizontalDragGestures(
+            onDragEnd = {
+                if (swipeX.value <= -swipeTrigger) {
+                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                    playNextNow()
+                }
+                swipeScope.launch { swipeX.animateTo(0f) }
+            },
+            onDragCancel = { swipeScope.launch { swipeX.animateTo(0f) } },
+            onHorizontalDrag = { change, dragAmount ->
+                change.consume()
+                swipeScope.launch { swipeX.snapTo((swipeX.value + dragAmount).coerceIn(-swipeLimit, 0f)) }
             }
-        }
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                track.title,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
-                color = if (isCurrent) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.onSurface
-            )
-            if (track.artist.isNotEmpty()) {
-                Text(
-                    track.artist,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+    Box(Modifier.fillMaxWidth().then(swipeModifier)) {
+        val progress = (-swipeX.value / swipeTrigger).coerceIn(0f, 1f)
+        if (progress > 0f) {
+            Box(
+                Modifier.matchParentSize()
+                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                    .clip(frame)
+                    .background(scheme.primary.copy(alpha = 0.16f * progress)),
+                contentAlignment = Alignment.CenterEnd
+            ) {
+                Icon(
+                    Icons.Rounded.SkipNext, null,
+                    tint = scheme.primary.copy(alpha = progress),
+                    modifier = Modifier.padding(end = 24.dp).size(28.dp)
                 )
             }
         }
-        if (!selectionMode) {
-            Box {
-                val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
-                IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, tr("Меню")) }
-                if (menu) {
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        DropdownMenuItem(
-                            text = { Text(tr("Играть следующим")) },
-                            leadingIcon = { Icon(Icons.Rounded.SkipNext, null) },
-                            onClick = {
-                                menu = false
-                                onPlayNext()
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text(tr("В плейлист…")) },
-                            leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, null) },
-                            onClick = {
-                                menu = false
-                                onAddToGroup()
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text(tr("Копировать название")) },
-                            onClick = {
-                                menu = false
-                                val name = listOf(track.artist, track.title).filter { it.isNotEmpty() }.joinToString(" — ")
-                                clipboard.setText(androidx.compose.ui.text.AnnotatedString(name))
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text(tr("Изменить…")) },
-                            leadingIcon = { Icon(Icons.Rounded.Edit, null) },
-                            onClick = {
-                                menu = false
-                                onEdit()
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text(tr("Удалить")) },
-                            leadingIcon = { Icon(Icons.Rounded.Delete, null) },
-                            onClick = {
-                                menu = false
-                                onDelete()
-                            }
-                        )
-                    }
+        Row(
+            Modifier.offset { androidx.compose.ui.unit.IntOffset(swipeX.value.toInt(), 0) }
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 2.dp)
+                .background(fill, frame)
+                .border(1.5.dp, line, frame)
+                .clip(frame)
+                .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+                .padding(start = 8.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (selectionMode) {
+                Checkbox(checked = checked, onCheckedChange = { onClick() })
+            }
+            Box(Modifier.size(52.dp)) {
+                Cover(track.cover, Modifier.size(52.dp), maxSide = 192)
+                val eqAlpha by androidx.compose.animation.core.animateFloatAsState(
+                    if (isCurrent) 1f else 0f, androidx.compose.animation.core.tween(250), label = "eq-alpha"
+                )
+                if (eqAlpha > 0.01f) {
+                    EqualizerOverlay(isPlaying, 12.dp, Modifier.size(52.dp).graphicsLayer { alpha = eqAlpha })
                 }
             }
-        } else {
             Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    track.title,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
+                    color = if (isCurrent) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurface
+                )
+                if (track.artist.isNotEmpty()) {
+                    Text(
+                        track.artist,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            if (!selectionMode) {
+                Box {
+                    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+                    IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, tr("Меню")) }
+                    if (menu) {
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            DropdownMenuItem(
+                                text = { Text(tr("Играть следующим")) },
+                                leadingIcon = { Icon(Icons.Rounded.SkipNext, null) },
+                                onClick = {
+                                    menu = false
+                                    onPlayNext()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(tr("В плейлист…")) },
+                                leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, null) },
+                                onClick = {
+                                    menu = false
+                                    onAddToGroup()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(tr("Копировать название")) },
+                                onClick = {
+                                    menu = false
+                                    val name = listOf(track.artist, track.title).filter { it.isNotEmpty() }.joinToString(" — ")
+                                    clipboard.setText(androidx.compose.ui.text.AnnotatedString(name))
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(tr("Изменить…")) },
+                                leadingIcon = { Icon(Icons.Rounded.Edit, null) },
+                                onClick = {
+                                    menu = false
+                                    onEdit()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(tr("Удалить")) },
+                                leadingIcon = { Icon(Icons.Rounded.Delete, null) },
+                                onClick = {
+                                    menu = false
+                                    onDelete()
+                                }
+                            )
+                        }
+                    }
+                }
+            } else {
+                Spacer(Modifier.width(12.dp))
+            }
         }
     }
 }

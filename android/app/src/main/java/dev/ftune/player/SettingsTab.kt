@@ -168,6 +168,9 @@ fun SettingsTab(
             }
             Spacer(Modifier.height(8.dp))
         }
+        SettingsGroup(tr("Звук")) {
+            SoundSettings()
+        }
         SettingsGroup(tr("Музыка")) {
             ListItem(
                 headlineContent = { Text(tr("Добавить треки с устройства…")) },

@@ -3,6 +3,7 @@ package dev.ftune.player
 import javafx.application.Platform
 import javafx.beans.value.ChangeListener
 import javafx.scene.media.Media
+import javafx.scene.media.EqualizerBand
 import javafx.scene.media.MediaPlayer
 import javafx.util.Duration
 import java.io.File
@@ -48,6 +49,11 @@ class JfxEngine : AudioEngine {
     @Volatile private var len = -1L
     @Volatile private var playing = false
     @Volatile private var volume = 100
+    /** Кроссфейд: уходящий плеер и коэффициент громкости нового (0..1). Трогаются только из потока JavaFX. */
+    @Volatile private var fadeOut: MediaPlayer? = null
+    @Volatile private var fadeInGain = 1.0
+    @Volatile private var fadeToken = 0
+    private fun vol(): Double = volume / 100.0 * fadeInGain
     /** Перемотка, запрошенная до готовности плеера (например, возврат на сохранённую секунду). */
     @Volatile private var pendingSeek = -1L
     /**
@@ -148,7 +154,26 @@ class JfxEngine : AudioEngine {
         } catch (_: Throwable) {}
     }
 
+    /** Эквалайзер JavaFX: свои полосы плеера получают усиление по ближайшим нашим частотам. */
+    private fun applyEq(p: MediaPlayer) {
+        try {
+            val eq = p.audioEqualizer
+            eq.isEnabled = AudioFx.eqEnabled
+            val g = AudioFx.gains
+            for (b in eq.bands) {
+                b.gain = AudioFx.gainAt(b.centerFrequency, g).toDouble()
+                    .coerceIn(EqualizerBand.MIN_GAIN, EqualizerBand.MAX_GAIN)
+            }
+        } catch (_: Throwable) {}
+    }
+
     init {
+        AudioFx.listeners += {
+            JfxRuntime.run {
+                mp?.let { applyEq(it) }
+                fadeOut?.let { applyEq(it) }
+            }
+        }
         Pulse.listeners += {
             JfxRuntime.run {
                 val p = mp
@@ -157,8 +182,26 @@ class JfxEngine : AudioEngine {
         }
     }
 
-    override fun load(file: File, autoPlay: Boolean) = JfxRuntime.run {
-        disposeCurrent()
+    override fun load(file: File, autoPlay: Boolean) = loadInternal(file, autoPlay, 0L)
+
+    override fun crossfadeTo(file: File, fadeMs: Long): Boolean {
+        if (!available || !supports(file) || mp == null || !playing || fadeMs < 200L) return false
+        loadInternal(file, true, fadeMs)
+        return true
+    }
+
+    private fun loadInternal(file: File, autoPlay: Boolean, fadeMs: Long) = JfxRuntime.run {
+        val old = mp
+        val crossing = fadeMs > 0L && old != null && playing
+        if (crossing) {
+            // прежняя серия кроссфейда (если была) заканчивается сразу; текущий плеер уходит в затухание
+            cancelFade()
+            mp = null // его события после этого игнорируются
+            playing = false
+            ringClear()
+        } else {
+            disposeCurrent()
+        }
         want = autoPlay
         anchor = -1L
         pos = 0L
@@ -167,7 +210,8 @@ class JfxEngine : AudioEngine {
         try {
             val media = Media(file.toURI().toString())
             val p = MediaPlayer(media)
-            p.volume = volume / 100.0
+            p.volume = if (crossing) 0.0 else vol()
+            applyEq(p)
             val refreshLen = Runnable {
                 if (mp === p) {
                     val d = p.totalDuration
@@ -177,7 +221,7 @@ class JfxEngine : AudioEngine {
                 }
             }
             p.setOnReady {
-                if (mp === p) p.volume = volume / 100.0 // громкость задаётся ещё и по готовности: на старте она бывает не применена
+                if (mp === p) p.volume = vol() // громкость задаётся ещё и по готовности: на старте она бывает не применена
                 refreshLen.run()
                 val want = pendingSeek
                 if (mp === p && want >= 0L) {
@@ -202,7 +246,7 @@ class JfxEngine : AudioEngine {
                     anchor = -1L
                     posAtNs = System.nanoTime()
                     playing = true
-                    p.volume = volume / 100.0
+                    p.volume = vol()
                     listener?.onPlaying(this@JfxEngine)
                 }
             }
@@ -234,15 +278,60 @@ class JfxEngine : AudioEngine {
             p.setOnError(fail)
             media.setOnError(fail)
             mp = p
+            if (crossing && old != null) startFade(old, fadeMs)
             if (autoPlay) p.play()
         } catch (_: Throwable) {
+            if (crossing) {
+                cancelFade()
+                try { old?.stop(); old?.dispose() } catch (_: Throwable) {} // уходящий плеер не бросаем играть без хозяина
+            }
             mp = null
             playing = false
             listener?.onError(this@JfxEngine)
         }
     }
 
+    /** Кроссфейд: плавно меняем громкость старого и нового плееров по равномощной кривой. */
+    private fun startFade(old: MediaPlayer, ms: Long) {
+        val token = ++fadeToken
+        fadeOut = old
+        fadeInGain = 0.0
+        val t0 = System.nanoTime()
+        Thread({
+            while (fadeToken == token) {
+                val x = ((System.nanoTime() - t0) / 1_000_000.0 / ms).coerceIn(0.0, 1.0)
+                val inG = Math.sin(x * Math.PI / 2)
+                val outG = Math.cos(x * Math.PI / 2)
+                JfxRuntime.run {
+                    if (fadeToken == token) {
+                        fadeInGain = inG
+                        try { mp?.volume = vol() } catch (_: Throwable) {}
+                        try { old.volume = volume / 100.0 * outG } catch (_: Throwable) {}
+                    }
+                }
+                if (x >= 1.0) break
+                try { Thread.sleep(40) } catch (_: InterruptedException) { break }
+            }
+            JfxRuntime.run { if (fadeToken == token) finishFade() }
+        }, "jfx-crossfade").apply { isDaemon = true; start() }
+    }
+
+    /** Закрывает уходящий плеер, новый — на полную громкость. Только из потока JavaFX. */
+    private fun finishFade() {
+        fadeInGain = 1.0
+        val o = fadeOut
+        fadeOut = null
+        try { o?.stop(); o?.dispose() } catch (_: Throwable) {}
+        try { mp?.volume = vol() } catch (_: Throwable) {}
+    }
+
+    private fun cancelFade() {
+        fadeToken++
+        finishFade()
+    }
+
     private fun disposeCurrent() {
+        cancelFade()
         val p = mp
         mp = null // события старого плеера после этого игнорируются
         want = false
@@ -274,6 +363,7 @@ class JfxEngine : AudioEngine {
     override fun pause() {
         want = false
         JfxRuntime.run {
+            if (fadeOut != null) cancelFade() // пауза посреди кроссфейда: уходящий трек обрывается
             val p = mp ?: return@run
             // запоминаем только первую паузу из серии: повторные нажатия не сдвигают позицию
             if (!anchorValid() && p.status == MediaPlayer.Status.PLAYING) {
@@ -308,6 +398,7 @@ class JfxEngine : AudioEngine {
         ringClear()
         if (anchorValid()) { anchor = ms; anchorAt = System.nanoTime() } // перемотка в паузе — возобновляем уже с новой позиции
         JfxRuntime.run {
+            if (fadeOut != null) cancelFade()
             val p = mp ?: return@run
             val st = p.status
             if (st == MediaPlayer.Status.UNKNOWN || st == MediaPlayer.Status.HALTED) {
@@ -320,7 +411,7 @@ class JfxEngine : AudioEngine {
 
     override fun setVolume(v: Int) {
         volume = v.coerceIn(0, 100)
-        JfxRuntime.run { mp?.volume = volume / 100.0 }
+        JfxRuntime.run { mp?.volume = vol() }
     }
 
     override fun release() = JfxRuntime.run { disposeCurrent() }

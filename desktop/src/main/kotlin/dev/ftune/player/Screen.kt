@@ -62,6 +62,15 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.schabi.newpipe.extractor.Page
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.foundation.draganddrop.dragAndDropTarget
+import androidx.compose.ui.draganddrop.DragAndDropEvent
+import androidx.compose.ui.draganddrop.DragAndDropTarget
+import androidx.compose.ui.draganddrop.DragData
+import androidx.compose.ui.draganddrop.dragData
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.inset
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -69,6 +78,7 @@ import java.util.Locale
 
 // ====================== Интерфейс ======================
 
+@OptIn(ExperimentalFoundationApi::class, ExperimentalComposeUiApi::class)
 @Composable
 fun Screen(
     dir: File,
@@ -269,12 +279,53 @@ fun Screen(
             }
         }
     }
+    // Файлы и папки, перетащенные в окно: то же добавление, что и по кнопке «Добавить треки»
+    var dropActive by remember { mutableStateOf(false) }
+    val addDroppedFiles: (List<File>) -> Unit = { dropped ->
+        val group = activeGroup
+        scope.launch {
+            val res = withContext(Dispatchers.IO) {
+                val files = dropped.flatMap { f -> if (f.isDirectory) f.walkTopDown().filter { it.isFile }.toList() else listOf(f) }
+                importAudioFiles(files, dir)
+            }
+            if (group != null && res.bases.isNotEmpty()) store.addToGroup(group, res.bases)
+            refreshLibrary()
+            Toaster.show(res.summary())
+        }
+    }
+    val onDropFiles by rememberUpdatedState(addDroppedFiles)
+    val dropTarget = remember {
+        object : DragAndDropTarget {
+            override fun onEntered(event: DragAndDropEvent) {
+                dropActive = true
+            }
+
+            override fun onExited(event: DragAndDropEvent) {
+                dropActive = false
+            }
+
+            override fun onEnded(event: DragAndDropEvent) {
+                dropActive = false
+            }
+
+            override fun onDrop(event: DragAndDropEvent): Boolean {
+                dropActive = false
+                val data = event.dragData() as? DragData.FilesList ?: return false
+                val files = data.readFiles().map { s -> runCatching { File(java.net.URI(s)) }.getOrElse { File(s) } }
+                if (files.isEmpty()) return false
+                onDropFiles(files)
+                return true
+            }
+        }
+    }
+    val dropColor = MaterialTheme.colorScheme.primary
     // Применяет сохранённые настройки к интерфейсу и плееру (после импорта резервной копии)
     val applyStoredSettings: () -> Unit = {
         copyToMusic = store.copyToMusic
         trayOnClose = store.trayOnClose
         pulseOn = store.pulseEnabled
         Pulse.enabled = pulseOn
+        AudioFx.restore(store.eqEnabled, store.eqGains, store.crossfadeEnabled, store.crossfadeSec)
         shuffle = store.shuffle
         queue.applyShuffle(shuffle)
         repeatMode = store.repeatMode
@@ -543,6 +594,17 @@ fun Screen(
         repeatMode = (repeatMode + 1) % 3
         store.repeatMode = repeatMode
         queue.applyRepeat(repeatMode)
+    }
+
+    // мини-плеер из трея работает с теми же перемешиванием, повтором и громкостью
+    LaunchedEffect(shuffle, repeatMode) {
+        TrayControls.shuffle = shuffle
+        TrayControls.repeat = repeatMode
+    }
+    SideEffect {
+        TrayControls.toggleShuffle = toggleShuffle
+        TrayControls.cycleRepeat = cycleRepeat
+        TrayControls.volume = volume
     }
 
     val pendingSel = selected.count { k ->
@@ -1166,7 +1228,19 @@ fun Screen(
     }
 
     Box(
-        morph.hostModifier.fillMaxSize().pointerInput(Unit) {
+        morph.hostModifier.fillMaxSize()
+            .dragAndDropTarget(
+                shouldStartDragAndDrop = { it.dragData() is DragData.FilesList },
+                target = dropTarget
+            )
+            .drawWithContent {
+                drawContent()
+                if (dropActive) {
+                    drawRect(dropColor.copy(alpha = 0.12f))
+                    inset(2.dp.toPx()) { drawRect(dropColor, style = Stroke(width = 4.dp.toPx())) }
+                }
+            }
+            .pointerInput(Unit) {
             // Поиск сворачивается от любого нажатия вне него; исключение — область результатов поиска
             // (вся карточка контента на вкладке «Поиск»: результаты, подсказки, фильтры).
             awaitPointerEventScope {

@@ -33,6 +33,8 @@ class QueuePlayer(private val engines: List<AudioEngine>) : Player {
     private var errorStreak = 0
     private var lastPlaying = false
     @Volatile private var generation = 0
+    /** Поколение, для которого переход (кроссфейд) уже рассмотрен: второй раз за тот же трек не срабатываем. */
+    @Volatile private var xfadeDoneGen = -1
     /** Случайный порядок: id всех треков, каждый ровно один раз за круг. */
     private val order = ArrayList<String>()
 
@@ -129,6 +131,44 @@ class QueuePlayer(private val engines: List<AudioEngine>) : Player {
         for (e in engines) e.listener = l
     }
 
+    // ---------------- Кроссфейд ----------------
+
+    private val xfadeTimer = java.util.Timer("crossfade-watch", true)
+
+    init {
+        xfadeTimer.schedule(object : java.util.TimerTask() {
+            override fun run() { try { checkCrossfade() } catch (_: Throwable) {} }
+        }, 300L, 150L)
+    }
+
+    /**
+     * За время кроссфейда до конца трека запускаем следующий, а текущий уходит в затухание.
+     * Только для автоматического перехода: кнопки «вперёд/назад» и выбор трека переключают сразу.
+     */
+    private fun checkCrossfade() {
+        val want = AudioFx.crossfadeMs()
+        if (want <= 0L || !playWhenReady || ended) return
+        if (repeatMode == Player.REPEAT_MODE_ONE) return
+        val eng = active ?: return
+        if (!eng.isPlaying) return
+        val token = generation
+        if (xfadeDoneGen == token) return
+        val len = duration
+        if (len <= 0L) return
+        val fade = minOf(want, len / 3) // на коротких треках кроссфейд не длиннее трети трека
+        if (fade < 500L || len - currentPosition > fade) return
+        exec.execute {
+            synchronized(lock) {
+                if (token != generation || xfadeDoneGen == token || !playWhenReady) return@execute
+                xfadeDoneGen = token
+                val n = nextIndex() ?: return@execute
+                errorStreak = 0
+                moveTo(n)
+                startCurrent(true, fade)
+            }
+        }
+    }
+
     // ---------------- Состояние ----------------
 
     override val isPlaying: Boolean get() = active?.isPlaying == true
@@ -154,6 +194,20 @@ class QueuePlayer(private val engines: List<AudioEngine>) : Player {
 
     override fun getMediaItemAt(index: Int): MediaItem = synchronized(lock) { items[index] }
 
+    /** Без побочных эффектов (порядок не перестраивается): в случайном режиме после конца порядка вернёт null. */
+    override fun peekNextMediaItem(): MediaItem? = synchronized(lock) {
+        if (items.isEmpty()) return@synchronized null
+        val cur = index.coerceIn(0, items.lastIndex)
+        if (shuffleModeEnabled) {
+            val pos = order.indexOf(items[cur].mediaId)
+            if (pos < 0) return@synchronized null
+            val nextId = order.getOrNull(pos + 1) ?: return@synchronized null
+            items.firstOrNull { it.mediaId == nextId }
+        } else {
+            items[if (cur < items.lastIndex) cur + 1 else 0]
+        }
+    }
+
     private fun setPlaying(v: Boolean) {
         if (v == lastPlaying) return
         lastPlaying = v
@@ -167,7 +221,7 @@ class QueuePlayer(private val engines: List<AudioEngine>) : Player {
     // ---------------- Запуск файла ----------------
 
     /** Вызывать под lock или из exec. Грузит items[index] в первый подходящий движок. */
-    private fun startCurrent(autoPlay: Boolean) {
+    private fun startCurrent(autoPlay: Boolean, fadeMs: Long = 0L) {
         val item = items.getOrNull(index) ?: return
         generation++
         ended = false
@@ -176,7 +230,7 @@ class QueuePlayer(private val engines: List<AudioEngine>) : Player {
         if (Mp4Duration.repair(item.file)) DurationProbe.forget(item.mediaId)
         DurationProbe.request(item.mediaId, item.file)
         tried.clear()
-        if (!loadWithNextEngine(item, autoPlay)) {
+        if (!loadWithNextEngine(item, autoPlay, fadeMs)) {
             Toaster.show(unsupportedMessage(item))
             val token = generation
             exec.execute { if (token == generation) onTrackError() }
@@ -185,11 +239,18 @@ class QueuePlayer(private val engines: List<AudioEngine>) : Player {
     }
 
     /** false — ни один оставшийся движок не умеет играть этот файл. */
-    private fun loadWithNextEngine(item: MediaItem, autoPlay: Boolean): Boolean {
+    private fun loadWithNextEngine(item: MediaItem, autoPlay: Boolean, fadeMs: Long = 0L): Boolean {
         val eng = engines.firstOrNull { it.available && it !in tried && it.supports(item.file) } ?: return false
         tried += eng
         val prev = active
         active = eng
+        // тот же движок и он умеет кроссфейд — наложение; иначе обычный переход
+        val crossfaded = fadeMs > 0L && prev === eng && autoPlay &&
+            (try { eng.crossfadeTo(item.file, fadeMs) } catch (_: Throwable) { false })
+        if (crossfaded) {
+            try { eng.setVolume(volume) } catch (_: Throwable) {}
+            return true
+        }
         if (prev != null && prev !== eng) try { prev.stop() } catch (_: Throwable) {}
         try { eng.setVolume(volume) } catch (_: Throwable) {}
         eng.load(item.file, autoPlay)
@@ -316,6 +377,7 @@ class QueuePlayer(private val engines: List<AudioEngine>) : Player {
     override fun seekTo(positionMs: Long) {
         exec.execute {
             synchronized(lock) {
+                xfadeDoneGen = -1
                 // доигравший трек не перематывается — сначала запускаем заново
                 if (ended) {
                     playWhenReady = true
@@ -472,6 +534,7 @@ class QueuePlayer(private val engines: List<AudioEngine>) : Player {
     }
 
     override fun release() {
+        try { xfadeTimer.cancel() } catch (_: Throwable) {}
         try { exec.shutdownNow() } catch (_: Throwable) {}
         for (e in engines) try { e.release() } catch (_: Throwable) {}
     }

@@ -19,6 +19,12 @@ import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.window.rememberDialogState
+import androidx.compose.ui.window.WindowPosition
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.lerp
@@ -74,6 +80,8 @@ fun main(args: Array<String>) {
     Hotkeys.init(player, store)
     Hotkeys.setGlobal(store.globalHotkeys)
     Pulse.enabled = store.pulseEnabled
+    AudioFx.restore(store.eqEnabled, store.eqGains, store.crossfadeEnabled, store.crossfadeSec)
+    AudioFx.persist = { store.saveAudioFx(AudioFx.eqEnabled, AudioFx.gains, AudioFx.crossfadeEnabled, AudioFx.crossfadeSec) }
 
     application {
         val icon = remember { BitmapPainter(useResource("icon.png", ::loadImageBitmap)) }
@@ -114,20 +122,62 @@ fun main(args: Array<String>) {
             exitApplication()
         }
 
+        // Значок в трее: левый клик — окно приложения, правый — мини-плеер
+        val miniState = rememberDialogState(size = DpSize(300.dp, 158.dp))
+        var miniVisible by remember { mutableStateOf(false) }
+        var miniHiddenAt by remember { mutableLongStateOf(0L) }
+        val openMain: () -> Unit = { windowVisible = true; windowState.isMinimized = false; showTick++ }
+        val hideMini: () -> Unit = {
+            if (miniVisible) { miniVisible = false; miniHiddenAt = System.currentTimeMillis() }
+        }
         if (trayOk) {
-            Tray(
-                icon = icon,
-                tooltip = AppPaths.APP_NAME,
-                onAction = { windowVisible = true; windowState.isMinimized = false; showTick++ },
-                menu = {
-                    Item(tr("Открыть")) { windowVisible = true; windowState.isMinimized = false; showTick++ }
-                    Separator()
-                    Item(tr("Предыдущий")) { player.seekToPreviousMediaItem() }
-                    Item(tr("Пауза / играть")) { player.togglePlayPause() }
-                    Item(tr("Следующий")) { player.seekToNextMediaItem() }
-                    Separator()
-                    Item(tr("Выход")) { quit() }
-                }
+            val trayImage = remember { useResource("icon.png") { javax.imageio.ImageIO.read(it) } }
+            val onQuit by rememberUpdatedState(quit)
+            DisposableEffect(Unit) {
+                val icon = java.awt.TrayIcon(trayImage, AppPaths.APP_NAME)
+                icon.isImageAutoSize = true
+                // двойной клик по значку открывает окно приложения
+                icon.addActionListener { SwingUtilities.invokeLater { hideMini(); openMain() } }
+                icon.addMouseListener(object : java.awt.event.MouseAdapter() {
+                    override fun mouseReleased(e: java.awt.event.MouseEvent) {
+                        val px = e.xOnScreen
+                        val py = e.yOnScreen
+                        // левый клик ничего не делает: окно открывает только двойной (см. addActionListener ниже)
+                        val right = e.button == java.awt.event.MouseEvent.BUTTON3 || e.isPopupTrigger
+                        if (!right) return
+                        SwingUtilities.invokeLater {
+                            if (miniVisible) { hideMini(); return@invokeLater }
+                            // только что закрылось само из-за потери фокуса от этого же клика — не открываем снова
+                            if (System.currentTimeMillis() - miniHiddenAt < 350) return@invokeLater
+                            val ge = java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment()
+                            val gc = ge.screenDevices.map { it.defaultConfiguration }.firstOrNull { it.bounds.contains(px, py) }
+                                ?: ge.defaultScreenDevice.defaultConfiguration
+                            val bnd = gc.bounds
+                            val ins = java.awt.Toolkit.getDefaultToolkit().getScreenInsets(gc)
+                            val ux = bnd.x + ins.left
+                            val uy = bnd.y + ins.top
+                            val uw = bnd.width - ins.left - ins.right
+                            val uh = bnd.height - ins.top - ins.bottom
+                            val w = 300
+                            val h = 158
+                            val x = (px - w / 2).coerceIn(ux + 8, maxOf(ux + 8, ux + uw - w - 8))
+                            val y = if (py > uy + uh / 2) uy + uh - h - 12 else uy + 12
+                            miniState.position = WindowPosition(x.dp, y.dp)
+                            miniVisible = true
+                        }
+                    }
+                })
+                val tray = try { java.awt.SystemTray.getSystemTray().also { it.add(icon) } } catch (_: Throwable) { null }
+                onDispose { try { tray?.remove(icon) } catch (_: Throwable) {} }
+            }
+            TrayMiniPlayer(
+                visible = miniVisible,
+                state = miniState,
+                player = player,
+                store = store,
+                onFocusLost = hideMini,
+                onOpenApp = { hideMini(); openMain() },
+                onQuit = { hideMini(); onQuit() }
             )
         }
 

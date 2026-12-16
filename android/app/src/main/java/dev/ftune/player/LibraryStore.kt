@@ -39,6 +39,25 @@ class LibraryStore(ctx: Context) {
         get() = prefs.getBoolean("shuffle", false)
         set(value) { prefs.edit().putBoolean("shuffle", value).apply() }
 
+    var eqEnabled: Boolean
+        get() = prefs.getBoolean("eq_on", false)
+        set(value) { prefs.edit().putBoolean("eq_on", value).apply() }
+
+    /** Усиление 10 полос через запятую, дБ (см. AudioFx.encode). */
+    var eqGainsRaw: String
+        get() = prefs.getString("eq_gains", "") ?: ""
+        set(value) { prefs.edit().putString("eq_gains", value).apply() }
+
+    val eqGains: FloatArray get() = AudioFx.decode(eqGainsRaw)
+
+    var crossfadeEnabled: Boolean
+        get() = prefs.getBoolean("crossfade_on", false)
+        set(value) { prefs.edit().putBoolean("crossfade_on", value).apply() }
+
+    var crossfadeSec: Int
+        get() = prefs.getInt("crossfade_sec", AudioFx.DEFAULT_FADE_SEC).coerceIn(AudioFx.MIN_FADE_SEC, AudioFx.MAX_FADE_SEC)
+        set(value) { prefs.edit().putInt("crossfade_sec", value.coerceIn(AudioFx.MIN_FADE_SEC, AudioFx.MAX_FADE_SEC)).apply() }
+
     /** Порядок сортировки библиотеки (LibSort.id). */
     var librarySort: Int
         get() = prefs.getInt("library_sort", 0)
@@ -252,6 +271,10 @@ class LibraryStore(ctx: Context) {
             .put("shuffle", shuffle)
             .put("library_sort", librarySort)
             .put("language", language)
+            .put("eq_on", eqEnabled)
+            .put("eq_gains", eqGainsRaw)
+            .put("crossfade_on", crossfadeEnabled)
+            .put("crossfade_sec", crossfadeSec)
         dark?.let { settings.put("dark", it) }
         val pls = JSONArray()
         val covers = loadCovers()
@@ -281,6 +304,10 @@ class LibraryStore(ctx: Context) {
             if (s.has("library_sort")) librarySort = s.optInt("library_sort", librarySort)
             if (s.has("dark")) dark = s.optBoolean("dark")
             if (s.has("language")) language = s.optString("language", language)
+            if (s.has("eq_on")) eqEnabled = s.optBoolean("eq_on", eqEnabled)
+            if (s.has("eq_gains")) eqGainsRaw = s.optString("eq_gains", eqGainsRaw)
+            if (s.has("crossfade_on")) crossfadeEnabled = s.optBoolean("crossfade_on", crossfadeEnabled)
+            if (s.has("crossfade_sec")) crossfadeSec = s.optInt("crossfade_sec", crossfadeSec)
             when (s.optString("repeat")) {
                 "off" -> repeatMode = 0
                 "all" -> repeatMode = 1

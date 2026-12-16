@@ -128,6 +128,7 @@ import android.graphics.Bitmap
 class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
     private var exo: ExoPlayer? = null
+    private var fx: SoundEffects? = null
     private lateinit var store: LibraryStore
 
     private val shuffleCmd = androidx.media3.session.SessionCommand(CMD_SHUFFLE, Bundle.EMPTY)
@@ -201,6 +202,7 @@ class PlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         store = LibraryStore(this)
+        initAudioFx(this)
         val player = ExoPlayer.Builder(this)
             .setAudioAttributes(
                 AudioAttributes.Builder()
@@ -212,6 +214,7 @@ class PlaybackService : MediaSessionService() {
             .setHandleAudioBecomingNoisy(true)
             .build()
         exo = player
+        fx = SoundEffects(this, player) // эквалайзер и кроссфейд
         // сервис может стартовать без приложения (кнопки гарнитуры) — режимы берём из настроек
         QueueManager(player).applyRepeat(store.repeatMode)
         player.shuffleModeEnabled = false
@@ -245,6 +248,8 @@ class PlaybackService : MediaSessionService() {
         PlaybackHub.modesListener = null
         SleepTimer.cancel()
         SleepTimer.onExpire = null
+        fx?.release()
+        fx = null
         session?.run {
             player.release()
             release()

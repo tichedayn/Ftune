@@ -39,6 +39,9 @@ interface Player {
 
     fun getMediaItemAt(index: Int): MediaItem
 
+    /** Какой трек включится кнопкой «Вперёд», если известно заранее; ничего в очереди не меняет. */
+    fun peekNextMediaItem(): MediaItem? = null
+
     fun setMediaItems(items: List<MediaItem>, startIndex: Int, startPositionMs: Long)
     fun addMediaItem(index: Int, item: MediaItem)
     fun addMediaItems(items: List<MediaItem>)

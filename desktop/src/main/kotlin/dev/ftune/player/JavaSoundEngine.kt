@@ -105,12 +105,14 @@ class JavaSoundEngine : AudioEngine {
                     }
                 }
 
+                val eq = BiquadEq(fmt.sampleRate, fmt.channels)
                 val buf = ByteArray(fmt.frameSize * 4096)
                 var eof = false
                 while (!cancelled && !eof) {
                     var n = pcm.read(buf, 0, buf.size)
                     if (n < 0) { eof = true; break }
                     n -= n % fmt.frameSize
+                    eq.process(buf, n)
                     analyze(buf, n, fmt)
                     applyVolume(buf, n)
                     var off = 0

@@ -483,7 +483,24 @@ private val EN: Map<String, String> = mapOf(
     "Убрано усиление громкости" to "Volume boost removed",
     "Исправлено: лаги при переключении вкладок и прокрутке библиотеки, рывки при свайпах плеера и «кусок» размытого фона при его раскрытии" to "Fixed: lag when switching tabs and scrolling the library, stutter when swiping the player and a piece of blurred background showing when it expands",
     "Исправлено: релизный APK больше не получается «битым»" to "Fixed: the release APK is no longer “broken”",
-    "Выбор языка приложения: Настройки → «Общее» (русский, английский или как в системе)" to "App language picker: Settings → General (Russian, English or system default)"
+    "Выбор языка приложения: Настройки → «Общее» (русский, английский или как в системе)" to "App language picker: Settings → General (Russian, English or system default)",
+    "Звук" to "Sound",
+    "Эквалайзер" to "Equalizer",
+    "10 полос, от −12 до +12 дБ" to "10 bands, from −12 to +12 dB",
+    "Выключен. Включите, чтобы подстроить низкие, средние и высокие частоты" to "Off. Turn on to adjust the low, mid and high frequencies",
+    "Кроссфейд треков" to "Track crossfade",
+    "Конец трека плавно переходит в начало следующего. Работает для mp3, m4a, aac и wav; flac и ogg переключаются без наложения" to "The end of a track blends smoothly into the start of the next. Works for mp3, m4a, aac and wav; flac and ogg switch without overlap",
+    "Конец трека плавно переходит в начало следующего" to "The end of a track blends smoothly into the start of the next",
+    "Выключен. Треки сменяют друг друга без наложения" to "Off. Tracks follow one another without overlap",
+    "Длительность перехода: {0} с" to "Transition length: {0} s",
+    "Плоский" to "Flat",
+    "Бас" to "Bass",
+    "Высокие" to "Treble",
+    "Голос" to "Vocal",
+    "Рок" to "Rock",
+    "Поп" to "Pop",
+    "Электроника" to "Electronic",
+    "Классика" to "Classical",
 )
 
 private var languageOverride: String by mutableStateOf("system")

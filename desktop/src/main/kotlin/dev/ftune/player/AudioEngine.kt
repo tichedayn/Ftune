@@ -31,6 +31,11 @@ interface AudioEngine {
     val level: Float get() = 0f
 
     fun load(file: File, autoPlay: Boolean)
+    /**
+     * Кроссфейд: текущий трек затухает [fadeMs] мс, [file] одновременно нарастает.
+     * false — движок так не умеет (или сейчас ничего не играет): тогда вызывающий делает обычный [load].
+     */
+    fun crossfadeTo(file: File, fadeMs: Long): Boolean = false
     fun resume()
     fun pause()
     fun stop()

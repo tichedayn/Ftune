@@ -332,29 +332,113 @@ fun MiniPlayer(
     }
 }
 
-private val blurCache = object : LinkedHashMap<String, ImageBitmap>(8, 0.75f, true) {
-    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>?): Boolean = size > 8
+private val blurCache = object : LinkedHashMap<String, ImageBitmap>(16, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>?): Boolean = size > 16
 }
 
-/** Размытая копия 96×96: при растягивании выглядит как большое размытие, но не считается заново каждый кадр. */
+/** Сторона уменьшенной копии, которая лежит на диске рядом с кэшем; хватает с запасом для BLUR_SIDE. */
+private const val PREVIEW_SIDE = 64
+
+/** Сторона уменьшенной копии для фона. Чем меньше, тем дешевле размытие; на весь экран копия всё равно растягивается. */
+private const val BLUR_SIDE = 32
+
+/** Радиус размытия в пикселях копии (подобран так, чтобы вид остался как у 96×96 с радиусом 5). */
+private const val BLUR_SIGMA = 1.7f
+
+/** При быстром переключении треков размытие считается только для последнего, после этой паузы. */
+private const val BLUR_DEBOUNCE_MS = 150L
+
+/** Сколько превью хранить на диске; при превышении самые старые удаляются. */
+private const val PREVIEW_KEEP = 400
+
+private val previewDir: File by lazy { File(AppPaths.dataDir, "cache/blur").also { it.mkdirs() } }
+
+private fun blurKey(cover: File): String = "${cover.absolutePath}:${cover.lastModified()}"
+
+private fun sha1Hex(text: String): String =
+    java.security.MessageDigest.getInstance("SHA-1").digest(text.toByteArray())
+        .joinToString("") { "%02x".format(it) }
+
+/**
+ * Маленькая (PREVIEW_SIDE×PREVIEW_SIDE) квадратная копия обложки. Берётся с диска, а если её ещё нет —
+ * один раз делается из полной обложки. Так большая картинка декодируется только при первом показе трека.
+ */
+private fun previewBytes(cover: File): ByteArray {
+    val file = File(previewDir, sha1Hex(blurKey(cover)) + ".jpg")
+    try {
+        if (file.exists() && file.length() > 0) return file.readBytes()
+    } catch (_: Exception) {
+    }
+    val src = org.jetbrains.skia.Image.makeFromEncoded(cover.readBytes())
+    val side = minOf(src.width, src.height).toFloat()
+    val surface = org.jetbrains.skia.Surface.makeRasterN32Premul(PREVIEW_SIDE, PREVIEW_SIDE)
+    surface.canvas.drawImageRect(
+        src,
+        org.jetbrains.skia.Rect.makeXYWH((src.width - side) / 2f, (src.height - side) / 2f, side, side),
+        org.jetbrains.skia.Rect.makeWH(PREVIEW_SIDE.toFloat(), PREVIEW_SIDE.toFloat())
+    )
+    val bytes = surface.makeImageSnapshot()
+        .encodeToData(org.jetbrains.skia.EncodedImageFormat.JPEG, 90)?.bytes
+        ?: return cover.readBytes()
+    try {
+        file.writeBytes(bytes)
+        trimPreviews()
+    } catch (_: Exception) {
+    }
+    return bytes
+}
+
+private fun trimPreviews() {
+    val files = previewDir.listFiles() ?: return
+    if (files.size <= PREVIEW_KEEP) return
+    files.sortedBy { it.lastModified() }.take(files.size - PREVIEW_KEEP + 50).forEach { it.delete() }
+}
+
+/** Размытая копия BLUR_SIDE×BLUR_SIDE: при растягивании выглядит как большое размытие, но не считается заново каждый кадр. */
 private fun blurredCopy(bytes: ByteArray): ImageBitmap? = try {
     val src = org.jetbrains.skia.Image.makeFromEncoded(bytes)
     val side = minOf(src.width, src.height).toFloat()
     val left = (src.width - side) / 2f
     val top = (src.height - side) / 2f
-    val surface = org.jetbrains.skia.Surface.makeRasterN32Premul(96, 96)
+    val surface = org.jetbrains.skia.Surface.makeRasterN32Premul(BLUR_SIDE, BLUR_SIDE)
     val paint = org.jetbrains.skia.Paint().apply {
-        imageFilter = org.jetbrains.skia.ImageFilter.makeBlur(5f, 5f, org.jetbrains.skia.FilterTileMode.CLAMP)
+        imageFilter = org.jetbrains.skia.ImageFilter.makeBlur(BLUR_SIGMA, BLUR_SIGMA, org.jetbrains.skia.FilterTileMode.CLAMP)
     }
     surface.canvas.drawImageRect(
         src,
         org.jetbrains.skia.Rect.makeXYWH(left, top, side, side),
-        org.jetbrains.skia.Rect.makeWH(96f, 96f),
+        org.jetbrains.skia.Rect.makeWH(BLUR_SIDE.toFloat(), BLUR_SIDE.toFloat()),
         paint
     )
     surface.makeImageSnapshot().toComposeImageBitmap()
 } catch (e: Throwable) {
     null
+}
+
+/** Размытый фон для обложки: из памяти, иначе считается (из превью) и кладётся в память. Вызывать не на UI-потоке. */
+private fun blurFor(cover: File): ImageBitmap? {
+    val key = blurKey(cover)
+    synchronized(blurCache) { blurCache[key] }?.let { return it }
+    val bmp = blurredCopy(previewBytes(cover)) ?: return null
+    synchronized(blurCache) { blurCache[key] = bmp }
+    return bmp
+}
+
+/** Заранее готовит размытие для следующего трека очереди, пока играет текущий. */
+@Composable
+private fun PreloadNextBlur(player: Player, current: File?, shuffle: Boolean, repeatMode: Int) {
+    LaunchedEffect(current, shuffle, repeatMode) {
+        // не мешаем самому показу текущего трека
+        delay(400)
+        val next = player.peekNextMediaItem()?.file ?: return@LaunchedEffect
+        val cover = File(next.parentFile, next.nameWithoutExtension + ".jpg")
+        withContext(Dispatchers.IO) {
+            try {
+                if (cover.exists()) blurFor(cover)
+            } catch (_: Throwable) {
+            }
+        }
+    }
 }
 
 /**
@@ -363,15 +447,31 @@ private fun blurredCopy(bytes: ByteArray): ImageBitmap? = try {
  */
 @Composable
 fun BlurredCoverBackground(cover: File?, stamp: Long) {
-    val key = "${cover?.absolutePath}:$stamp"
-    val bmp by produceState(synchronized(blurCache) { blurCache[key] }, key) {
-        value = synchronized(blurCache) { blurCache[key] } ?: withContext(Dispatchers.IO) {
+    // stamp в ключ не входит: от текста автора картинка не меняется, а меняется lastModified самой обложки
+    val key = cover?.let { blurKey(it) }
+    val first = remember { booleanArrayOf(true) }
+    val bmp by produceState<ImageBitmap?>(key?.let { k -> synchronized(blurCache) { blurCache[k] } }, key) {
+        if (cover == null || key == null) {
+            value = null
+            first[0] = false
+            return@produceState
+        }
+        val hit = synchronized(blurCache) { blurCache[key] }
+        if (hit != null) {
+            value = hit
+            first[0] = false
+            return@produceState
+        }
+        // при быстром листании ждём: если трек успеет смениться, эта задача отменится и ничего не посчитается
+        if (!first[0]) delay(BLUR_DEBOUNCE_MS)
+        first[0] = false
+        value = withContext(Dispatchers.IO) {
             try {
-                if (cover != null && cover.exists()) blurredCopy(cover.readBytes()) else null
-            } catch (e: Exception) {
+                if (cover.exists()) blurFor(cover) else null
+            } catch (e: Throwable) {
                 null
             }
-        }?.also { synchronized(blurCache) { blurCache[key] = it } }
+        }
     }
     val surface = MaterialTheme.colorScheme.surface
     Box(Modifier.fillMaxSize().clipToBounds()) {
@@ -463,6 +563,7 @@ fun FullPlayer(
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         // Свободные поля по бокам (и фон целиком) занимает увеличенная размытая обложка
         BlurredCoverBackground(track?.cover, track?.stamp ?: 0L)
+        PreloadNextBlur(player, track?.file, shuffle, repeatMode)
         // мягкая вспышка в такт ударам
         Box(
             Modifier.fillMaxSize().drawBehind {

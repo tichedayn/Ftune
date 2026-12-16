@@ -2,7 +2,13 @@
 
 [Русская версия](GLOBALCHANGES_RU.md)
 
-Version numbers and dates for 0.x are approximate: they were reconstructed from the build history.
+## [1.0.5] — December 17
+- Equalizer: 10 bands from −12 to +12 dB and ready-made presets (bass, treble, vocal, rock, pop, electronic, classical). Turn it on and adjust it in Settings → “Sound”. On PC it works for mp3, m4a, aac, wav, flac and ogg.
+- Crossfade: the end of a track blends smoothly into the start of the next, from 1 to 12 seconds. Turned on in the same place, off by default. On PC it works for mp3, m4a, aac and wav (flac and ogg switch without overlap).
+- Equalizer and crossfade settings are included in library export and import.
+- PC: right-clicking the tray icon opens a mini player in the theme colors: cover, title, seek bar, shuffle, repeat, previous / pause / next, volume and exit. Double-click opens the window.
+- Desktop: drag audio files or whole folders into the window to add tracks to the library (or straight into the open playlist).
+- Android: swipe a track from right to left to play it next.
 
 ## [1.0.4] — December 16
 

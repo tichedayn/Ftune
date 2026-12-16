@@ -41,6 +41,10 @@ class LibraryStore(private val file: File) {
     private var trayV = true
     private var globalKeysV = false
     private var pulseV = true
+    private var eqOnV = false
+    private var eqGainsV = ""
+    private var xfadeOnV = false
+    private var xfadeSecV = AudioFx.DEFAULT_FADE_SEC
     private var librarySortV = 0
     private var hotkeysV = JSONObject()
     private var lastTrackV: String? = null
@@ -83,6 +87,20 @@ class LibraryStore(private val file: File) {
     var pulseEnabled: Boolean
         get() = pulseV
         set(value) { pulseV = value; save() }
+
+    val eqEnabled: Boolean get() = eqOnV
+    val eqGains: FloatArray get() = AudioFx.decode(eqGainsV)
+    val crossfadeEnabled: Boolean get() = xfadeOnV
+    val crossfadeSec: Int get() = xfadeSecV
+
+    /** Эквалайзер и кроссфейд одним сохранением: ползунки пишутся только когда их отпустили. */
+    fun saveAudioFx(eq: Boolean, gains: FloatArray, crossfade: Boolean, crossfadeSec: Int) {
+        eqOnV = eq
+        eqGainsV = AudioFx.encode(gains)
+        xfadeOnV = crossfade
+        xfadeSecV = crossfadeSec.coerceIn(AudioFx.MIN_FADE_SEC, AudioFx.MAX_FADE_SEC)
+        save()
+    }
 
     /** Горячие клавиши целиком (сочетания в окне, «Везде» и медиаклавиши). По умолчанию выключены. */
     var globalHotkeys: Boolean
@@ -174,6 +192,10 @@ class LibraryStore(private val file: File) {
             trayV = root.optBoolean("tray_on_close", true)
             globalKeysV = root.optBoolean("hotkeys_on", false)
             pulseV = root.optBoolean("pulse_on", true)
+            eqOnV = root.optBoolean("eq_on", false)
+            eqGainsV = root.optString("eq_gains", "")
+            xfadeOnV = root.optBoolean("crossfade_on", false)
+            xfadeSecV = root.optInt("crossfade_sec", AudioFx.DEFAULT_FADE_SEC).coerceIn(AudioFx.MIN_FADE_SEC, AudioFx.MAX_FADE_SEC)
             volumeV = root.optInt("volume", 100).coerceIn(0, 100)
             preMuteV = root.optInt("pre_mute_volume", 100).coerceIn(1, 100)
             darkV = if (root.has("dark")) root.optBoolean("dark") else null
@@ -232,6 +254,10 @@ class LibraryStore(private val file: File) {
             root.put("tray_on_close", trayV)
             root.put("hotkeys_on", globalKeysV)
             root.put("pulse_on", pulseV)
+            root.put("eq_on", eqOnV)
+            root.put("eq_gains", eqGainsV)
+            root.put("crossfade_on", xfadeOnV)
+            root.put("crossfade_sec", xfadeSecV)
             root.put("volume", volumeV)
             root.put("pre_mute_volume", preMuteV)
             darkV?.let { root.put("dark", it) }
@@ -392,6 +418,10 @@ class LibraryStore(private val file: File) {
             .put("tray_on_close", trayV)
             .put("volume", volumeV)
             .put("library_sort", librarySortV)
+            .put("eq_on", eqOnV)
+            .put("eq_gains", eqGainsV)
+            .put("crossfade_on", xfadeOnV)
+            .put("crossfade_sec", xfadeSecV)
         darkV?.let { settings.put("dark", it) }
         val pls = JSONArray()
         for ((name, tracks) in groups) {
@@ -420,6 +450,10 @@ class LibraryStore(private val file: File) {
             if (s.has("tray_on_close")) trayV = s.optBoolean("tray_on_close", trayV)
             if (s.has("volume")) volumeV = s.optInt("volume", volumeV).coerceIn(0, 100)
             if (s.has("library_sort")) librarySortV = s.optInt("library_sort", librarySortV)
+            if (s.has("eq_on")) eqOnV = s.optBoolean("eq_on", eqOnV)
+            if (s.has("eq_gains")) eqGainsV = s.optString("eq_gains", eqGainsV)
+            if (s.has("crossfade_on")) xfadeOnV = s.optBoolean("crossfade_on", xfadeOnV)
+            if (s.has("crossfade_sec")) xfadeSecV = s.optInt("crossfade_sec", xfadeSecV).coerceIn(AudioFx.MIN_FADE_SEC, AudioFx.MAX_FADE_SEC)
             if (s.has("dark")) darkV = s.optBoolean("dark")
             when (s.optString("repeat")) {
                 "off" -> repeatModeV = 0
@@ -579,6 +613,10 @@ class LibraryStore(private val file: File) {
         trayV = true
         globalKeysV = false
         pulseV = true
+        eqOnV = false
+        eqGainsV = ""
+        xfadeOnV = false
+        xfadeSecV = AudioFx.DEFAULT_FADE_SEC
         librarySortV = 0
         hotkeysV = JSONObject()
         lastTrackV = null
