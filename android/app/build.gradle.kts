@@ -3,6 +3,19 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+// «Что нового» в приложении — это раздел текущей версии из GLOBALCHANGES. Нет раздела — сборка падает.
+fun whatsNew(file: String, version: String): String {
+    val items = rootProject.file("../$file").readText().lines()
+        .dropWhile { !it.startsWith("## [$version]") }
+        .drop(1)
+        .takeWhile { !it.startsWith("## ") }
+        .filter { it.startsWith("- ") }
+        .map { it.removePrefix("- ") }
+    require(items.isNotEmpty()) { "$file: нет раздела для версии $version" }
+    val escaped = items.joinToString("\\n") { it.replace("\\", "\\\\").replace("\"", "\\\"") }
+    return "\"$escaped\""
+}
+
 android {
     namespace = "dev.ftune.player"
     compileSdk {
@@ -13,8 +26,10 @@ android {
         applicationId = "dev.ftune.player"
         minSdk = 24
         targetSdk = 37
-        versionCode = 103
-        versionName = "1.0.3"
+        versionCode = 104
+        versionName = "1.0.4"
+        buildConfigField("String", "WHATS_NEW_RU", whatsNew("GLOBALCHANGES_RU.md", versionName!!))
+        buildConfigField("String", "WHATS_NEW_EN", whatsNew("GLOBALCHANGES.md", versionName!!))
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }

@@ -10,18 +10,22 @@ A music player with track search and download, playlists and collection import. 
 |---|---|---|
 | [`desktop/`](desktop) | Windows / macOS / Linux | Kotlin, Compose Desktop, JavaFX Media, JavaSound |
 | [`android/`](android) | Android 7.0+ (minSdk 24) | Kotlin, Jetpack Compose, Media3 |
+| [`shared/`](shared) | Code used by both versions | Kotlin |
 
 Your library, playlists, history and settings can be exported to ZIP/JSON and moved between the two versions in both directions.
 
-## Features
-- Track search and download, download queue.
-- Library with search and sorting, playlists (cover made from 1–4 tracks), listening history.
-- Import playlists by link (YouTube, Spotify, SoundCloud, Yandex Music and more), or from M3U, JSON, CSV.
-- Your own local tracks: artist and cover are read from tags; title, artist and cover can be edited.
-- Export and import the whole library as a single ZIP.
-- Desktop only: system tray, configurable hotkeys (in-window and global, off by default), custom window title bar, dark theme.
+## Download
+Ready-made builds are on the [Releases](../../releases) page.
 
-More details (in Russian): [desktop version](docs/DESKTOP_RU.md), [import guide](docs/IMPORT_GUIDE_RU.md), changelogs: [desktop](docs/CHANGES_desktop_RU.md), [Android](docs/CHANGES_android_RU.md).
+## Features
+- Search, download and play music.
+- Library, playlists and listening history.
+- Import playlists by link (YouTube, Spotify, SoundCloud, Yandex Music and more) and from M3U, JSON, CSV or TXT files.
+- Add your own tracks and edit their information.
+- Move your whole library as a single ZIP.
+- Themes, Russian and English languages, update checks.
+
+Version history: [GLOBALCHANGES.md](GLOBALCHANGES.md).
 
 ## Build
 
@@ -32,11 +36,6 @@ cd desktop
 ./gradlew packageExe          # installer; also packageMsi / packageDmg / packageDeb
 ```
 An installer must be built on the OS it targets. `.exe` / `.msi` on Windows require WiX Toolset 3.x. Output: `desktop/build/compose/binaries/main/`.
-
-A GitHub release is built automatically when you push a tag:
-```bash
-git tag v1.0.0 && git push origin v1.0.0
-```
 
 ### Android
 Open the `android/` folder in a recent Android Studio (the project uses `compileSdk 37`) and run the `app` configuration.

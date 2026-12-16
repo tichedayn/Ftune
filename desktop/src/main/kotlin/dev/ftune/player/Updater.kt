@@ -13,6 +13,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -26,6 +27,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.swing.Swing
 import kotlinx.coroutines.withContext
@@ -36,6 +38,7 @@ import java.awt.Desktop
 import java.io.File
 import java.io.IOException
 import java.net.URI
+import java.util.concurrent.TimeUnit
 import kotlin.system.exitProcess
 
 /** Обновление из GitHub Releases. На Windows скачивает и запускает .msi, на других ОС открывает страницу релиза. */
@@ -57,7 +60,13 @@ object Updater {
         private set
     private var installerUrl: String? = null
     private var checkedOnce = false
-    private val http = OkHttpClient()
+    private val http = OkHttpClient.Builder()
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .build()
+    /** Последняя попытка не удалась: рядом с кнопкой появляется ссылка на страницу релиза. */
+    var failed by mutableStateOf(false)
+        private set
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Swing)
 
     fun isNewer(latest: String, current: String): Boolean {
@@ -82,6 +91,7 @@ object Updater {
     fun onClick() {
         if (busy) return
         busy = true
+        failed = false
         checkedOnce = true
         scope.launch {
             try {
@@ -90,6 +100,7 @@ object Updater {
             } catch (e: Exception) {
                 hasUpdate = false
                 installerUrl = null
+                failed = true
                 setStatus { tr("Не получилось: {0}. Нажмите, чтобы повторить", e.message) }
             } finally {
                 busy = false
@@ -140,8 +151,26 @@ object Updater {
             }
             target
         }
-        ProcessBuilder("msiexec", "/i", file.absolutePath).start()
+        // слишком маленький файл — не установщик (ошибка сборки или обрезанная загрузка)
+        if (file.length() < 1_000_000L) {
+            file.delete()
+            throw IOException(tr("файл обновления повреждён ({0} КБ)", file.length() / 1024))
+        }
+        setStatus { tr("Запускаю установщик…") }
+        // Открытие файла через оболочку Windows запрашивает права так же, как двойной щелчок по .msi;
+        // если оно недоступно, запускаем msiexec напрямую.
+        val opened = runCatching { Desktop.getDesktop().open(file) }
+        if (opened.isFailure) {
+            ProcessBuilder("msiexec", "/i", file.absolutePath, "/norestart").start()
+        }
+        // Даём окну установщика появиться, потом закрываем приложение, чтобы файлы не были заняты.
+        delay(2000)
         exitProcess(0)
+    }
+
+    /** Открывает страницу последнего релиза в браузере (запасной путь). */
+    fun openReleasePage() {
+        runCatching { Desktop.getDesktop().browse(URI(PAGE)) }
     }
 }
 
@@ -153,8 +182,13 @@ fun UpdateRow() {
         headlineContent = { Text(tr("Обновления")) },
         supportingContent = { Text(Updater.status) },
         trailingContent = {
-            Button(onClick = { Updater.onClick() }, enabled = !Updater.busy) {
-                Text(if (Updater.hasUpdate) tr("Установить") else tr("Проверить"))
+            Row {
+                if (Updater.failed) {
+                    TextButton(onClick = { Updater.openReleasePage() }) { Text(tr("Релиз")) }
+                }
+                Button(onClick = { Updater.onClick() }, enabled = !Updater.busy) {
+                    Text(if (Updater.hasUpdate) tr("Установить") else tr("Проверить"))
+                }
             }
         }
     )

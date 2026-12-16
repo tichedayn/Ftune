@@ -7,7 +7,7 @@ plugins {
 }
 
 group = "dev.ftune.player"
-version = "1.0.3"
+version = "1.0.4"
 
 // JavaFX Media (встроенный проигрыватель mp3/m4a/wav): нативные библиотеки под текущую ОС
 val fxVersion = "21.0.5"
@@ -87,4 +87,6 @@ tasks.processResources {
     val appVersion = project.version.toString()
     inputs.property("version", appVersion)
     filesMatching("version.properties") { expand("version" to appVersion) }
+    // список «Что нового» читается из этих файлов
+    from("..") { include("GLOBALCHANGES.md", "GLOBALCHANGES_RU.md") }
 }

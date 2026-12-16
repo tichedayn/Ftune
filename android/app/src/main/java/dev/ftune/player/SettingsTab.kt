@@ -362,9 +362,9 @@ private fun ThemeCard(theme: AppTheme, selected: Boolean, dark: Boolean, modifie
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
     val line = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
     Column(
-        modifier.clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceColorAtElevation(2.dp))
+        modifier.background(MaterialTheme.colorScheme.surfaceColorAtElevation(2.dp), shape)
             .border(androidx.compose.foundation.BorderStroke(if (selected) 2.dp else 1.dp, line), shape)
+            .clip(shape)
             .clickable(onClick = onClick)
             .padding(10.dp)
     ) {

@@ -311,6 +311,8 @@ fun Screen(
     val systemDark = isSystemInDarkTheme()
     var url by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
+    // пустая выдача поиска: показывается только в самом поиске, а не в общей строке статуса
+    var searchEmpty by remember { mutableStateOf(false) }
     var tracks by remember { mutableStateOf(loadTracks(dir)) }
     val store = remember { LibraryStore(ctx) }
     var copyToMusic by remember { mutableStateOf(store.copyToMusic) }
@@ -537,6 +539,7 @@ fun Screen(
         suggestions = emptyList()
         showSuggestions = false
         searchedQuery = ""
+        searchEmpty = false
         error = null
         info = null
     }
@@ -975,6 +978,7 @@ fun Screen(
     val runSearch: (String, SearchKind) -> Unit = { q, k ->
         scope.launch {
             searching = true
+            searchEmpty = false
             error = null
             info = null
             showSuggestions = false
@@ -987,7 +991,7 @@ fun Screen(
                 importedPlaylist = emptyList()
                 importKeys = emptySet()
                 importTarget = null
-                if (results.isEmpty()) error = tr("Ничего не найдено")
+                searchEmpty = results.isEmpty()
             } catch (e: Exception) {
                 error = e.message ?: e.toString()
             }
@@ -1230,6 +1234,13 @@ fun Screen(
                                 Spacer(Modifier.height(8.dp))
                                 LinearProgressIndicator(Modifier.fillMaxWidth())
                             }
+                            if (searchEmpty && !searching && url.isNotBlank()) {
+                                Text(
+                                    tr("Ничего не найдено"),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 8.dp)
+                                )
+                            }
                         }
                     }
 
@@ -1469,37 +1480,45 @@ fun Screen(
                         ),
                         label = "dl-err-pulse"
                     )
-                    IconButton(
-                        onClick = { dlOpen = true },
-                        modifier = Modifier.size(36.dp).then(if (failedCount > 0) Modifier.border(
-                            1.5.dp, errColor.copy(alpha = pulse), androidx.compose.foundation.shape.CircleShape
-                        ) else if (success) Modifier.border(
-                            1.5.dp, green, androidx.compose.foundation.shape.CircleShape
-                        ) else Modifier)
-                    ) {
+                    // Один размер во всех состояниях; рамка, подсветка нажатия и кнопка совпадают по форме
+                    val ring = when {
+                        failedCount > 0 -> errColor.copy(alpha = pulse)
+                        success -> green
+                        else -> MaterialTheme.colorScheme.outlineVariant
+                    }
+                    Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
+                        // значок-счётчик рисуется вне clip, чтобы круг его не обрезал
                         BadgedBox(badge = {
-                            if (liveCount > 1) Badge(Modifier.offset(x = 4.dp, y = (-3).dp)) { Text("$liveCount", fontSize = 9.sp) }
-                            else if (failedCount > 0) Badge(Modifier.offset(x = 4.dp, y = (-3).dp), containerColor = errColor) { Text("$failedCount", fontSize = 9.sp) }
+                            if (liveCount > 1) Badge(Modifier.offset(x = (-2).dp, y = 2.dp)) { Text("$liveCount", fontSize = 9.sp) }
+                            else if (failedCount > 0) Badge(Modifier.offset(x = (-2).dp, y = 2.dp), containerColor = errColor) { Text("$failedCount", fontSize = 9.sp) }
                         }) {
-                            Icon(
-                                Icons.Rounded.Download, tr("Загрузки"),
-                                modifier = Modifier.size(18.dp),
-                                tint = when {
-                                    failedCount > 0 -> errColor
-                                    success -> green
-                                    liveCount > 0 -> MaterialTheme.colorScheme.primary
-                                    else -> LocalContentColor.current
-                                }
-                            )
+                            Box(
+                                Modifier.size(28.dp)
+                                    .clip(androidx.compose.foundation.shape.CircleShape)
+                                    .clickable(role = androidx.compose.ui.semantics.Role.Button) { dlOpen = true }
+                                    .border(1.5.dp, ring, androidx.compose.foundation.shape.CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Download, tr("Загрузки"),
+                                    modifier = Modifier.size(16.dp),
+                                    tint = when {
+                                        failedCount > 0 -> errColor
+                                        success -> green
+                                        liveCount > 0 -> MaterialTheme.colorScheme.primary
+                                        else -> LocalContentColor.current
+                                    }
+                                )
+                            }
                         }
                     }
                 } else {
-                    Spacer(Modifier.size(36.dp))
+                    Spacer(Modifier.size(28.dp))
                 }
             }
 
             // Короткий статус: сообщения и ошибки (ход загрузок — только в окне загрузок по значку)
-            if (importing || info != null || error != null) {
+            if (!searchSheet && (importing || info != null || error != null)) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)) {
                     if (importing) LinearProgressIndicator(Modifier.fillMaxWidth())
                     info?.let {

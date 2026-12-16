@@ -1260,7 +1260,7 @@ fun Screen(
             }
 
             // Короткий статус: скачивание (на главной его заменяет окно загрузок), сообщения, ошибки
-            if (importing || info != null || error != null) {
+            if (!searchSheet && (importing || info != null || error != null)) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)) {
                     if (importing) LinearProgressIndicator(Modifier.fillMaxWidth())
                     info?.let {

@@ -149,9 +149,9 @@ private fun HistoryRow(
     Row(
         Modifier.fillMaxWidth()
             .padding(horizontal = 8.dp, vertical = 2.dp)
+            .background(fill, frame)
+            .border(1.5.dp, line, frame)
             .clip(frame)
-            .background(fill)
-            .border(1.dp, line, frame)
             .clickable(onClick = onClick)
             .padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically

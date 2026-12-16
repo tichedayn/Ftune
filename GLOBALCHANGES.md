@@ -2,103 +2,77 @@
 
 [Русская версия](GLOBALCHANGES_RU.md)
 
-Versions 0.x are approximate: they were reconstructed from build dates and code differences. Dates are approximate.
+Version numbers and dates for 0.x are approximate: they were reconstructed from the build history.
+
+## [1.0.4] — December 16
+
+- Fixed bugs, including installing updates on Android and desktop, and improved overall stability.
+- Updated track downloading: it is faster and more reliable.
+- Updated the interface: smoother and more polished.
+- Refined the sound pulse: the background reacts to the music more accurately.
+- Other minor improvements.
 
 ## [1.0.3] — December 16
 
-### Added
-- Update check and install in Settings → About. Android downloads the APK of the latest release and opens the installer (it must be signed with the same key). Desktop: on Windows the `.msi` is downloaded and launched, on other systems the release page opens.
-- App language selection (Russian, English or system default) and full English localization.
-- Themes: 30 instead of 18. New: Aurora, Lava, Candy, Sand, Steel, Orchid, Lime, Sky, Wine, Cyberpunk, Galaxy, Sage.
-- "Dynamic themes" switch: palettes smoothly change into one another about every 45 seconds.
-- Search opens as a window over any screen without switching tabs (Android: bottom sheet, desktop: side panel). "Open as tab" opens the regular Search tab.
-- Desktop: downloads in a slide-over panel instead of a separate "Downloading…" strip. Android: downloads open in a window from the icon.
-- Desktop: "Background pulse to the music" setting; right-click track menu with "Copy title" and "Select".
-- Playlist menu opens with right-click (desktop) and long-press on the title (Android).
-### Changed
-- Dialogs, menus and text selection color follow the selected theme.
-- Switches in Settings are smaller. Desktop: tracks are selected by long-press only.
-- Playlist "⋮" buttons are smaller; removed on desktop.
-- Android: volume boost removed.
-### Fixed
-- Android: lag when switching tabs and scrolling the library. The track list is loaded in the background and updated only when something changes; scroll position is kept.
-- Android: stutter when swiping the player and a piece of blurred background showing when it expands.
-- Android: the release APK came out "broken" (about 5 MB) because of R8 shrinking. Shrinking is off; the build now checks the signature and size.
-- Desktop: volume on track change and first start was lower than set (JavaFX and VLC).
+- Added app updates without having to look for new versions manually.
+- The interface is now available in two languages: Russian and English.
+- Expanded appearance and personalization options.
+- Search and downloads are more convenient and less disruptive to the rest of the app.
+- Simplified track and playlist management, and volume control on Android.
+- Smoother, more stable interface; fixed volume and Android build issues.
+- Fixed minor search and visual issues.
+- Android: the downloads button is now compact, the same size in every state, and highlights across its whole shape.
+- Android: the “Nothing found” message now appears only inside search.
+
+## [1.0.2] — December 14
+
+- Added a sleep timer and a “Copy title” action.
+- Simplified theme selection in Settings.
+- Fixed freezes when selecting text.
+- Internal improvements to shared code and tests.
 
 ## [1.0.1] — December 13
 
-### Added
-- "About" section: version, what's new, contact, bug report details with a "Copy" button, data and privacy, licenses.
-- Themes: Forest, Neon, Ruby, Arctic, Honey, Midnight (black for AMOLED), Mint, Tangerine, Twilight. 18 in total.
-- Sleep timer for 15, 30, 45, 60 and 90 minutes (Android and desktop).
-- "Copy title" item in the track menu.
-- Tests for file import and the playback queue.
-### Changed
-- Package and `applicationId` renamed to `dev.ftune.player`. On Android this is a separate app: move your library via ZIP export and import.
-- Track copies now go to "Music/Ftune".
-- Themes in Settings are collected into one button with a picker window.
-- Added a GitHub Actions build.
-### Fixed
-- Pause did not work on rapid presses (desktop).
-- Bulk track deletion is faster.
-- Freeze when selecting text, including in "About". Regular screen text is no longer selectable.
+- Added app information and help with bug reporting.
+- Expanded appearance options and playback controls.
+- Changed the app identifier: on Android the new version installs separately, so move your library via export and import.
+- More stable playback and interface, faster library operations.
+- Set up automated project builds.
+
+## [1.0.0] — December 12
+
+- Android and desktop versions brought to the same feature set with a shared library format.
+- Added library search and sorting, listening history, track editing and adding your own files on Android.
+- Library export and import now include settings, playlists and history.
+- Added customizable hotkeys and a custom window frame on desktop.
+- Improved playlist covers.
+- Fixed track deletion and wrong durations of downloaded tracks.
 
 ## [0.5] — December 10–12
 
-### Added
-- Themes with light and dark variants: eight colored ones replace the trial "Glass" theme.
-- Custom playlist covers and composite covers from several tracks.
-- The playing track is highlighted with a frame.
-- Tapping the playing track again pauses it; a playlist's "Play" button turns into "Pause".
-- Track and position are remembered after restart.
-- Full data reset with confirmation.
-- Desktop: search in the top bar and compact library search.
-- Desktop: only one instance of the app runs.
-- Desktop: native system window frame and an experimental transparent top.
-- Desktop: hotkeys accept any combination and are off by default.
-- Desktop: text selection and copying with the mouse; background pulse to the bass.
-- Android: history, sorting, track editing, adding your own files, themes.
-### Fixed
-- Tracks were not deleted while the file was open in the player (desktop).
-- Wrong "10 seconds" duration for imported and downloaded tracks.
-- White and black bars when resizing the window.
-- The window flew off the top edge when dragged.
+- Expanded appearance options for the app and playlists.
+- Playback is easier to follow and is remembered between launches.
+- The Android version gained more library features.
+- Improved search, controls and window behavior on desktop.
+- Fixed track deletion and duration issues.
 
 ## [0.4] — December 9
 
-### Added
-- Import from Yandex Music.
-- Listening history: recent and most played.
-- Library sorting.
-- Editing a track's title, artist and cover (desktop).
-- Adding your own files from the computer.
-- Configurable hotkeys.
-- JavaFX and JavaSound audio engines, VLC as a fallback.
-- Custom window frame.
+- Expanded music import and library features.
+- Added listening history and track information editing.
+- Improved playback, controls and appearance on desktop.
 
 ## [0.3] — December 8
 
-### Added
-- Home tab and playlists.
-- Playback queue, "Play next".
-- Open file location.
-- Desktop: volume, minimize to tray, tray controls.
+- Introduced playlists and a playback queue.
+- Expanded file and player controls on desktop.
 
 ## [0.2] — December 7
 
-### Added
-- Playlist import, including Spotify and SoundCloud, with audio matching.
-- Settings, track groups, dark theme.
-- Download queue.
-- Library export and import as ZIP.
-- First desktop version.
+- Released the first desktop version.
+- Added playlist import and library transfer.
+- Expanded track downloading, settings and appearance.
 
 ## [0.1] — December 6
 
-### Added
-- First Android version.
-- Track search and download.
-- Player with repeat and shuffle.
-- Collection import by link and from M3U, JSON, TXT.
-- Copying to the "Music" folder.
+- First Android version: music search, download and playback, collection import.
