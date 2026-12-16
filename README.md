@@ -3,7 +3,7 @@
 [English](README.md) | **[Русский](README_RU.md)**
 
 [![Telegram](https://img.shields.io/badge/Telegram-channel-26A5E4?logo=telegram&logoColor=white)](https://t.me/napisalgovna)
-
+## Site https://tichedayn.github.io/Ftune
 A music player with track search and download, playlists and collection import. Two versions that share one data format:
 
 | Folder | What it is | Tech |
@@ -27,7 +27,7 @@ Ready-made builds are on the [Releases](../../releases) page.
 
 Version history: [GLOBALCHANGES.md](GLOBALCHANGES.md).
 
-[## Site https://tichedayn.github.io/Ftune
+
 
 ### Desktop (JDK 17–21)
 ```bash
