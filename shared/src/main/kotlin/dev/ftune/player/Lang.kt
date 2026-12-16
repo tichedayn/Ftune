@@ -461,6 +461,20 @@ private val EN: Map<String, String> = mapOf(
     "Список пуст или закрыт" to "The list is empty or private",
     "Сайт вернул HTTP {0}" to "The site returned HTTP {0}",
     "Пустая страница" to "Empty page",
+    "Проверка и установка обновлений в Настройки → «О приложении»: на Windows скачивается и запускается .msi, на других системах открывается страница релиза" to "Update check and install in Settings → About: on Windows the .msi is downloaded and launched, on other systems the release page opens",
+    "Проверка и установка обновлений в Настройки → «О приложении»: скачивается APK последнего релиза и открывается установка (нужен релиз, подписанный тем же ключом)" to "Update check and install in Settings → About: the APK of the latest release is downloaded and the installer opens (the release must be signed with the same key)",
+    "Выбор языка приложения (русский, английский или как в системе) и полная английская локализация" to "App language selection (Russian, English or system default) and full English localization",
+    "Поиск открывается панелью справа поверх любого раздела, вкладка не переключается; «На всю вкладку» открывает обычную вкладку «Поиск»" to "Search opens as a side panel over any screen without switching tabs; “Open as tab” opens the regular Search tab",
+    "Поиск открывается шторкой снизу поверх любого раздела, вкладка не переключается; «На всю вкладку» открывает обычный поиск" to "Search opens as a bottom sheet over any screen without switching tabs; “Open as tab” opens regular search",
+    "Загрузки открываются выдвижной панелью вместо отдельной полосы «Скачивание…»" to "Downloads open in a slide-over panel instead of a separate “Downloading…” strip",
+    "Загрузки открываются окном по значку" to "Downloads open in a window from the icon",
+    "Настройка «Пульс фона под музыку»; меню трека по правой кнопке мыши с пунктами «Копировать название» и «Выбрать»" to "“Background pulse to the music” setting; right-click track menu with “Copy title” and “Select”",
+    "Меню плейлиста открывается правой кнопкой мыши; кнопки «⋮» у плейлистов убраны" to "Playlist menu opens with right-click; playlist “⋮” buttons are removed",
+    "Меню плейлиста открывается зажатием заголовка; кнопки «⋮» у плейлистов стали меньше" to "Playlist menu opens with long-press on the title; playlist “⋮” buttons are smaller",
+    "Переключатели в настройках стали чуть меньше" to "Settings switches are a bit smaller",
+    "Убрано усиление громкости" to "Volume boost removed",
+    "Исправлено: лаги при переключении вкладок и прокрутке библиотеки, рывки при свайпах плеера и «кусок» размытого фона при его раскрытии" to "Fixed: lag when switching tabs and scrolling the library, stutter when swiping the player and a piece of blurred background showing when it expands",
+    "Исправлено: релизный APK больше не получается «битым»" to "Fixed: the release APK is no longer “broken”",
     "Выбор языка приложения: Настройки → «Общее» (русский, английский или как в системе)" to "App language picker: Settings → General (Russian, English or system default)"
 )
 
