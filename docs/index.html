@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ftune — музыкальный плеер</title>
+<meta name="description" content="Ftune — плеер для Windows, macOS, Linux и Android: поиск и скачивание треков, плейлисты, импорт из Spotify, Яндекс Музыки, SoundCloud и YouTube.">
+<meta name="theme-color" content="#170a14">
+<meta property="og:title" content="Ftune">
+<meta property="og:description" content="Музыкальный плеер с поиском, загрузкой треков, плейлистами и импортом коллекций.">
+<meta property="og:image" content="img/player.webp">
+<style>
+:root{
+  --bg:#170a14; --surface:#221019; --surface2:#2c1722; --line:#3a2230;
+  --text:#f5e9f0; --muted:#b9a2b0; --accent:#ec4f8d; --accent-ink:#2a0615;
+  color-scheme:dark;
+}
+*{box-sizing:border-box;margin:0}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--text);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:inherit}
+.wrap{max-width:1080px;margin:0 auto;padding:0 16px}
+header.top{display:flex;align-items:center;justify-content:space-between;padding:18px 0}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:20px;text-decoration:none}
+.logo{width:34px;height:34px;border-radius:10px;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center}
+.logo svg{width:20px;height:20px}
+.nav{display:flex;align-items:center;gap:6px}
+.nav a,.nav button{color:var(--muted);text-decoration:none;font:inherit;font-size:14px;padding:8px 12px;border-radius:999px;background:none;border:0;cursor:pointer}
+.nav a:hover,.nav button:hover{color:var(--text);background:var(--surface)}
+.nav .lang{border:1px solid var(--line);color:var(--text)}
+.hero{padding:48px 0 32px;text-align:center}
+.hero h1{font-size:clamp(34px,6vw,60px);line-height:1.1;letter-spacing:-.02em;max-width:16ch;margin:0 auto 16px}
+.hero h1 em{font-style:normal;color:var(--accent)}
+.hero p.lead{color:var(--muted);font-size:clamp(16px,2.2vw,20px);max-width:56ch;margin:0 auto 28px}
+.btns{display:flex;flex-wrap:wrap;gap:12px;justify-content:center}
+.btn{display:inline-flex;align-items:center;gap:10px;padding:14px 24px;border-radius:999px;font-weight:600;text-decoration:none;border:1px solid var(--line);background:var(--surface)}
+.btn:hover{background:var(--surface2)}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn svg{width:20px;height:20px;flex:none}
+.note{color:var(--muted);font-size:13px;margin-top:14px}
+.shot{border-radius:18px;overflow:hidden;border:1px solid var(--line);background:var(--surface);display:block}
+.shot img{display:block;width:100%;height:auto}
+.hero-shot{margin-top:40px;box-shadow:0 30px 80px -30px rgba(236,79,141,.35)}
+section{padding:56px 0}
+h2{font-size:clamp(24px,4vw,34px);letter-spacing:-.01em;margin-bottom:8px}
+.sub{color:var(--muted);margin-bottom:28px;max-width:60ch}
+.grid{display:grid;gap:16px}
+.g3{grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}
+.g2{grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr))}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:20px}
+.card h3{font-size:17px;margin-bottom:6px}
+.card p{color:var(--muted);font-size:15px}
+.ico{width:40px;height:40px;border-radius:12px;background:var(--surface2);color:var(--accent);display:grid;place-items:center;margin-bottom:12px}
+.ico svg{width:22px;height:22px}
+figure figcaption{color:var(--muted);font-size:14px;margin-top:8px;padding:0 4px}
+.plat .card{display:flex;flex-direction:column;gap:6px}
+.plat .btn{margin-top:auto;align-self:flex-start}
+.plat ul{color:var(--muted);font-size:15px;padding-left:18px;margin:4px 0 14px}
+footer{border-top:1px solid var(--line);padding:28px 0 40px;color:var(--muted);font-size:14px;display:flex;flex-wrap:wrap;gap:12px 24px;justify-content:space-between}
+footer a{text-decoration:none;border-bottom:1px solid var(--line)}
+footer a:hover{color:var(--text)}
+[data-l]{display:none}
+html[lang=ru] [data-l=ru],html[lang=en] [data-l=en]{display:revert}
+@media (max-width:560px){.nav a.hide-s{display:none}.btn{width:100%;justify-content:center}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <a class="brand" href="#">
+      <span class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg></span>
+      Ftune
+    </a>
+    <nav class="nav">
+      <a class="hide-s" href="#shots"><span data-l="ru">Скриншоты</span><span data-l="en">Screenshots</span></a>
+      <a class="hide-s" href="#features"><span data-l="ru">Возможности</span><span data-l="en">Features</span></a>
+      <a href="#download"><span data-l="ru">Скачать</span><span data-l="en">Download</span></a>
+      <button class="lang" id="lang" type="button" aria-label="Language">EN</button>
+    </nav>
+  </header>
+
+  <main>
+    <div class="hero">
+      <h1 data-l="ru">Музыка, которая <em>всегда с вами</em></h1>
+      <h1 data-l="en">Music that is <em>always with you</em></h1>
+      <p class="lead" data-l="ru">Плеер для ПК и Android: ищите и скачивайте треки, собирайте плейлисты и переносите всю коллекцию одним файлом.</p>
+      <p class="lead" data-l="en">A player for PC and Android: search and download tracks, build playlists and move your whole collection as a single file.</p>
+      <div class="btns">
+        <a class="btn primary" href="https://github.com/tichedayn/Ftune/releases/latest">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.5 10.5 4.4v7H3v-5.9zm8.5-1.2L21 3v8.4h-9.5V4.3zM3 12.6h7.5v7L3 18.5v-5.9zm8.5 0H21V21l-9.5-1.3v-7.1z"/></svg>
+          <span data-l="ru">Скачать для Windows</span><span data-l="en">Download for Windows</span>
+        </a>
+        <a class="btn" href="https://github.com/tichedayn/Ftune/releases/latest">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M17.6 9.5a5.6 5.6 0 0 0-11.2 0h11.2zM8 7.7a.7.7 0 1 1 0-1.4.7.7 0 0 1 0 1.4zm8 0a.7.7 0 1 1 0-1.4.7.7 0 0 1 0 1.4zM6.4 10.5v7a1.5 1.5 0 0 0 3 0v-7h-3zm8.2 0v7a1.5 1.5 0 0 0 3 0v-7h-3zM9.4 10.5v8.2a1.3 1.3 0 0 0 1.3 1.3h2.6a1.3 1.3 0 0 0 1.3-1.3v-8.2H9.4z"/></svg>
+          <span data-l="ru">Скачать для Android</span><span data-l="en">Download for Android</span>
+        </a>
+      </div>
+      <p class="note" data-l="ru">Бесплатно · открытый код · Windows, macOS, Linux и Android 7.0+</p>
+      <p class="note" data-l="en">Free · open source · Windows, macOS, Linux and Android 7.0+</p>
+      <a class="shot hero-shot" href="img/player.webp"><img src="img/player.webp" alt="Ftune" width="1600" height="855"></a>
+    </div>
+
+    <section id="features">
+      <h2 data-l="ru">Всё для вашей музыки</h2><h2 data-l="en">Everything for your music</h2>
+      <p class="sub" data-l="ru">Один плеер вместо десятка сервисов: нашли, скачали, собрали в плейлист.</p>
+      <p class="sub" data-l="en">One player instead of a dozen services: find, download, add to a playlist.</p>
+      <div class="grid g3">
+        <div class="card"><div class="ico"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M15.5 14h-.8l-.3-.3A6.5 6.5 0 1 0 14 15.5l.3.3v.8l5 5 1.5-1.5-5-5zm-6 0a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z"/></svg></div>
+          <h3 data-l="ru">Поиск и загрузка</h3><h3 data-l="en">Search and download</h3>
+          <p data-l="ru">Ищите по названию или вставляйте ссылку. Выберите несколько треков и скачайте их разом.</p>
+          <p data-l="en">Search by title or paste a link. Pick several tracks and download them at once.</p></div>
+        <div class="card"><div class="ico"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 6h12v2H4V6zm0 4h12v2H4v-2zm0 4h8v2H4v-2zm14-4v6.3a3 3 0 1 0 2 2.7V8h3V6h-5v4z"/></svg></div>
+          <h3 data-l="ru">Плейлисты и история</h3><h3 data-l="en">Playlists and history</h3>
+          <p data-l="ru">Своя библиотека, плейлисты с обложками и список прослушанного. Меню — по правой кнопке мыши.</p>
+          <p data-l="en">Your own library, playlists with covers and a listening history. Menus open with a right click.</p></div>
+        <div class="card"><div class="ico"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3.9 12a3.1 3.1 0 0 1 3.1-3.1h4V7H7a5 5 0 0 0 0 10h4v-1.9H7A3.1 3.1 0 0 1 3.9 12zM8 13h8v-2H8v2zm9-6h-4v1.9h4a3.1 3.1 0 0 1 0 6.2h-4V17h4a5 5 0 0 0 0-10z"/></svg></div>
+          <h3 data-l="ru">Импорт коллекций</h3><h3 data-l="en">Collection import</h3>
+          <p data-l="ru">Spotify, Яндекс Музыка, SoundCloud, YouTube, а также файлы M3U, JSON, CSV и TXT.</p>
+          <p data-l="en">Spotify, Yandex Music, SoundCloud, YouTube, plus M3U, JSON, CSV and TXT files.</p></div>
+        <div class="card"><div class="ico"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 7h16v2H4V7zm0 4h16v2H4v-2zm0 4h16v2H4v-2zM17 3l3 3h-6l3-3zm0 18-3-3h6l-3 3z"/></svg></div>
+          <h3 data-l="ru">Перенос одним файлом</h3><h3 data-l="en">One-file transfer</h3>
+          <p data-l="ru">Экспорт в ZIP, JSON или CSV. Библиотека свободно переезжает между ПК и телефоном.</p>
+          <p data-l="en">Export to ZIP, JSON or CSV. The library moves freely between PC and phone.</p></div>
+        <div class="card"><div class="ico"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 2-.9 2-2 0-.5-.2-1-.5-1.3-.3-.3-.5-.8-.5-1.2 0-1.1.9-2 2-2h2.4a4.6 4.6 0 0 0 4.6-4.6C21.9 6.3 17.5 3 12 3zM6.5 12a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm3-4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm5 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm3 4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z"/></svg></div>
+          <h3 data-l="ru">Темы и языки</h3><h3 data-l="en">Themes and languages</h3>
+          <p data-l="ru">Много цветовых тем, светлый и тёмный режимы, русский и английский интерфейс.</p>
+          <p data-l="en">Many color themes, light and dark modes, Russian and English interface.</p></div>
+        <div class="card"><div class="ico"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M10 3h4v2h-4V3zm2 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zm1 7.4-3.1 1.8-.9-1.4L12 12V8.5h1.5v5.9zM19 6.4l1.4 1.4-2 2-1.4-1.4 2-2z"/></svg></div>
+          <h3 data-l="ru">Таймер сна и горячие клавиши</h3><h3 data-l="en">Sleep timer and hotkeys</h3>
+          <p data-l="ru">Засыпайте под музыку, а на ПК управляйте плеером с клавиатуры — даже из свёрнутого окна.</p>
+          <p data-l="en">Fall asleep to music; on PC control the player from the keyboard, even when minimized.</p></div>
+      </div>
+    </section>
+
+    <section id="shots">
+      <h2 data-l="ru">Как это выглядит</h2><h2 data-l="en">What it looks like</h2>
+      <p class="sub" data-l="ru">Версия для ПК. Нажмите на картинку, чтобы открыть её целиком.</p>
+      <p class="sub" data-l="en">The PC version. Click an image to open it full size.</p>
+      <div class="grid g2">
+        <figure><a class="shot" href="img/home.webp"><img loading="lazy" src="img/home.webp" alt="Home" width="1600" height="862"></a>
+          <figcaption data-l="ru">Главная: плейлисты и мини-плеер внизу</figcaption><figcaption data-l="en">Home: playlists and the mini player at the bottom</figcaption></figure>
+        <figure><a class="shot" href="img/import.webp"><img loading="lazy" src="img/import.webp" alt="Import" width="1600" height="790"></a>
+          <figcaption data-l="ru">Импорт плейлиста по ссылке или из файла</figcaption><figcaption data-l="en">Importing a playlist from a link or a file</figcaption></figure>
+        <figure><a class="shot" href="img/about.webp"><img loading="lazy" src="img/about.webp" alt="About" width="1600" height="795"></a>
+          <figcaption data-l="ru">Настройки и окно «О приложении» с проверкой обновлений</figcaption><figcaption data-l="en">Settings and the About window with update checks</figcaption></figure>
+        <figure><a class="shot" href="img/player.webp"><img loading="lazy" src="img/player.webp" alt="Player" width="1600" height="855"></a>
+          <figcaption data-l="ru">Большой плеер с размытым фоном из обложки</figcaption><figcaption data-l="en">Full player with a blurred cover background</figcaption></figure>
+      </div>
+    </section>
+
+    <section id="download" class="plat">
+      <h2 data-l="ru">Скачать</h2><h2 data-l="en">Download</h2>
+      <p class="sub" data-l="ru">Кнопки ведут на последний релиз — там всегда свежая версия.</p>
+      <p class="sub" data-l="en">The buttons lead to the latest release, which always has the newest version.</p>
+      <div class="grid g2">
+        <div class="card">
+          <h3>Windows · macOS · Linux</h3>
+          <ul>
+            <li data-l="ru">Файл для вашей системы — в разделе Assets релиза</li><li data-l="en">The file for your system is in the release Assets section</li>
+            <li data-l="ru">Для редких форматов (webm, opus) пригодится VLC</li><li data-l="en">VLC helps with rare formats (webm, opus)</li>
+          </ul>
+          <a class="btn primary" href="https://github.com/tichedayn/Ftune/releases/latest"><span data-l="ru">Открыть релиз</span><span data-l="en">Open the release</span></a>
+        </div>
+        <div class="card">
+          <h3>Android 7.0+</h3>
+          <ul>
+            <li data-l="ru">Скачайте APK из раздела Assets и установите его</li><li data-l="en">Download the APK from the Assets section and install it</li>
+            <li data-l="ru">Обновления приложение проверяет само, в «О приложении»</li><li data-l="en">The app checks for updates itself, under About</li>
+          </ul>
+          <a class="btn primary" href="https://github.com/tichedayn/Ftune/releases/latest"><span data-l="ru">Открыть релиз</span><span data-l="en">Open the release</span></a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <span data-l="ru">Ftune — личное использование: скачивайте только то, на что у вас есть права.</span>
+    <span data-l="en">Ftune is for personal use: download only what you have the rights to.</span>
+    <span>
+      <a href="https://github.com/tichedayn/Ftune">GitHub</a> ·
+      <a href="https://t.me/fftune">Telegram</a> ·
+      <a href="https://github.com/tichedayn/Ftune/issues"><span data-l="ru">Сообщить об ошибке</span><span data-l="en">Report a bug</span></a>
+    </span>
+  </footer>
+</div>
+<script>
+(function(){
+  var root=document.documentElement, btn=document.getElementById('lang');
+  function set(l){
+    root.lang=l; btn.textContent=l==='ru'?'EN':'RU';
+    document.title=l==='ru'?'Ftune — музыкальный плеер':'Ftune — music player';
+    try{localStorage.setItem('ftune-lang',l)}catch(e){}
+  }
+  var saved=null; try{saved=localStorage.getItem('ftune-lang')}catch(e){}
+  set(saved||((navigator.language||'ru').slice(0,2)==='ru'||/^(uk|be|kk)/.test(navigator.language||'')?'ru':'en'));
+  btn.addEventListener('click',function(){set(root.lang==='ru'?'en':'ru')});
+})();
+</script>
+</body>
+</html>
