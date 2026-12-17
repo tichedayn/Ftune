@@ -251,11 +251,11 @@ fun DownloadsPanel(
     }
 }
 
-/** До 4 случайных обложек из треков плейлиста; набор не меняется, пока не изменится состав. */
+/** До 4 случайных обложек из треков плейлиста; набор меняется только при новом заходе в приложение. */
 @Composable
 fun rememberRandomCovers(list: List<Track>): List<java.io.File> =
     remember(list.map { it.file.absolutePath }) {
-        list.mapNotNull { it.cover }.shuffled().take(4)
+        CoverPick.pick(list.mapNotNull { it.cover })
     }
 
 /**

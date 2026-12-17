@@ -1,6 +1,6 @@
 name: Desktop release
 
-# Запуск: git tag v1.0.0 && git push origin v1.0.0
+# Запуск: git tag v1.0.6 && git push origin v1.0.6
 on:
   push:
     tags: ['v*']
@@ -22,17 +22,29 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
-      - name: Package (exe + msi)
-        run: ./gradlew packageExe packageMsi --no-daemon
+      - name: Package (app image + msi)
+        run: ./gradlew createDistributable packageMsi --no-daemon
         shell: bash
+      - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
+        shell: pwsh
+      - name: Build dark installer (exe)
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path build.gradle.kts -Pattern '(?m)^version = "([^"]+)"').Matches[0].Groups[1].Value
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          & $iscc "/DAppVersion=$version" "/DSourceDir=$PWD\build\compose\binaries\main\app\Ftune" "/DOutDir=$PWD\build\installer" packaging\ftune.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         with:
           name: ftune-windows
-          path: desktop/build/compose/binaries/main/**/*.*
+          path: |
+            desktop/build/installer/*.exe
+            desktop/build/compose/binaries/main/msi/*.msi
       - name: Attach to release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            desktop/build/compose/binaries/main/exe/*.exe
+            desktop/build/installer/*.exe
             desktop/build/compose/binaries/main/msi/*.msi

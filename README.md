@@ -23,7 +23,7 @@ Ready-made builds are on the [Releases](../../releases) page.
 - Import playlists by link (YouTube, Spotify, SoundCloud, Yandex Music and more) and from M3U, JSON, CSV or TXT files.
 - Add your own tracks and edit their information.
 - Move your whole library as a single ZIP.
-- Equalizer (10 bands, presets) and track crossfade, both switchable in Settings → Sound.
+- Equalizer (10 bands, presets) and track crossfade in Settings → Sound; the equalizer is also in the player’s “three dots” menu.
 - Themes, Russian and English languages, update checks.
 
 Version history: [GLOBALCHANGES.md](GLOBALCHANGES.md).
@@ -34,9 +34,10 @@ Version history: [GLOBALCHANGES.md](GLOBALCHANGES.md).
 ```bash
 cd desktop
 ./gradlew run                 # run (Windows: gradlew run)
-./gradlew packageExe          # installer; also packageMsi / packageDmg / packageDeb
+./gradlew packageMsi          # .msi; also packageDmg / packageDeb
+./gradlew createDistributable # app image for the Windows Setup .exe
 ```
-An installer must be built on the OS it targets. `.exe` / `.msi` on Windows require WiX Toolset 3.x. Output: `desktop/build/compose/binaries/main/`.
+An installer must be built on the OS it targets. `.msi` on Windows requires WiX Toolset 3.x. The dark Setup `.exe` is built from the app image with Inno Setup 6.6+: `iscc /DAppVersion=1.0.6 desktop/packaging/ftune.iss` (see `.github/workflows/desktop-release.yml`). Output: `desktop/build/compose/binaries/main/`.
 
 ### Android
 Open the `android/` folder in a recent Android Studio (the project uses `compileSdk 37`) and run the `app` configuration.

@@ -759,7 +759,7 @@ fun Screen(
                 results = page.items
                 nextPage = page.next
                 searchedQuery = q
-                searchedKind = k
+                searchedKind = page.kind
                 importedPlaylist = emptyList()
                 importKeys = emptySet()
                 importTarget = null

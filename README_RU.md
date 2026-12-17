@@ -23,7 +23,7 @@
 - Импорт плейлистов по ссылке (YouTube, Spotify, SoundCloud, Яндекс Музыка и др.) и из файлов M3U, JSON, CSV, TXT.
 - Добавление своих треков и редактирование информации о них.
 - Перенос всей библиотеки одним ZIP.
-- Эквалайзер (10 полос, пресеты) и кроссфейд треков, оба отключаются в Настройки → «Звук».
+- Эквалайзер (10 полос, пресеты) — в меню «три точки» в плеере; кроссфейд треков — в Настройки → «Звук».
 - Темы оформления, русский и английский языки, проверка обновлений.
 
 История версий: [GLOBALCHANGES_RU.md](GLOBALCHANGES_RU.md).
@@ -34,9 +34,10 @@
 ```bash
 cd desktop
 ./gradlew run                 # запуск (Windows: gradlew run)
-./gradlew packageExe          # установщик; также packageMsi / packageDmg / packageDeb
+./gradlew packageMsi          # .msi; также packageDmg / packageDeb
+./gradlew createDistributable # папка приложения для Setup .exe на Windows
 ```
-Установщик собирается на той ОС, для которой он нужен. Для `.exe` / `.msi` на Windows требуется WiX Toolset 3.x. Готовые файлы: `desktop/build/compose/binaries/main/`.
+Установщик собирается на той ОС, для которой он нужен. Для `.msi` на Windows требуется WiX Toolset 3.x. Тёмный Setup `.exe` собирается из папки приложения в Inno Setup 6.6+: `iscc /DAppVersion=1.0.6 desktop/packaging/ftune.iss` (см. `.github/workflows/desktop-release.yml`). Готовые файлы: `desktop/build/compose/binaries/main/`.
 
 ### Android
 Откройте папку `android/` в Android Studio (нужна свежая версия: в проекте `compileSdk 37`) и запустите конфигурацию `app`.

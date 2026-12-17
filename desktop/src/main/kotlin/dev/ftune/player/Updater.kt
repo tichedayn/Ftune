@@ -129,10 +129,11 @@ object Updater {
             return
         }
         val assets = json.getJSONArray("assets")
-        installerUrl = (0 until assets.length())
-            .map { assets.getJSONObject(it).getString("browser_download_url") }
-            .firstOrNull { it.endsWith(".msi") }
-            ?: throw IOException(tr("в релизе {0} пока нет .msi", version))
+        val urls = (0 until assets.length()).map { assets.getJSONObject(it).getString("browser_download_url") }
+        // новый установщик (тёмный, с «Запустить Ftune»); у старых релизов был только .msi
+        installerUrl = urls.firstOrNull { it.substringAfterLast('/').let { n -> n.startsWith("Ftune-Setup") && n.endsWith(".exe") } }
+            ?: urls.firstOrNull { it.endsWith(".msi") }
+            ?: throw IOException(tr("в релизе {0} пока нет установщика", version))
         hasUpdate = true
         setStatus { tr("Вышла версия {0}. Нажмите, чтобы установить (приложение закроется)", version) }
     }
@@ -144,7 +145,7 @@ object Updater {
         }
         setStatus { tr("Скачиваю…") }
         val file = withContext(Dispatchers.IO) {
-            val target = File.createTempFile("Ftune-update-", ".msi")
+            val target = File.createTempFile("Ftune-update-", if (url.endsWith(".exe")) ".exe" else ".msi")
             http.newCall(Request.Builder().url(url).build()).execute().use {
                 if (!it.isSuccessful) throw IOException(tr("скачивание: {0}", it.code))
                 target.outputStream().use { out -> it.body!!.byteStream().copyTo(out) }
@@ -161,7 +162,8 @@ object Updater {
         // если оно недоступно, запускаем msiexec напрямую.
         val opened = runCatching { Desktop.getDesktop().open(file) }
         if (opened.isFailure) {
-            ProcessBuilder("msiexec", "/i", file.absolutePath, "/norestart").start()
+            if (file.name.endsWith(".exe")) ProcessBuilder(file.absolutePath).start()
+            else ProcessBuilder("msiexec", "/i", file.absolutePath, "/norestart").start()
         }
         // Даём окну установщика появиться, потом закрываем приложение, чтобы файлы не были заняты.
         delay(2000)

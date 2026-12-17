@@ -45,6 +45,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.History
@@ -124,6 +125,7 @@ import dev.ftune.player.importer.PlaylistExtractor
 import dev.ftune.player.importer.YandexMusicExtractor
 import android.graphics.Bitmap
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.PointerInputChange
 
 // ====================== Скачивание и поиск (NewPipeExtractor) ======================
 
@@ -231,21 +233,40 @@ fun TrackRow(
     val swipeLimit = with(androidx.compose.ui.platform.LocalDensity.current) { 120.dp.toPx() }
     val swipeTrigger = swipeLimit * 0.7f
     val playNextNow by rememberUpdatedState(onPlayNext)
-    val swipeModifier = if (selectionMode) Modifier else Modifier.pointerInput(Unit) {
-        detectHorizontalDragGestures(
-            onDragEnd = {
-                if (swipeX.value <= -swipeTrigger) {
-                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
-                    playNextNow()
+    val swipeModifier = if (selectionMode) {
+        Modifier
+    } else {
+        Modifier.pointerInput(Unit) {
+            detectHorizontalDragGestures(
+                onDragEnd = {
+                    if (swipeX.value <= -swipeTrigger) {
+                        haptic.performHapticFeedback(
+                            androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress
+                        )
+                        playNextNow()
+                    }
+
+                    swipeScope.launch {
+                        swipeX.animateTo(0f)
+                    }
+                },
+                onDragCancel = {
+                    swipeScope.launch {
+                        swipeX.animateTo(0f)
+                    }
+                },
+                onHorizontalDrag = { change: PointerInputChange, dragAmount: Float ->
+                    change.consume()
+
+                    swipeScope.launch {
+                        swipeX.snapTo(
+                            (swipeX.value + dragAmount)
+                                .coerceIn(-swipeLimit, 0f)
+                        )
+                    }
                 }
-                swipeScope.launch { swipeX.animateTo(0f) }
-            },
-            onDragCancel = { swipeScope.launch { swipeX.animateTo(0f) } },
-            onHorizontalDrag = { change, dragAmount ->
-                change.consume()
-                swipeScope.launch { swipeX.snapTo((swipeX.value + dragAmount).coerceIn(-swipeLimit, 0f)) }
-            }
-        )
+            )
+        }
     }
     Box(Modifier.fillMaxWidth().then(swipeModifier)) {
         val progress = (-swipeX.value / swipeTrigger).coerceIn(0f, 1f)
@@ -322,19 +343,20 @@ fun TrackRow(
                                 }
                             )
                             DropdownMenuItem(
+                                text = { Text(tr("Копировать название")) },
+                                leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) },
+                                onClick = {
+                                    menu = false
+                                    val name = listOf(track.artist, track.title).filter { it.isNotEmpty() }.joinToString(" — ")
+                                    clipboard.setText(androidx.compose.ui.text.AnnotatedString(name))
+                                }
+                            )
+                            DropdownMenuItem(
                                 text = { Text(tr("В плейлист…")) },
                                 leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, null) },
                                 onClick = {
                                     menu = false
                                     onAddToGroup()
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(tr("Копировать название")) },
-                                onClick = {
-                                    menu = false
-                                    val name = listOf(track.artist, track.title).filter { it.isNotEmpty() }.joinToString(" — ")
-                                    clipboard.setText(androidx.compose.ui.text.AnnotatedString(name))
                                 }
                             )
                             DropdownMenuItem(

@@ -38,6 +38,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MoreVert
@@ -516,6 +517,15 @@ fun FullPlayer(
     topInset: Dp = 0.dp
 ) {
     var menu by remember { mutableStateOf(false) }
+    var eqOpen by remember { mutableStateOf(false) }
+    if (eqOpen) {
+        AlertDialog(
+            onDismissRequest = { eqOpen = false },
+            title = { Text(tr("Эквалайзер")) },
+            text = { EqualizerContent(switch = { c, f -> SmallSwitch(checked = c, onCheckedChange = f) }) },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { eqOpen = false }) { Text(tr("Готово")) } }
+        )
+    }
     var prevPresses by remember { mutableIntStateOf(0) }
     var nextPresses by remember { mutableIntStateOf(0) }
     var position by remember { mutableStateOf(0L) }
@@ -603,6 +613,14 @@ fun FullPlayer(
                         Icon(Icons.Rounded.MoreVert, tr("Меню"), Modifier.graphicsLayer { rotationZ = turn })
                     }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(
+                            text = { Text(tr("Эквалайзер")) },
+                            leadingIcon = { Icon(Icons.Rounded.GraphicEq, null) },
+                            onClick = {
+                                menu = false
+                                eqOpen = true
+                            }
+                        )
                         DropdownMenuItem(
                             text = { Text(tr("В плейлист…")) },
                             leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, null) },

@@ -2,6 +2,7 @@ package dev.ftune.player
 
 import android.content.Context
 import android.media.audiofx.Equalizer
+import android.media.audiofx.LoudnessEnhancer
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -13,6 +14,8 @@ import androidx.media3.exoplayer.ExoPlayer
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+
+private const val QUIET_FORMAT_GAIN_MB = 500 // +5 дБ для webm/opus
 
 /** Связь настроек звука с хранилищем: один раз на процесс, из Application и из сервиса. */
 private var fxReady = false
@@ -37,6 +40,7 @@ fun initAudioFx(ctx: Context) {
  */
 private class EqAttach(private val player: ExoPlayer) {
     private var eq: Equalizer? = null
+    private var boost: LoudnessEnhancer? = null
     private var sessionId = C.AUDIO_SESSION_ID_UNSET
 
     /** Подцепляется к текущей сессии плеера и применяет настройки. Вызывать из потока плеера. */
@@ -46,6 +50,7 @@ private class EqAttach(private val player: ExoPlayer) {
             releaseEq()
             sessionId = id
         }
+        syncBoost()
         if (!AudioFx.eqEnabled) {
             try { eq?.setEnabled(false) } catch (_: Throwable) {}
             return
@@ -68,9 +73,34 @@ private class EqAttach(private val player: ExoPlayer) {
         } catch (_: Throwable) {}
     }
 
+    /**
+     * webm/opus из YouTube звучат заметно тише m4a и mp3, поэтому для них включается усиление уровня
+     * (LoudnessEnhancer ещё и ограничивает пики, так что клиппинга нет). Для остальных форматов оно выключено.
+     */
+    private fun syncBoost() {
+        if (sessionId == C.AUDIO_SESSION_ID_UNSET) return
+        val quiet = isQuietFormat(player.currentMediaItem)
+        if (!quiet) {
+            try { boost?.setEnabled(false) } catch (_: Throwable) {}
+            return
+        }
+        if (boost == null) boost = try { LoudnessEnhancer(sessionId) } catch (_: Throwable) { null }
+        try {
+            boost?.setTargetGain(QUIET_FORMAT_GAIN_MB)
+            boost?.setEnabled(true)
+        } catch (_: Throwable) {}
+    }
+
+    private fun isQuietFormat(item: MediaItem?): Boolean {
+        val ext = item?.localConfiguration?.uri?.lastPathSegment?.substringAfterLast('.', "")?.lowercase()
+        return ext == "webm" || ext == "opus"
+    }
+
     private fun releaseEq() {
         try { eq?.release() } catch (_: Throwable) {}
         eq = null
+        try { boost?.release() } catch (_: Throwable) {}
+        boost = null
     }
 
     fun release() {
@@ -142,8 +172,13 @@ class SoundEffects(private val ctx: Context, private val main: ExoPlayer) {
             if (playbackState == Player.STATE_READY) mainEq.sync() // сессия могла смениться вместе с треком
         }
 
+        override fun onAudioSessionIdChanged(audioSessionId: Int) {
+            mainEq.sync() // эффект привязан к сессии: новая сессия — эквалайзер надо создать заново
+        }
+
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             skipId = null
+            mainEq.sync() // у webm/opus другое усиление, чем у остальных форматов
             if (fading) {
                 if (ignoreTransition) ignoreTransition = false else cancelFade() // сменили трек вручную
             } else {

@@ -7,7 +7,7 @@ plugins {
 }
 
 group = "dev.ftune.player"
-version = "1.0.5"
+version = "1.0.6"
 
 // JavaFX Media (встроенный проигрыватель mp3/m4a/wav): нативные библиотеки под текущую ОС
 val fxVersion = "21.0.5"
@@ -62,12 +62,14 @@ compose.desktop {
             description = "Ftune music player"
 
             includeAllModules = true
+            licenseFile.set(project.file("../LICENSE"))
 
             windows {
                 iconFile.set(project.file("packaging/icon.ico"))
                 menuGroup = "Ftune"
                 upgradeUuid = "002C6F9B-9184-3427-AF3D-D1498C53A8E0"
                 shortcut = true
+                menu = true
                 dirChooser = true
             }
             macOS {

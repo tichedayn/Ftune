@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.GraphicEq
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -394,6 +395,15 @@ fun FullPlayer(
     onClose: () -> Unit
 ) {
     var menu by remember { mutableStateOf(false) }
+    var eqOpen by remember { mutableStateOf(false) }
+    if (eqOpen) {
+        AlertDialog(
+            onDismissRequest = { eqOpen = false },
+            title = { Text(tr("Эквалайзер")) },
+            text = { EqualizerContent() },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { eqOpen = false }) { Text(tr("Готово")) } }
+        )
+    }
     var position by remember { mutableStateOf(0L) }
     var duration by remember { mutableStateOf(0L) }
     var dragging by remember { mutableStateOf(false) }
@@ -434,6 +444,14 @@ fun FullPlayer(
                         Icon(Icons.Rounded.MoreVert, tr("Меню"))
                     }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(
+                            text = { Text(tr("Эквалайзер")) },
+                            leadingIcon = { Icon(Icons.Rounded.GraphicEq, null) },
+                            onClick = {
+                                menu = false
+                                eqOpen = true
+                            }
+                        )
                         DropdownMenuItem(
                             text = { Text(tr("В плейлист…")) },
                             leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, null) },

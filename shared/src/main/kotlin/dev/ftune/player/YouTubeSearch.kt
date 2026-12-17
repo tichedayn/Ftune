@@ -24,7 +24,7 @@ enum class SearchKind(private val key: String, val filter: String) {
 }
 
 /** Одна страница результатов + токен следующей (null, если больше нет). */
-data class SearchPage(val items: List<Found>, val next: Page?)
+data class SearchPage(val items: List<Found>, val next: Page?, val kind: SearchKind = SearchKind.MUSIC)
 
 private fun StreamInfoItem.toFound() = Found(
     title = name.orEmpty().trim(),
@@ -39,7 +39,7 @@ private fun StreamInfoItem.toFound() = Found(
  * page = null — первая страница, иначе — токен из предыдущего SearchPage.next.
  * Прямые трансляции (duration <= 0) отбрасываются: скачать их всё равно нельзя.
  */
-fun searchYouTube(query: String, kind: SearchKind = SearchKind.MUSIC, page: Page? = null): SearchPage {
+private fun fetchPage(query: String, kind: SearchKind, page: Page?): SearchPage {
     val service = ServiceList.YouTube
     val handler = service.searchQHFactory.fromQuery(query, listOf(kind.filter), "")
     val (raw, next) = if (page == null) {
@@ -55,7 +55,23 @@ fun searchYouTube(query: String, kind: SearchKind = SearchKind.MUSIC, page: Page
         .map { it.toFound() }
         .filter { it.url.isNotBlank() && it.title.isNotBlank() }
         .distinctBy { it.url }
-    return SearchPage(items, next)
+    return SearchPage(items, next, kind)
+}
+
+/**
+ * Если поиск по YouTube Music упал или ничего не вернул (YouTube время от времени меняет его выдачу),
+ * первая страница добирается обычным поиском по видео. В SearchPage.kind лежит то, что реально искали,
+ * чтобы подгрузка следующих страниц шла тем же способом.
+ */
+fun searchYouTube(query: String, kind: SearchKind = SearchKind.MUSIC, page: Page? = null): SearchPage {
+    if (kind != SearchKind.MUSIC || page != null) return fetchPage(query, kind, page)
+    val music = try {
+        fetchPage(query, SearchKind.MUSIC, null)
+    } catch (e: Exception) {
+        null
+    }
+    if (music != null && music.items.isNotEmpty()) return music
+    return fetchPage(query, SearchKind.VIDEOS, null)
 }
 
 /** Подсказки поиска (как в строке поиска YouTube). Ошибки не пробрасываем. */

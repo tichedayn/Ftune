@@ -142,6 +142,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // новый заход в приложение (не поворот экрана) — обложки плейлистов выбираются заново
+        if (savedInstanceState == null) CoverPick.renew()
         val dir = getExternalFilesDir(Environment.DIRECTORY_MUSIC)!!
 
         val token = SessionToken(this, ComponentName(this, PlaybackService::class.java))
@@ -544,6 +546,14 @@ fun Screen(
         searchEmpty = false
         error = null
         info = null
+    }
+
+    // Ушли с вкладки «Поиск» или «Библиотека» — запрос и выдача сбрасываются, как при закрытии выдвижного окна
+    var prevTab by remember { mutableIntStateOf(tab) }
+    LaunchedEffect(tab) {
+        if (prevTab == 2 && tab != 2 && !searchSheet) resetSearch()
+        if (prevTab == 1 && tab != 1) libQuery = ""
+        prevTab = tab
     }
 
     val importFileLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -989,7 +999,7 @@ fun Screen(
                 results = page.items
                 nextPage = page.next
                 searchedQuery = q
-                searchedKind = k
+                searchedKind = page.kind
                 importedPlaylist = emptyList()
                 importKeys = emptySet()
                 importTarget = null

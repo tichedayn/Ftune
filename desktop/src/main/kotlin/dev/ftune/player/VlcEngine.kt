@@ -10,6 +10,8 @@ import java.io.File
  * встроенные (webm, opus и т.п.), и подстрахует, если встроенный не смог открыть файл.
  * Без VLC приложение полностью работает на встроенных движках. VLC запускается только при необходимости.
  */
+private val QUIET_EXT = setOf("webm", "opus")
+
 class VlcEngine : AudioEngine {
     override val name = "VLC"
     override var listener: EngineListener? = null
@@ -45,6 +47,7 @@ class VlcEngine : AudioEngine {
 
     override fun load(file: File, autoPlay: Boolean) {
         val p = mp ?: run { listener?.onError(this); return }
+        boost = if (file.extension.lowercase() in QUIET_EXT) 1.8 else 1.0 // +5 дБ
         // file:///… — безопасно для кириллицы и символов # % ? в названиях
         val mrl = file.toPath().toUri().toASCIIString()
         if (autoPlay) p.media().play(mrl) else p.media().prepare(mrl)
@@ -56,11 +59,14 @@ class VlcEngine : AudioEngine {
     override fun stop() { if (mpLazy.isInitialized()) try { mp?.controls()?.stop() } catch (_: Throwable) {} }
     override fun seek(ms: Long) { try { mp?.controls()?.setTime(ms.coerceAtLeast(0L)) } catch (_: Throwable) {} }
     @Volatile private var volume = 100
+    /** webm/opus заметно тише m4a и mp3: для них громкость VLC (100 = без усиления, максимум 200) умножается на этот коэффициент. */
+    @Volatile private var boost = 1.0
 
     private fun pushVolume(p: MediaPlayer) {
         try {
             p.audio().isMute = false
-            if (p.audio().volume() != volume) p.audio().setVolume(volume)
+            val v = (volume * boost).toInt().coerceIn(0, 200)
+            if (p.audio().volume() != v) p.audio().setVolume(v)
         } catch (_: Throwable) {}
     }
 

@@ -222,7 +222,7 @@ fun SettingsTab(
             if (globalHotkeys) HotkeySettings(active = true)
         }
         SettingsGroup(tr("Звук")) {
-            SoundSettings(switch = { c, f -> SmallSwitch(checked = c, onCheckedChange = f) }, crossfadeLimited = true)
+            SoundSection(switch = { c, f -> SmallSwitch(checked = c, onCheckedChange = f) }, crossfadeLimited = true)
         }
         SettingsGroup(tr("Музыка")) {
             ListItem(

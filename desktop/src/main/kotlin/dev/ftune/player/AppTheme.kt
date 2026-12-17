@@ -46,6 +46,8 @@ enum class AppTheme(val id: String, private val titleKey: String, private val de
     LIME("lime", "Лайм", "Кислотный зелёный на тёмном"),
     SKY("sky", "Небо", "Рассвет над облаками"),
     WINE("wine", "Вино", "Бордо и тёмная слива"),
+    CHERRY("cherry", "Вишня", "Тёмная вишня и нежный розовый"),
+    PLUM("plum", "Слива", "Сочный пурпур и ягодный розовый"),
     CYBER("cyber", "Киберпанк", "Жёлтый, циан и маджента на чёрном"),
     GALAXY("galaxy", "Галактика", "Космос: индиго, пурпур и звёзды"),
     SAGE("sage", "Шалфей", "Спокойный серо-зелёный");
@@ -165,6 +167,14 @@ fun appColorScheme(theme: AppTheme, dark: Boolean): ColorScheme = when (theme) {
         palette(true, 0xFF1C0A14, 0xFFF5E1EA, 0xFFE0517D, 0xFFB57BC9, 0xFFE8B36B)
     else
         palette(false, 0xFFF8ECF0, 0xFF2A0C1A, 0xFF9C1F4A, 0xFF7C3FA0, 0xFF9A6410)
+    AppTheme.CHERRY -> if (dark)
+        palette(true, 0xFF1A0A0E, 0xFFFBE6E8, 0xFFFF5C73, 0xFFE8A0AE, 0xFFF2C078)
+    else
+        palette(false, 0xFFFBEEF0, 0xFF2B0B12, 0xFFB3183A, 0xFF8A4A5A, 0xFF9A6A10)
+    AppTheme.PLUM -> if (dark)
+        palette(true, 0xFF150B22, 0xFFF0E6FA, 0xFFC48BF2, 0xFFF29BC4, 0xFFE6C27A)
+    else
+        palette(false, 0xFFF5EEFB, 0xFF1E0F2E, 0xFF7A2DB0, 0xFFB02F72, 0xFF8A6410)
     AppTheme.CYBER -> if (dark)
         palette(true, 0xFF0A0A10, 0xFFF2F2E0, 0xFFFFE600, 0xFF00E5FF, 0xFFFF2E93)
     else

@@ -261,7 +261,7 @@ fun DownloadsPanel(
 @Composable
 private fun rememberRandomCovers(list: List<Track>): List<java.io.File> =
     remember(list.size, list.firstOrNull()?.file, list.lastOrNull()?.file) {
-        list.mapNotNull { it.cover }.shuffled().take(4)
+        CoverPick.pick(list.mapNotNull { it.cover })
     }
 
 /**

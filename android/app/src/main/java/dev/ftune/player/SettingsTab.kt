@@ -169,7 +169,7 @@ fun SettingsTab(
             Spacer(Modifier.height(8.dp))
         }
         SettingsGroup(tr("Звук")) {
-            SoundSettings()
+            SoundSection()
         }
         SettingsGroup(tr("Музыка")) {
             ListItem(
