@@ -123,6 +123,7 @@ import dev.ftune.player.importer.PlaylistImportManager
 import dev.ftune.player.importer.PlaylistExtractor
 import dev.ftune.player.importer.YandexMusicExtractor
 import android.graphics.Bitmap
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 
 // ====================== Скачивание и поиск (NewPipeExtractor) ======================
 
@@ -231,7 +232,7 @@ fun TrackRow(
     val swipeTrigger = swipeLimit * 0.7f
     val playNextNow by rememberUpdatedState(onPlayNext)
     val swipeModifier = if (selectionMode) Modifier else Modifier.pointerInput(Unit) {
-        androidx.compose.foundation.gestures.detectHorizontalDragGestures(
+        detectHorizontalDragGestures(
             onDragEnd = {
                 if (swipeX.value <= -swipeTrigger) {
                     haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
