@@ -113,8 +113,11 @@ object LibraryImport {
         } catch (error: IllegalArgumentException) {
             throw BadEntryName(error)
         } catch (error: java.util.zip.ZipException) {
-            throw IllegalStateException(tr("Файл не является ZIP-архивом или повреждён"), error)
-        }
+    // имена не в этой кодировке (старый архив Windows) — пробуем следующую; иначе файл не ZIP или повреждён
+    val text = error.message.orEmpty().lowercase()
+    if ("entry name" in text || "malformed" in text || "unmappable" in text) throw BadEntryName(error)
+    throw IllegalStateException(tr("Файл не является ZIP-архивом или повреждён"), error)
+}
         val seenExt = java.util.TreeSet<String>()
         var seenFiles = 0
         zipFile.use { zip ->
