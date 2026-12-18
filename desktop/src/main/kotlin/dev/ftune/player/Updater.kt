@@ -165,15 +165,26 @@ object Updater {
             throw IOException(tr("файл обновления повреждён ({0} КБ)", file.length() / 1024))
         }
         setStatus { tr("Запускаю установщик…") }
-        // Открытие файла через оболочку Windows запрашивает права так же, как двойной щелчок по .msi;
-        // если оно недоступно, запускаем msiexec напрямую.
-        val opened = runCatching { Desktop.getDesktop().open(file) }
-        if (opened.isFailure) {
-            if (file.name.endsWith(".exe")) ProcessBuilder(file.absolutePath).start()
-            else ProcessBuilder("msiexec", "/i", file.absolutePath, "/norestart").start()
+        if (file.name.endsWith(".exe", true)) {
+            // Тихое обновление: только окно прогресса, без вопросов и без перезагрузки,
+            // Ftune закрывается и после установки запускается сам (см. [Run] в ftune.iss).
+            // Права администратора запрашиваются через RunAs (UAC).
+            val path = file.absolutePath.replace("'", "''")
+            val ps = ProcessBuilder(
+                "powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command",
+                "try { Start-Process -FilePath '$path' " +
+                    "-ArgumentList '/SILENT','/NORESTART','/CLOSEAPPLICATIONS','/SUPPRESSMSGBOXES' " +
+                    "-Verb RunAs -ErrorAction Stop } catch { exit 1 }"
+            ).redirectErrorStream(true).start()
+            val code = withContext(Dispatchers.IO) { ps.waitFor() }
+            if (code != 0) throw IOException(tr("установка отменена"))
+        } else {
+            // старые релизы с .msi
+            val opened = runCatching { Desktop.getDesktop().open(file) }
+            if (opened.isFailure) ProcessBuilder("msiexec", "/i", file.absolutePath, "/norestart").start()
         }
-        // Даём окну установщика появиться, потом закрываем приложение, чтобы файлы не были заняты.
-        delay(2000)
+        // Даём установщику стартовать, потом закрываем приложение, чтобы файлы не были заняты.
+        delay(1000)
         exitProcess(0)
     }
 

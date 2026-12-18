@@ -46,7 +46,7 @@ DisableWelcomePage=no
 DisableDirPage=no
 DisableReadyPage=no
 DisableFinishedPage=no
-CloseApplications=yes
+CloseApplications=force
 RestartApplications=no
 
 [Languages]
@@ -66,6 +66,8 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 [Run]
 ; Галочка «Запустить Ftune» на последней странице мастера
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
+; Тихое обновление из самого приложения: запускаем Ftune автоматически
+Filename: "{app}\{#AppExe}"; Flags: nowait; Check: WizardSilent
 
 [Code]
 // Прежние версии ставились через MSI. Чтобы не получить две копии рядом, старая удаляется
