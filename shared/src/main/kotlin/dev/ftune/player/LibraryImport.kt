@@ -113,11 +113,17 @@ object LibraryImport {
         } catch (error: IllegalArgumentException) {
             throw BadEntryName(error)
         } catch (error: java.util.zip.ZipException) {
-    // имена не в этой кодировке (старый архив Windows) — пробуем следующую; иначе файл не ZIP или повреждён
-    val text = error.message.orEmpty().lowercase()
-    if ("entry name" in text || "malformed" in text || "unmappable" in text) throw BadEntryName(error)
-    throw IllegalStateException(tr("Файл не является ZIP-архивом или повреждён"), error)
-}
+            // Если архив открывается в «всеядной» кодировке ISO-8859-1, то это настоящий ZIP, а не читаются только имена
+            // (старый архив Windows): пробуем следующую кодировку. Иначе файл не ZIP или повреждён.
+            val isZip = try {
+                ZipFile(archiveFile, Charsets.ISO_8859_1).close()
+                true
+            } catch (ignored: Exception) {
+                false
+            }
+            if (isZip) throw BadEntryName(error)
+            throw IllegalStateException(tr("Файл не является ZIP-архивом или повреждён"), error)
+        }
         val seenExt = java.util.TreeSet<String>()
         var seenFiles = 0
         zipFile.use { zip ->
