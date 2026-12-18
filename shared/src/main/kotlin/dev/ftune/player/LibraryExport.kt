@@ -21,10 +21,15 @@ enum class ExportFormat(val ext: String) {
 /**
  * Экспорт библиотеки.
  *  ZIP  — аудио + обложки + файлы авторов в папке tracks/, а также library.json и library.csv.
+ *         Структура совместима в обе стороны: новые поля только добавляются (старые версии их игнорируют),
+ *         а импорт (LibraryImport) понимает и все прежние варианты. Не удаляйте и не переименовывайте поля
+ *         "title", "artist", "url", "file", "playlists", "state" — их ждут старые версии приложения.
  *  JSON — список треков + настройки, плейлисты и история (формат совпадает с тем, что понимает импорт: title / artist / url).
  *  CSV  — таблица title, artist, url, file, format, size_bytes (UTF-8 с BOM, открывается в Excel).
  */
 object LibraryExport {
+
+    const val FORMAT_REVISION = 2
 
     private class Row(val track: Track, val url: String?, val groups: List<String>) {
         val format: String = track.file.extension.lowercase()
@@ -33,7 +38,8 @@ object LibraryExport {
 
     private fun rows(tracks: List<Track>, store: LibraryStore): List<Row> {
         val g = store.groups()
-        return tracks.map { t ->
+        // файл мог исчезнуть после того, как список треков был снят: такой трек пропускаем, а не обрываем весь экспорт
+        return tracks.filter { it.file.isFile }.map { t ->
             Row(t, store.sourceUrl(t.title), g.filterValues { t.title in it }.keys.toList())
         }
     }
@@ -56,7 +62,9 @@ object LibraryExport {
         }
         return JSONObject()
             .put("app", "Ftune")
+            // "version" оставлен для старых версий; "format" — редакция схемы: 2 = есть state, playlists и artist
             .put("version", 1)
+            .put("format", FORMAT_REVISION)
             .put("exportedAt", stamp())
             .put("count", rows.size)
             // настройки, все плейлисты (в т.ч. пустые) и история — восстанавливаются при импорте
@@ -111,9 +119,9 @@ object LibraryExport {
                 for (r in rows) {
                     val t = r.track
                     copyFile(t.file, zip, "tracks/" + t.file.name)
-                    t.cover?.takeIf { it.exists() }?.let { copyFile(it, zip, "tracks/" + it.name) }
+                    t.cover?.takeIf { it.isFile }?.let { copyFile(it, zip, "tracks/" + it.name) }
                     val txt = File(t.file.parentFile, t.title + ".txt")
-                    if (txt.exists()) copyFile(txt, zip, "tracks/" + txt.name)
+                    if (txt.isFile) copyFile(txt, zip, "tracks/" + txt.name)
                 }
             }
         }

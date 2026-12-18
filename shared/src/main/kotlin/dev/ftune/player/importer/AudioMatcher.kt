@@ -13,6 +13,13 @@ class AudioMatcher {
         ).filter { it.isNotBlank() }
             .joinToString(" ")
 
-        return searchBestMatches(query, 5)
+        val found = searchBestMatches(query, 8)
+        if (track.durationMs <= 0L) return found.take(5)
+        // Сначала версии с длиной, близкой к оригиналу: так реже попадаются ремиксы, нарезки и концертные записи
+        val want = track.durationMs / 1000
+        return found.sortedBy { f ->
+            val diff = kotlin.math.abs(f.durationSec - want)
+            if (diff <= 10) 0 else if (diff <= 30) 1 else 2
+        }.take(5)
     }
 }

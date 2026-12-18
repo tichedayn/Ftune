@@ -14,11 +14,10 @@ class PlaylistExtractor {
             YandexMusicExtractor.matches(cleanUrl) ->
                 yandex.extract(cleanUrl)
 
-            cleanUrl.contains("open.spotify.com/playlist/") ->
+            SpotifyExtractor.LINK.containsMatchIn(cleanUrl) ->
                 spotify.extract(cleanUrl)
 
-            cleanUrl.contains("soundcloud.com/") &&
-                    cleanUrl.contains("/sets/") ->
+            isSoundCloudList(cleanUrl) ->
                 soundcloud.extract(cleanUrl)
 
             cleanUrl.contains("soundcloud.com/") ->
@@ -30,11 +29,26 @@ class PlaylistExtractor {
     }
 
     companion object {
+        /** Плейлист, профиль или альбом SoundCloud (не отдельный трек). Определяется по самой ссылке, без запросов в сеть. */
+        fun isSoundCloudList(u: String): Boolean {
+            val url = u.trim().substringBefore("?").trimEnd('/')
+            if (!url.contains("soundcloud.com/", true)) return false
+            if (url.contains("/sets/", true)) return true
+            return try {
+                val service = org.schabi.newpipe.extractor.NewPipe.getServiceByUrl(url)
+                val type = service.getLinkTypeByUrl(url)
+                type == org.schabi.newpipe.extractor.StreamingService.LinkType.PLAYLIST ||
+                        type == org.schabi.newpipe.extractor.StreamingService.LinkType.CHANNEL
+            } catch (_: Throwable) {
+                false
+            }
+        }
+
         /** Ссылки, которые разбирает этот импортёр (плейлист-вид): их надо вести через него, а не через обычный поиск. */
         fun supports(url: String): Boolean {
             val u = url.trim()
-            return u.contains("open.spotify.com/playlist/", true) ||
-                    (u.contains("soundcloud.com/", true) && u.contains("/sets/", true)) ||
+            return SpotifyExtractor.LINK.containsMatchIn(u) ||
+                    isSoundCloudList(u) ||
                     YandexMusicExtractor.matches(u)
         }
     }

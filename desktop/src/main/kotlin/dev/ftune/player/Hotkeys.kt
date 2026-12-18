@@ -474,8 +474,7 @@ private class GlobalHotkeys : NativeKeyListener {
         try {
             GlobalScreen.removeNativeKeyListener(this)
             GlobalScreen.unregisterNativeHook()
-        } catch (_: Throwable) {
-        }
+        } catch (loggedError: Throwable) { AppLog.error("Caught exception in Hotkeys.kt:477", loggedError) }
         started = false
         pressed.clear()
     }
@@ -492,7 +491,6 @@ private class GlobalHotkeys : NativeKeyListener {
         if (prev != null && now - prev < 5000) return
         try {
             Hotkeys.onNativeKey(e.keyCode, e.modifiers)
-        } catch (_: Throwable) {
-        }
+        } catch (loggedError: Throwable) { AppLog.error("Caught exception in Hotkeys.kt:495", loggedError) }
     }
 }

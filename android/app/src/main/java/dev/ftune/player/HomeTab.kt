@@ -158,6 +158,7 @@ fun DownloadsPanel(
     activeProgress: Float,
     onStopDownloads: () -> Unit,
     onRetry: (Long) -> Unit,
+    onRetryFailed: () -> Unit,
     onFindInSearch: (DlEntry) -> Unit,
     onDismiss: (Long) -> Unit,
     onClearFinished: () -> Unit,
@@ -188,8 +189,15 @@ fun DownloadsPanel(
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.primary
                     )
-                    if (finished.isNotEmpty()) {
-                        TextButton(onClick = onClearFinished) { Text(tr("Очистить")) }
+                    Row {
+                        if (failed > 0) {
+                            TextButton(onClick = onRetryFailed) {
+                                Text(tr("Повторить ошибочные ({0})", failed))
+                            }
+                        }
+                        if (finished.isNotEmpty()) {
+                            TextButton(onClick = onClearFinished) { Text(tr("Очистить")) }
+                        }
                     }
                 }
             }

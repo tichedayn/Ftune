@@ -1,5 +1,5 @@
 ; Установщик Ftune для Windows (Inno Setup 6.6+, тёмная тема).
-; Сборка: iscc /DAppVersion=1.0.6 /DSourceDir=<папка app-image> /DOutDir=<куда> ftune.iss
+; Сборка: iscc /DAppVersion=1.0.7 /DSourceDir=<папка app-image> /DOutDir=<куда> ftune.iss
 ; app-image даёт Gradle: ./gradlew createDistributable (build/compose/binaries/main/app/Ftune)
 
 #ifndef AppVersion

@@ -1,6 +1,6 @@
 name: Desktop release
 
-# Запуск: git tag v1.0.6 && git push origin v1.0.6
+# Запуск: git tag v1.0.7 && git push origin v1.0.7
 on:
   push:
     tags: ['v*']

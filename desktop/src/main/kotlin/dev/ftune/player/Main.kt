@@ -54,6 +54,7 @@ import javax.swing.SwingUtilities
 import kotlin.system.exitProcess
 
 fun main(args: Array<String>) {
+    AppLog.initialize(AppPaths.dataDir)
     // Отрисовка: на Windows пробуем OpenGL (DirectX у Skia оставляет белые/чёрные полосы при растягивании окна).
     // Если прошлый запуск с OpenGL не дошёл до окна (остался файл render_try), берём систему по умолчанию.
     // Принудительно: переменная FTUNE_RENDER=DIRECT3D | OPENGL | SOFTWARE.
@@ -168,7 +169,7 @@ fun main(args: Array<String>) {
                     }
                 })
                 val tray = try { java.awt.SystemTray.getSystemTray().also { it.add(icon) } } catch (_: Throwable) { null }
-                onDispose { try { tray?.remove(icon) } catch (_: Throwable) {} }
+                onDispose { try { tray?.remove(icon) } catch (loggedError: Throwable) { AppLog.error("Caught exception in Main.kt:172", loggedError) } }
             }
             TrayMiniPlayer(
                 visible = miniVisible,
@@ -411,6 +412,5 @@ private fun chooseRenderApi() {
         if (trial.exists()) return // прошлый запуск с OpenGL не дошёл до окна — остаёмся на DirectX
         trial.writeText("1")
         System.setProperty("skiko.renderApi", "OPENGL")
-    } catch (_: Throwable) {
-    }
+    } catch (loggedError: Throwable) { AppLog.error("Caught exception in Main.kt:415", loggedError) }
 }

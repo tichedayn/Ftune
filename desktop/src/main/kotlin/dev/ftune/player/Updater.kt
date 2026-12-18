@@ -131,10 +131,17 @@ object Updater {
         val assets = json.getJSONArray("assets")
         val urls = (0 until assets.length()).map { assets.getJSONObject(it).getString("browser_download_url") }
         // новый установщик (тёмный, с «Запустить Ftune»); у старых релизов был только .msi
-        installerUrl = urls.firstOrNull { it.substringAfterLast('/').let { n -> n.startsWith("Ftune-Setup") && n.endsWith(".exe") } }
-            ?: urls.firstOrNull { it.endsWith(".msi") }
-            ?: throw IOException(tr("в релизе {0} пока нет установщика", version))
+        val installer = urls.firstOrNull { it.substringAfterLast('/').let { n -> n.startsWith("Ftune-Setup", true) && n.endsWith(".exe", true) } }
+            ?: urls.firstOrNull { it.endsWith(".exe", true) }
+            ?: urls.firstOrNull { it.endsWith(".msi", true) }
         hasUpdate = true
+        if (installer == null) {
+            // Релиз создаётся сразу по тегу, а установщик Windows прикрепляется позже, когда закончится его сборка
+            installerUrl = PAGE
+            setStatus { tr("Версия {0} вышла, но установщик ещё собирается. Нажмите, чтобы открыть страницу релиза", version) }
+            return
+        }
+        installerUrl = installer
         setStatus { tr("Вышла версия {0}. Нажмите, чтобы установить (приложение закроется)", version) }
     }
 

@@ -5,6 +5,16 @@
 
 
 
+## [1.0.7] — December 18
+
+- Added a button to stop all downloads at once.
+- Fixed the installer being missing during in-app updates on PC.
+- Fixed SoundCloud and Spotify import; both import buttons now accept the same links.
+- Library ZIP export and import now work in both directions between old and new versions and between PC and Android.
+- Fixed ZIP import silently adding nothing from some older archives; it now reports what went wrong.
+- Fixed the lowest volume setting muting playback completely.
+- Made library search more compact.
+
 ## [1.0.6] — December 17
 
 - Android: the equalizer now works (it had no effect before) and reconnects correctly when the audio session changes.

@@ -241,7 +241,8 @@ object CollectionImporter {
                         addItems(page.items)
                         next = page.nextPage
                     }
-                } catch (_: Exception) {
+                } catch (error: Exception) {
+                    AppLog.error("Failed to load additional playlist pages for $url", error)
                     // дальше страниц нет или сервис их не отдал, оставляем уже загруженное
                 }
             }
@@ -258,7 +259,8 @@ object CollectionImporter {
                         addItems(page.items)
                         next = page.nextPage
                     }
-                } catch (_: Exception) {
+                } catch (error: Exception) {
+                    AppLog.error("Failed to load additional channel pages for $url", error)
                 }
             }
             else -> throw IllegalStateException(tr("Не удалось распознать ссылку"))

@@ -48,14 +48,14 @@ class QueuePlayer(private val engines: List<AudioEngine>) : Player {
     private fun reapplyVolumeSoon() {
         for (delay in longArrayOf(120L, 400L, 1000L)) {
             volumeTimer.schedule(object : java.util.TimerTask() {
-                override fun run() { try { applyVolume() } catch (_: Throwable) {} }
+                override fun run() { try { applyVolume() } catch (loggedError: Throwable) { AppLog.error("Caught exception in QueuePlayer.kt:51", loggedError) } }
             }, delay)
         }
     }
     private val volumeTimer = java.util.Timer("volume-reapply", true)
 
     private fun applyVolume() {
-        for (e in engines) try { e.setVolume(volume) } catch (_: Throwable) {}
+        for (e in engines) try { e.setVolume(volume) } catch (loggedError: Throwable) { AppLog.error("Caught exception in QueuePlayer.kt:58", loggedError) }
     }
 
     override var repeatMode: Int = Player.REPEAT_MODE_OFF
@@ -137,7 +137,7 @@ class QueuePlayer(private val engines: List<AudioEngine>) : Player {
 
     init {
         xfadeTimer.schedule(object : java.util.TimerTask() {
-            override fun run() { try { checkCrossfade() } catch (_: Throwable) {} }
+            override fun run() { try { checkCrossfade() } catch (loggedError: Throwable) { AppLog.error("Caught exception in QueuePlayer.kt:140", loggedError) } }
         }, 300L, 150L)
     }
 
@@ -248,13 +248,13 @@ class QueuePlayer(private val engines: List<AudioEngine>) : Player {
         val crossfaded = fadeMs > 0L && prev === eng && autoPlay &&
             (try { eng.crossfadeTo(item.file, fadeMs) } catch (_: Throwable) { false })
         if (crossfaded) {
-            try { eng.setVolume(volume) } catch (_: Throwable) {}
+            try { eng.setVolume(volume) } catch (loggedError: Throwable) { AppLog.error("Caught exception in QueuePlayer.kt:251", loggedError) }
             return true
         }
-        if (prev != null && prev !== eng) try { prev.stop() } catch (_: Throwable) {}
-        try { eng.setVolume(volume) } catch (_: Throwable) {}
+        if (prev != null && prev !== eng) try { prev.stop() } catch (loggedError: Throwable) { AppLog.error("Caught exception in QueuePlayer.kt:254", loggedError) }
+        try { eng.setVolume(volume) } catch (loggedError: Throwable) { AppLog.error("Caught exception in QueuePlayer.kt:255", loggedError) }
         eng.load(item.file, autoPlay)
-        try { eng.setVolume(volume) } catch (_: Throwable) {} // и после load: у нового плеера уровень бывает сброшен
+        try { eng.setVolume(volume) } catch (loggedError: Throwable) { AppLog.error("Caught exception in QueuePlayer.kt:257", loggedError) } // и после load: у нового плеера уровень бывает сброшен
         return true
     }
 
@@ -267,7 +267,7 @@ class QueuePlayer(private val engines: List<AudioEngine>) : Player {
         playWhenReady = false
         loadedId = null
         ended = false
-        try { active?.stop() } catch (_: Throwable) {}
+        try { active?.stop() } catch (loggedError: Throwable) { AppLog.error("Caught exception in QueuePlayer.kt:270", loggedError) }
         setPlaying(false)
         notifyTransition(null)
     }
@@ -371,7 +371,7 @@ class QueuePlayer(private val engines: List<AudioEngine>) : Player {
 
     override fun pause() {
         playWhenReady = false
-        exec.execute { try { active?.pause() } catch (_: Throwable) {} }
+        exec.execute { try { active?.pause() } catch (loggedError: Throwable) { AppLog.error("Caught exception in QueuePlayer.kt:374", loggedError) } }
     }
 
     override fun seekTo(positionMs: Long) {
@@ -383,7 +383,7 @@ class QueuePlayer(private val engines: List<AudioEngine>) : Player {
                     playWhenReady = true
                     startCurrent(true)
                 }
-                try { active?.seek(positionMs.coerceAtLeast(0L)) } catch (_: Throwable) {}
+                try { active?.seek(positionMs.coerceAtLeast(0L)) } catch (loggedError: Throwable) { AppLog.error("Caught exception in QueuePlayer.kt:386", loggedError) }
             }
         }
     }
@@ -452,7 +452,7 @@ class QueuePlayer(private val engines: List<AudioEngine>) : Player {
                 rebuildOrder()
                 playWhenReady = false
                 startCurrent(false)
-                if (positionMs > 0L) try { active?.seek(positionMs) } catch (_: Throwable) {}
+                if (positionMs > 0L) try { active?.seek(positionMs) } catch (loggedError: Throwable) { AppLog.error("Caught exception in QueuePlayer.kt:455", loggedError) }
             }
         }
     }
@@ -521,7 +521,7 @@ class QueuePlayer(private val engines: List<AudioEngine>) : Player {
             loadedId = null
             ended = true // playWhenReady не трогаем: после удаления играющего трека пойдёт следующий
         }
-        try { eng?.stopBlocking() } catch (_: Throwable) {}
+        try { eng?.stopBlocking() } catch (loggedError: Throwable) { AppLog.error("Caught exception in QueuePlayer.kt:524", loggedError) }
         setPlaying(false)
     }
 
@@ -534,8 +534,8 @@ class QueuePlayer(private val engines: List<AudioEngine>) : Player {
     }
 
     override fun release() {
-        try { xfadeTimer.cancel() } catch (_: Throwable) {}
-        try { exec.shutdownNow() } catch (_: Throwable) {}
-        for (e in engines) try { e.release() } catch (_: Throwable) {}
+        try { xfadeTimer.cancel() } catch (loggedError: Throwable) { AppLog.error("Caught exception in QueuePlayer.kt:537", loggedError) }
+        try { exec.shutdownNow() } catch (loggedError: Throwable) { AppLog.error("Caught exception in QueuePlayer.kt:538", loggedError) }
+        for (e in engines) try { e.release() } catch (loggedError: Throwable) { AppLog.error("Caught exception in QueuePlayer.kt:539", loggedError) }
     }
 }

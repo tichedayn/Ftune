@@ -368,8 +368,7 @@ private fun previewBytes(cover: File): ByteArray {
     val file = File(previewDir, sha1Hex(blurKey(cover)) + ".jpg")
     try {
         if (file.exists() && file.length() > 0) return file.readBytes()
-    } catch (_: Exception) {
-    }
+    } catch (loggedError: Exception) { AppLog.error("Caught exception in PlayerUi.kt:371", loggedError) }
     val src = org.jetbrains.skia.Image.makeFromEncoded(cover.readBytes())
     val side = minOf(src.width, src.height).toFloat()
     val surface = org.jetbrains.skia.Surface.makeRasterN32Premul(PREVIEW_SIDE, PREVIEW_SIDE)
@@ -384,8 +383,7 @@ private fun previewBytes(cover: File): ByteArray {
     try {
         file.writeBytes(bytes)
         trimPreviews()
-    } catch (_: Exception) {
-    }
+    } catch (loggedError: Exception) { AppLog.error("Caught exception in PlayerUi.kt:387", loggedError) }
     return bytes
 }
 
@@ -436,8 +434,7 @@ private fun PreloadNextBlur(player: Player, current: File?, shuffle: Boolean, re
         withContext(Dispatchers.IO) {
             try {
                 if (cover.exists()) blurFor(cover)
-            } catch (_: Throwable) {
-            }
+            } catch (loggedError: Throwable) { AppLog.error("Caught exception in PlayerUi.kt:439", loggedError) }
         }
     }
 }

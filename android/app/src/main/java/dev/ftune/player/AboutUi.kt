@@ -121,11 +121,27 @@ fun AboutDialog(onDismiss: () -> Unit) {
                 }
                 AboutBlock(tr("Сведения для отчёта об ошибке")) {
                     Text(details, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    TextButton(onClick = {
-                        val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        cm.setPrimaryClip(ClipData.newPlainText("Ftune", details))
-                        Toast.makeText(ctx, tr("Скопировано"), Toast.LENGTH_SHORT).show()
-                    }) { Text(tr("Копировать")) }
+                    Row {
+                        TextButton(onClick = {
+                            val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            cm.setPrimaryClip(ClipData.newPlainText("Ftune", details))
+                            Toast.makeText(ctx, tr("Скопировано"), Toast.LENGTH_SHORT).show()
+                        }) { Text(tr("Копировать")) }
+                        TextButton(onClick = {
+                            try {
+                                val log = AppLog.readAll().ifBlank { tr("Журнал ошибок пуст") }
+                                val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                cm.setPrimaryClip(ClipData.newPlainText(
+                                    "Ftune",
+                                    "$details\n\n${tr("Журнал ошибок")}\n$log"
+                                ))
+                                Toast.makeText(ctx, tr("Скопировано"), Toast.LENGTH_SHORT).show()
+                            } catch (e: Exception) {
+                                AppLog.error("Failed to copy application log", e)
+                                Toast.makeText(ctx, tr("Не удалось скопировать"), Toast.LENGTH_SHORT).show()
+                            }
+                        }) { Text(tr("Скопировать лог")) }
+                    }
                 }
                 AboutBlock(tr("Данные")) {
                     Text(

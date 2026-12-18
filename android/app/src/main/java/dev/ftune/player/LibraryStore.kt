@@ -198,8 +198,7 @@ class LibraryStore(ctx: Context) {
                 val at = o.optLong("at")
                 if (t.isNotBlank() && at > 0) out += HistoryEntry(t, at)
             }
-        } catch (_: Exception) {
-        }
+        } catch (loggedError: Exception) { AppLog.error("Caught exception in LibraryStore.kt:201", loggedError) }
         return out
     }
 
@@ -284,8 +283,7 @@ class LibraryStore(ctx: Context) {
                 try {
                     val f = File(coversDir, c)
                     if (f.exists()) o.put("cover", android.util.Base64.encodeToString(f.readBytes(), android.util.Base64.NO_WRAP))
-                } catch (_: Exception) {
-                }
+                } catch (loggedError: Exception) { AppLog.error("Caught exception in LibraryStore.kt:287", loggedError) }
             }
             pls.put(o)
         }
@@ -337,8 +335,7 @@ class LibraryStore(ctx: Context) {
                             File(coversDir, fresh).writeBytes(android.util.Base64.decode(b64, android.util.Base64.DEFAULT))
                             covers.put(name, fresh)
                             saveCovers(covers)
-                        } catch (_: Exception) {
-                        }
+                        } catch (loggedError: Exception) { AppLog.error("Caught exception in LibraryStore.kt:340", loggedError) }
                     }
                 }
             }

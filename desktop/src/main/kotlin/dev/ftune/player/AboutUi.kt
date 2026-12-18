@@ -124,14 +124,30 @@ fun AboutDialog(onDismiss: () -> Unit) {
                 }
                 AboutBlock(tr("Сведения для отчёта об ошибке")) {
                     Text(details, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row {
                     TextButton(onClick = {
                         try {
                             Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(details), null)
                             copied = true
                         } catch (e: Exception) {
+                            AppLog.error("Failed to copy diagnostic details", e)
                             copied = false
                         }
                     }) { Text(if (copied) tr("Скопировано") else tr("Копировать")) }
+                    TextButton(onClick = {
+                        try {
+                            val log = AppLog.readAll().ifBlank { tr("Журнал ошибок пуст") }
+                            Toolkit.getDefaultToolkit().systemClipboard.setContents(
+                                StringSelection("$details\n\n${tr("Журнал ошибок")}\n$log"),
+                                null
+                            )
+                            copied = true
+                        } catch (e: Exception) {
+                            AppLog.error("Failed to copy application log", e)
+                            copied = false
+                        }
+                    }) { Text(tr("Скопировать лог")) }
+                    }
                 }
                 AboutBlock(tr("Данные")) {
                     Text(

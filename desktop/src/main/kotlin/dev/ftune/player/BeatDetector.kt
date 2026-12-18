@@ -21,7 +21,7 @@ object Pulse {
         set(value) {
             if (field == value) return
             field = value
-            listeners.forEach { try { it() } catch (_: Throwable) {} }
+            listeners.forEach { try { it() } catch (loggedError: Throwable) { AppLog.error("Caught exception in BeatDetector.kt:24", loggedError) } }
         }
     val listeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
 }

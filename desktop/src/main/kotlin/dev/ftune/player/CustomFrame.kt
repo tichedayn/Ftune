@@ -142,7 +142,7 @@ object WinFrame {
 
     fun toggleMaximize() {
         val h = hwnd ?: return
-        try { u?.ShowWindow(h, if (isZoomed()) 9 /* SW_RESTORE */ else 3 /* SW_MAXIMIZE */) } catch (_: Throwable) {}
+        try { u?.ShowWindow(h, if (isZoomed()) 9 /* SW_RESTORE */ else 3 /* SW_MAXIMIZE */) } catch (loggedError: Throwable) { AppLog.error("Caught exception in CustomFrame.kt:145", loggedError) }
     }
 
     /** Начать перемещение окна (как перетаскивание системного заголовка). */
@@ -158,7 +158,7 @@ object WinFrame {
             // PostMessage, а не SendMessage: системный цикл тянет окно в своём потоке, а поток интерфейса остаётся
             // свободным и перерисовывает кадры во время изменения размера
             u?.PostMessageW(h, WM_NCLBUTTONDOWN, hit.toLong(), 0L)
-        } catch (_: Throwable) {}
+        } catch (loggedError: Throwable) { AppLog.error("Caught exception in CustomFrame.kt:161", loggedError) }
     }
 }
 

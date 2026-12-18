@@ -90,8 +90,8 @@ object AudioFx {
     }
 
     private fun changed(commit: Boolean) {
-        for (l in listeners) try { l() } catch (_: Throwable) {}
-        if (commit) try { persist?.invoke() } catch (_: Throwable) {}
+        for (l in listeners) try { l() } catch (loggedError: Throwable) { AppLog.error("Caught exception in AudioFx.kt:93", loggedError) }
+        if (commit) try { persist?.invoke() } catch (loggedError: Throwable) { AppLog.error("Caught exception in AudioFx.kt:94", loggedError) }
     }
 
     /** Усиление для произвольной частоты: интерполяция между полосами по логарифму частоты. */

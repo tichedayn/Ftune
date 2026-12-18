@@ -181,7 +181,10 @@ fun fetchHls(playlistUrl: String, out: File, onProgress: (Float) -> Unit): Strin
 fun downloadAudio(videoUrl: String, dir: File, onProgress: (Float) -> Unit): File {
     val info = StreamInfo.getInfo(videoUrl)
     val progressive = info.audioStreams
-        .filter { it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }
+        .filter {
+            it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP &&
+                isDesktopBuiltInAudioFormat(it.format)
+        }
         .sortedWith(
             compareByDescending<AudioStream> { it.format == MediaFormat.M4A }
                 .thenByDescending { it.averageBitrate }
@@ -227,6 +230,10 @@ fun downloadAudio(videoUrl: String, dir: File, onProgress: (Float) -> Unit): Fil
     }
     throw last ?: Exception(tr("Не удалось скачать"))
 }
+
+internal fun isDesktopBuiltInAudioFormat(format: MediaFormat?): Boolean =
+    format == MediaFormat.M4A || format == MediaFormat.MP3
+
 fun applyPlaylistMetadata(
     downloaded: File,
     track: PlaylistTrack,
@@ -276,8 +283,7 @@ fun applyPlaylistMetadata(
                         .writeBytes(it.body!!.bytes())
                 }
             }
-        } catch (_: Exception) {
-        }
+        } catch (loggedError: Exception) { AppLog.error("Caught exception in Downloader.kt:286", loggedError) }
     }
 
     return target

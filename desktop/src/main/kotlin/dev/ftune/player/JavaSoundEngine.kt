@@ -140,9 +140,9 @@ class JavaSoundEngine : AudioEngine {
                     listener?.onError(this@JavaSoundEngine)
                 }
             } finally {
-                try { l?.stop(); l?.flush(); l?.close() } catch (_: Throwable) {}
-                try { pcm?.close() } catch (_: Throwable) {}
-                try { raw?.close() } catch (_: Throwable) {}
+                try { l?.stop(); l?.flush(); l?.close() } catch (loggedError: Throwable) { AppLog.error("Caught exception in JavaSoundEngine.kt:143", loggedError) }
+                try { pcm?.close() } catch (loggedError: Throwable) { AppLog.error("Caught exception in JavaSoundEngine.kt:144", loggedError) }
+                try { raw?.close() } catch (loggedError: Throwable) { AppLog.error("Caught exception in JavaSoundEngine.kt:145", loggedError) }
             }
         }
     }
@@ -151,7 +151,7 @@ class JavaSoundEngine : AudioEngine {
     private fun applyVolume(buf: ByteArray, n: Int) {
         val v = volume
         if (v >= 100) return
-        val g = v / 100f
+        val g = volumeGain(v).toFloat()
         var i = 0
         while (i + 1 < n) {
             val s = ((buf[i + 1].toInt() shl 8) or (buf[i].toInt() and 0xFF)).toShort().toInt()
@@ -180,7 +180,7 @@ class JavaSoundEngine : AudioEngine {
         session = null
         if (old != null) {
             old.cancelled = true
-            try { old.line?.stop(); old.line?.flush() } catch (_: Throwable) {}
+            try { old.line?.stop(); old.line?.flush() } catch (loggedError: Throwable) { AppLog.error("Caught exception in JavaSoundEngine.kt:183", loggedError) }
         }
     }
 
@@ -205,7 +205,7 @@ class JavaSoundEngine : AudioEngine {
     override fun pause() {
         val s = session ?: return
         s.paused = true
-        try { s.line?.stop() } catch (_: Throwable) {}
+        try { s.line?.stop() } catch (loggedError: Throwable) { AppLog.error("Caught exception in JavaSoundEngine.kt:208", loggedError) }
         if (playing) {
             playing = false
             listener?.onPaused(this)
@@ -220,7 +220,7 @@ class JavaSoundEngine : AudioEngine {
     override fun stopBlocking() {
         val old = session
         stop()
-        try { old?.join(2000) } catch (_: Throwable) {}
+        try { old?.join(2000) } catch (loggedError: Throwable) { AppLog.error("Caught exception in JavaSoundEngine.kt:223", loggedError) }
     }
 
     override fun seek(ms: Long) {

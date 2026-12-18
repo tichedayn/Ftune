@@ -34,7 +34,7 @@ object JfxRuntime {
     }
 
     fun shutdown() {
-        try { Platform.exit() } catch (_: Throwable) {}
+        try { Platform.exit() } catch (loggedError: Throwable) { AppLog.error("Caught exception in JfxEngine.kt:37", loggedError) }
     }
 }
 
@@ -53,7 +53,7 @@ class JfxEngine : AudioEngine {
     @Volatile private var fadeOut: MediaPlayer? = null
     @Volatile private var fadeInGain = 1.0
     @Volatile private var fadeToken = 0
-    private fun vol(): Double = volume / 100.0 * fadeInGain
+    private fun vol(): Double = volumeGain(volume) * fadeInGain
     /** Перемотка, запрошенная до готовности плеера (например, возврат на сохранённую секунду). */
     @Volatile private var pendingSeek = -1L
     /**
@@ -136,7 +136,7 @@ class JfxEngine : AudioEngine {
 
     /** Спектр для «пульса»: снимается только пока пульс включён в настройках. */
     private fun attachSpectrum(p: MediaPlayer) {
-        if (!Pulse.enabled) { try { p.setAudioSpectrumListener(null) } catch (_: Throwable) {}; return }
+        if (!Pulse.enabled) { try { p.setAudioSpectrumListener(null) } catch (loggedError: Throwable) { AppLog.error("Caught exception in JfxEngine.kt:139", loggedError) }; return }
         // только бас. 512 полос по ~43 Гц: полосы 1–3 (≈43–172 Гц) — бочка и бас-гитара,
         // нулевая (постоянная составляющая, гул) и четвёртая (низ голоса) идут с малым весом.
         // Линейная амплитуда — чтобы удары были резкими.
@@ -151,7 +151,7 @@ class JfxEngine : AudioEngine {
                     ringPut((timestamp * 1000.0).toLong(), v)
                 }
             }
-        } catch (_: Throwable) {}
+        } catch (loggedError: Throwable) { AppLog.error("Caught exception in JfxEngine.kt:154", loggedError) }
     }
 
     /** Эквалайзер JavaFX: свои полосы плеера получают усиление по ближайшим нашим частотам. */
@@ -164,7 +164,7 @@ class JfxEngine : AudioEngine {
                 b.gain = AudioFx.gainAt(b.centerFrequency, g).toDouble()
                     .coerceIn(EqualizerBand.MIN_GAIN, EqualizerBand.MAX_GAIN)
             }
-        } catch (_: Throwable) {}
+        } catch (loggedError: Throwable) { AppLog.error("Caught exception in JfxEngine.kt:167", loggedError) }
     }
 
     init {
@@ -226,7 +226,7 @@ class JfxEngine : AudioEngine {
                 val want = pendingSeek
                 if (mp === p && want >= 0L) {
                     pendingSeek = -1L
-                    try { p.seek(Duration.millis(want.toDouble())) } catch (_: Throwable) {}
+                    try { p.seek(Duration.millis(want.toDouble())) } catch (loggedError: Throwable) { AppLog.error("Caught exception in JfxEngine.kt:229", loggedError) }
                 }
             }
             p.totalDurationProperty().addListener(ChangeListener<Duration> { _, _, _ -> refreshLen.run() })
@@ -240,7 +240,7 @@ class JfxEngine : AudioEngine {
             p.setOnPlaying {
                 if (mp === p) {
                     if (!want) { // пауза успела прийти раньше, чем плеер начал играть
-                        try { p.pause() } catch (_: Throwable) {}
+                        try { p.pause() } catch (loggedError: Throwable) { AppLog.error("Caught exception in JfxEngine.kt:243", loggedError) }
                         return@setOnPlaying
                     }
                     anchor = -1L
@@ -254,7 +254,7 @@ class JfxEngine : AudioEngine {
                 if (mp === p) {
                     if (want) { // «играть» пришло раньше, чем плеер встал на паузу
                         restoreAnchor(p)
-                        try { p.play() } catch (_: Throwable) {}
+                        try { p.play() } catch (loggedError: Throwable) { AppLog.error("Caught exception in JfxEngine.kt:257", loggedError) }
                         return@setOnPaused
                     }
                     playing = false
@@ -283,7 +283,7 @@ class JfxEngine : AudioEngine {
         } catch (_: Throwable) {
             if (crossing) {
                 cancelFade()
-                try { old?.stop(); old?.dispose() } catch (_: Throwable) {} // уходящий плеер не бросаем играть без хозяина
+                try { old?.stop(); old?.dispose() } catch (loggedError: Throwable) { AppLog.error("Caught exception in JfxEngine.kt:286", loggedError) } // уходящий плеер не бросаем играть без хозяина
             }
             mp = null
             playing = false
@@ -305,8 +305,8 @@ class JfxEngine : AudioEngine {
                 JfxRuntime.run {
                     if (fadeToken == token) {
                         fadeInGain = inG
-                        try { mp?.volume = vol() } catch (_: Throwable) {}
-                        try { old.volume = volume / 100.0 * outG } catch (_: Throwable) {}
+                        try { mp?.volume = vol() } catch (loggedError: Throwable) { AppLog.error("Caught exception in JfxEngine.kt:308", loggedError) }
+                        try { old.volume = volumeGain(volume) * outG } catch (loggedError: Throwable) { AppLog.error("Caught exception in JfxEngine.kt:309", loggedError) }
                     }
                 }
                 if (x >= 1.0) break
@@ -321,8 +321,8 @@ class JfxEngine : AudioEngine {
         fadeInGain = 1.0
         val o = fadeOut
         fadeOut = null
-        try { o?.stop(); o?.dispose() } catch (_: Throwable) {}
-        try { mp?.volume = vol() } catch (_: Throwable) {}
+        try { o?.stop(); o?.dispose() } catch (loggedError: Throwable) { AppLog.error("Caught exception in JfxEngine.kt:324", loggedError) }
+        try { mp?.volume = vol() } catch (loggedError: Throwable) { AppLog.error("Caught exception in JfxEngine.kt:325", loggedError) }
     }
 
     private fun cancelFade() {
@@ -340,14 +340,14 @@ class JfxEngine : AudioEngine {
         try {
             p?.stop()
             p?.dispose()
-        } catch (_: Throwable) {}
+        } catch (loggedError: Throwable) { AppLog.error("Caught exception in JfxEngine.kt:343", loggedError) }
     }
 
     /** Возвращает плеер на позицию, где поставили паузу (если она запомнена). */
     private fun restoreAnchor(p: MediaPlayer) {
         if (!anchorValid()) { anchor = -1L; return }
         val a = anchor
-        try { p.seek(Duration.millis(a.toDouble())) } catch (_: Throwable) {}
+        try { p.seek(Duration.millis(a.toDouble())) } catch (loggedError: Throwable) { AppLog.error("Caught exception in JfxEngine.kt:350", loggedError) }
         pos = a
     }
 
@@ -388,8 +388,7 @@ class JfxEngine : AudioEngine {
                 try { disposeCurrent() } finally { latch.countDown() }
             }
             latch.await(3, TimeUnit.SECONDS)
-        } catch (_: Throwable) {
-        }
+        } catch (loggedError: Throwable) { AppLog.error("Caught exception in JfxEngine.kt:391", loggedError) }
     }
 
     override fun seek(ms: Long) {

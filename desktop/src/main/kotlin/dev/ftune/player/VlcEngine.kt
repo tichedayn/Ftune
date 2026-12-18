@@ -54,10 +54,10 @@ class VlcEngine : AudioEngine {
         pushVolume(p)
     }
 
-    override fun resume() { try { mp?.controls()?.play() } catch (_: Throwable) {} }
-    override fun pause() { try { mp?.controls()?.setPause(true) } catch (_: Throwable) {} }
-    override fun stop() { if (mpLazy.isInitialized()) try { mp?.controls()?.stop() } catch (_: Throwable) {} }
-    override fun seek(ms: Long) { try { mp?.controls()?.setTime(ms.coerceAtLeast(0L)) } catch (_: Throwable) {} }
+    override fun resume() { try { mp?.controls()?.play() } catch (loggedError: Throwable) { AppLog.error("Caught exception in VlcEngine.kt:57", loggedError) } }
+    override fun pause() { try { mp?.controls()?.setPause(true) } catch (loggedError: Throwable) { AppLog.error("Caught exception in VlcEngine.kt:58", loggedError) } }
+    override fun stop() { if (mpLazy.isInitialized()) try { mp?.controls()?.stop() } catch (loggedError: Throwable) { AppLog.error("Caught exception in VlcEngine.kt:59", loggedError) } }
+    override fun seek(ms: Long) { try { mp?.controls()?.setTime(ms.coerceAtLeast(0L)) } catch (loggedError: Throwable) { AppLog.error("Caught exception in VlcEngine.kt:60", loggedError) } }
     @Volatile private var volume = 100
     /** webm/opus заметно тише m4a и mp3: для них громкость VLC (100 = без усиления, максимум 200) умножается на этот коэффициент. */
     @Volatile private var boost = 1.0
@@ -65,21 +65,21 @@ class VlcEngine : AudioEngine {
     private fun pushVolume(p: MediaPlayer) {
         try {
             p.audio().isMute = false
-            val v = (volume * boost).toInt().coerceIn(0, 200)
+            val v = (volumeGain(volume) * 100 * boost).toInt().coerceIn(0, 200)
             if (p.audio().volume() != v) p.audio().setVolume(v)
-        } catch (_: Throwable) {}
+        } catch (loggedError: Throwable) { AppLog.error("Caught exception in VlcEngine.kt:70", loggedError) }
     }
 
     override fun setVolume(v: Int) {
         volume = v.coerceIn(0, 100)
-        if (mpLazy.isInitialized()) try { mp?.let { pushVolume(it) } } catch (_: Throwable) {}
+        if (mpLazy.isInitialized()) try { mp?.let { pushVolume(it) } } catch (loggedError: Throwable) { AppLog.error("Caught exception in VlcEngine.kt:75", loggedError) }
     }
 
     override fun release() {
         if (mpLazy.isInitialized()) {
-            try { mp?.controls()?.stop() } catch (_: Throwable) {}
-            try { mp?.release() } catch (_: Throwable) {}
+            try { mp?.controls()?.stop() } catch (loggedError: Throwable) { AppLog.error("Caught exception in VlcEngine.kt:80", loggedError) }
+            try { mp?.release() } catch (loggedError: Throwable) { AppLog.error("Caught exception in VlcEngine.kt:81", loggedError) }
         }
-        if (factoryLazy.isInitialized()) try { factoryLazy.value?.release() } catch (_: Throwable) {}
+        if (factoryLazy.isInitialized()) try { factoryLazy.value?.release() } catch (loggedError: Throwable) { AppLog.error("Caught exception in VlcEngine.kt:83", loggedError) }
     }
 }

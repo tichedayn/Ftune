@@ -7,16 +7,26 @@ import android.provider.OpenableColumns
 import java.io.File
 
 /** Итог добавления своих треков. bases — имена добавленных треков (без расширения). */
-data class AddResult(val bases: List<String>, val withCover: Int, val skipped: Int, val failed: Int) {
+data class AddResult(
+    val bases: List<String>,
+    val withCover: Int,
+    val skipped: Int,
+    val failed: Int,
+    val duplicates: Int = 0
+) {
     fun summary(): String {
         if (bases.isEmpty()) {
-            return if (skipped > 0 && failed == 0) tr("Эти файлы не поддерживаются. Подходят: {0}", AUDIO_EXT.sorted().joinToString(", "))
-            else tr("Не удалось добавить треки")
+            return when {
+                duplicates > 0 && skipped == 0 && failed == 0 -> tr("Эти треки уже есть в библиотеке: {0}", duplicates)
+                skipped > 0 && failed == 0 -> tr("Эти файлы не поддерживаются. Подходят: {0}", AUDIO_EXT.sorted().joinToString(", "))
+                else -> tr("Не удалось добавить треки")
+            }
         }
         val sb = StringBuilder(if (bases.size == 1) tr("Добавлен трек: {0}", bases[0]) else tr("Добавлено треков: {0}", bases.size))
         if (withCover > 0 && bases.size > 1) sb.append(tr(" (обложек: {0})", withCover))
         if (skipped > 0) sb.append(tr(" · пропущено неподдерживаемых: {0}", skipped))
         if (failed > 0) sb.append(tr(" · с ошибкой: {0}", failed))
+        if (duplicates > 0) sb.append(tr(" · уже в библиотеке: {0}", duplicates))
         return sb.toString()
     }
 }
@@ -31,7 +41,8 @@ private fun displayName(ctx: Context, uri: Uri): String {
                 if (i >= 0) c.getString(i)?.takeIf { it.isNotBlank() }?.let { return it }
             }
         }
-    } catch (_: Exception) {
+    } catch (error: Exception) {
+        AppLog.error("Unable to read selected audio name for $uri", error)
     }
     return uri.lastPathSegment?.substringAfterLast('/').orEmpty()
 }
@@ -47,6 +58,8 @@ fun importAudioUris(ctx: Context, uris: List<Uri>, dir: File): AddResult {
     var covers = 0
     var skipped = 0
     var failed = 0
+    var duplicates = 0
+    val knownHashes = existingAudioHashes(dir, AUDIO_EXT)
     for (uri in uris) {
         val name = displayName(ctx, uri)
         val ext = name.substringAfterLast('.', "").lowercase()
@@ -63,8 +76,22 @@ fun importAudioUris(ctx: Context, uris: List<Uri>, dir: File): AddResult {
             val input = ctx.contentResolver.openInputStream(uri) ?: throw IllegalStateException("open")
             input.use { i -> target.outputStream().use { o -> i.copyTo(o) } }
         } catch (e: Exception) {
+            AppLog.error("Unable to import audio URI $uri", e)
             target.delete()
             failed++
+            continue
+        }
+        val hash = try {
+            sha256(target)
+        } catch (error: Exception) {
+            AppLog.error("Unable to hash imported audio $name", error)
+            target.delete()
+            failed++
+            continue
+        }
+        if (!knownHashes.add(hash)) {
+            target.delete()
+            duplicates++
             continue
         }
         try {
@@ -86,14 +113,19 @@ fun importAudioUris(ctx: Context, uris: List<Uri>, dir: File): AddResult {
                     }
                 }
             } finally {
-                try { mmr.release() } catch (_: Throwable) {}
+                try {
+                    mmr.release()
+                } catch (error: Throwable) {
+                    AppLog.error("Unable to release media metadata reader for ${target.name}", error)
+                }
             }
-        } catch (_: Throwable) {
+        } catch (error: Throwable) {
+            AppLog.error("Unable to read tags for imported audio ${target.name}", error)
             // теги не прочитались — трек всё равно добавлен
         }
         added += base
     }
-    return AddResult(added, covers, skipped, failed)
+    return AddResult(added, covers, skipped, failed, duplicates)
 }
 
 private fun isTaken(dir: File, base: String): Boolean =

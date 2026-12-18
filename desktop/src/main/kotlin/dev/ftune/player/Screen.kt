@@ -281,16 +281,21 @@ fun Screen(
     }
     // Файлы и папки, перетащенные в окно: то же добавление, что и по кнопке «Добавить треки»
     var dropActive by remember { mutableStateOf(false) }
+    // Импорт ZIP по файлу; реализация задаётся ниже (ей нужны функции, объявленные позже)
+    val zipImportHolder = remember { arrayOfNulls<(File, String?) -> Unit>(1) }
     val addDroppedFiles: (List<File>) -> Unit = { dropped ->
         val group = activeGroup
-        scope.launch {
-            val res = withContext(Dispatchers.IO) {
-                val files = dropped.flatMap { f -> if (f.isDirectory) f.walkTopDown().filter { it.isFile }.toList() else listOf(f) }
-                importAudioFiles(files, dir)
+        val all = dropped.flatMap { f -> if (f.isDirectory) f.walkTopDown().filter { it.isFile }.toList() else listOf(f) }
+        val (zips, others) = all.partition { it.extension.equals("zip", ignoreCase = true) }
+        // ZIP, созданный экспортом, импортируется как через «Импорт ZIP»
+        zips.forEach { zipImportHolder[0]?.invoke(it, group) }
+        if (others.isNotEmpty() || zips.isEmpty()) {
+            scope.launch {
+                val res = withContext(Dispatchers.IO) { importAudioFiles(others, dir) }
+                if (group != null && res.bases.isNotEmpty()) store.addToGroup(group, res.bases)
+                refreshLibrary()
+                Toaster.show(res.summary())
             }
-            if (group != null && res.bases.isNotEmpty()) store.addToGroup(group, res.bases)
-            refreshLibrary()
-            Toaster.show(res.summary())
         }
     }
     val onDropFiles by rememberUpdatedState(addDroppedFiles)
@@ -380,6 +385,7 @@ fun Screen(
                         openSearch()
                         importDialog = false
                     } catch (e: Exception) {
+                        AppLog.error("Failed to import collection from ${picked.name}", e)
                         error = e.message ?: e.toString()
                     } finally { importing = false }
                 }
@@ -407,34 +413,43 @@ fun Screen(
             }
         }
     }
-    val pickZipImport: () -> Unit = {
-        val picked = pickOpenFile(tr("Выберите ZIP, созданный экспортом"))
-        if (picked != null) {
-            destCallback = { target ->
-                scope.launch {
-                    exportBusy = true
-                    importMsg = null
-                    try {
-                        val r = withContext(Dispatchers.IO) {
-                            picked.inputStream().use { input ->
-                                LibraryImport.importZip(input, dir, store)
-                            }
-                        }
-                        if (target != null && r.bases.isNotEmpty()) {
-                            store.addToGroup(target, r.bases.toList())
-                        }
-                        if (r.state?.settings == true) applyStoredSettings()
-                        refreshLibrary()
-                        importMsg = tr("Импортировано треков: {0}", r.imported) +
-                                (if (r.skipped > 0) tr(", уже были: {0}", r.skipped) else "") +
-                                (if (r.groupsRestored > 0) tr(", плейлистов восстановлено: {0}", r.groupsRestored) else "") +
-                                (if (target != null) tr(". Добавлено в плейлист «{0}»", target) else tr(". Добавлено в библиотеку")) +
-                                (if (r.state?.settings == true) tr(". Настройки, плейлисты и история восстановлены") else "")
-                    } catch (e: Exception) {
-                        importMsg = tr("Ошибка импорта: ") + (e.message ?: e.toString())
-                    }
-                    exportBusy = false
+    val runZipImport: (File, String?) -> Unit = { picked, target ->
+        scope.launch {
+            exportBusy = true
+            importMsg = tr("Импорт…")
+            try {
+                val r = withContext(Dispatchers.IO) {
+                    LibraryImport.importZip({ picked.inputStream() }, dir, store)
                 }
+                if (target != null && r.bases.isNotEmpty()) {
+                    store.addToGroup(target, r.bases.toList())
+                }
+                if (r.state?.settings == true) applyStoredSettings()
+                refreshLibrary()
+                importMsg = r.summaryText(target)
+                Toaster.show(importMsg ?: "")
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                AppLog.error("Failed to import ZIP library ${picked.name}", e)
+                importMsg = tr("Ошибка импорта: ") + (e.message ?: e.toString())
+                Toaster.show(importMsg ?: "")
+            } finally {
+                exportBusy = false
+            }
+        }
+    }
+    zipImportHolder[0] = runZipImport
+    val pickZipImport: () -> Unit = {
+        // окно выбора файла — вне потока интерфейса, импорт стартует сразу после выбора (без промежуточного диалога);
+        // плейлисты и история восстанавливаются из самого архива
+        scope.launch {
+            val picked = withContext(Dispatchers.IO) { pickOpenFile(tr("Выберите ZIP, созданный экспортом")) }
+            if (picked == null) {
+                Toaster.show(tr("Файл не выбран"))
+            } else {
+                Toaster.show(tr("Импорт…") + " " + picked.name)
+                runZipImport(picked, null)
             }
         }
     }
@@ -630,7 +645,9 @@ fun Screen(
     val downloadCore: suspend (String, PlaylistTrack?, List<String>, String?) -> File = { u, originalTrack, keys, query ->
         withContext(Dispatchers.IO) {
             var last = -1
+            val job = kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]
             val (downloadedFile, usedUrl) = downloadWithFallback(u, query, dir) { p ->
+                if (job?.isActive == false) throw kotlinx.coroutines.CancellationException("stopped") // блокирующая загрузка сама не заметит отмену
                 val i = p.toInt()
                 if (i != last) {
                     last = i
@@ -645,7 +662,7 @@ fun Screen(
                 try {
                     exportToMusic(file)
                 } catch (e: Exception) {
-                    e.printStackTrace()
+                    AppLog.error("Failed to copy downloaded audio to Music", e)
                 }
             }
             store.record(file.nameWithoutExtension, usedUrl, listOf(u, usedUrl) + keys)
@@ -654,13 +671,14 @@ fun Screen(
     }
 
     val setEntry: (Long, (DlEntry) -> DlEntry) -> Unit = { id, change ->
-        dl = dl.map { e -> if (e.id == id) change(e) else e }
+        dl = updateDownloadEntry(dl, id, change)
     }
 
     // Один рабочий проходит очередь по порядку; добавлять в неё можно в любой момент.
     val runWorker: () -> Unit = {
         if (worker == null) {
             worker = scope.launch {
+                val myJob = kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]
                 try {
                     while (true) {
                         val e = dl.firstOrNull { it.status == DlStatus.QUEUED } ?: break
@@ -688,44 +706,37 @@ fun Screen(
                         } catch (c: kotlinx.coroutines.CancellationException) {
                             throw c
                         } catch (ex: Exception) {
+                            AppLog.error("Queued download failed for ${e.key}", ex)
                             setEntry(e.id) {
                                 it.copy(status = DlStatus.FAILED, error = ex.message ?: ex.toString())
                             }
                         }
                     }
                 } finally {
-                    // При остановке: недокачанное убираем, а то, что успело сохраниться, считаем готовым
-                    refreshLibrary()
-                    dl = dl.mapNotNull { e ->
-                        when (e.status) {
-                            DlStatus.QUEUED, DlStatus.ACTIVE ->
-                                if (e.key in downloaded) e.copy(status = DlStatus.DONE) else null
-                            else -> e
+                    // После «Остановить всё» очередь уже пуста; если за это время запущен новый проход, его записи не трогаем
+                    if (worker == null || worker === myJob) {
+                        refreshLibrary()
+                        dl = dl.mapNotNull { e ->
+                            when (e.status) {
+                                DlStatus.QUEUED, DlStatus.ACTIVE ->
+                                    if (e.key in downloaded) e.copy(status = DlStatus.DONE) else null
+                                else -> e
+                            }
                         }
+                        worker = null
                     }
-                    worker = null
                 }
             }
         }
     }
 
     val enqueue: (List<BatchItem>) -> Unit = { items ->
-        val fresh = items.distinctBy { it.key }.filter { b ->
-            b.key !in downloaded && dl.none { e ->
-                e.key == b.key && (e.status == DlStatus.QUEUED || e.status == DlStatus.ACTIVE)
-            }
-        }
-        if (fresh.isNotEmpty()) {
+        val update = enqueueDownloads(dl, nextDlId, items, downloaded)
+        if (update.added.isNotEmpty()) {
             error = null
             info = null
-            var id = nextDlId
-            val added = ArrayList<DlEntry>()
-            for (b in fresh) {
-                added += DlEntry(id, b, b.label, b.artist, DlStatus.QUEUED)
-                id++
-            }
-            nextDlId = id
-            dl = dl.filter { e -> fresh.none { b -> b.key == e.key } } + added
+            nextDlId = update.nextId
+            dl = update.entries
             runWorker()
         }
     }
@@ -740,11 +751,22 @@ fun Screen(
         setEntry(id) { it.copy(status = DlStatus.QUEUED, error = null) }
         runWorker()
     }
-    val dismissEntry: (Long) -> Unit = { id -> dl = dl.filter { it.id != id } }
-    val clearFinished: () -> Unit = {
-        dl = dl.filter { it.status == DlStatus.QUEUED || it.status == DlStatus.ACTIVE }
+    val retryFailed: () -> Unit = {
+        dl = retryFailedDownloads(dl)
+        runWorker()
     }
-    val stopDownloads: () -> Unit = { worker?.cancel() }
+    val dismissEntry: (Long) -> Unit = { id -> dl = dl.filterNot { it.id == id } }
+    val clearFinished: () -> Unit = {
+        dl = clearFinishedDownloads(dl)
+    }
+    // «Остановить всё»: загрузка обрывается сразу, список и прогресс сбрасываются в ноль
+    val stopDownloads: () -> Unit = {
+        val w = worker
+        worker = null
+        w?.cancel()
+        dl = emptyList()
+        activeProgress = 0f
+    }
 
     val runSearch: (String, SearchKind) -> Unit = { q, k ->
         val gen = searchGen
@@ -765,6 +787,7 @@ fun Screen(
                 importTarget = null
                 if (results.isEmpty()) error = tr("Ничего не найдено")
             } catch (e: Exception) {
+                AppLog.error("Search failed for \"$q\"", e)
                 error = e.message ?: e.toString()
             }
             searching = false
@@ -825,6 +848,7 @@ fun Screen(
                         nextPage = more.next
                     }
                 } catch (e: Exception) {
+                    AppLog.error("Loading more search results failed for \"$searchedQuery\"", e)
                     error = e.message ?: e.toString()
                 }
                 loadingMore = false
@@ -968,7 +992,7 @@ fun Screen(
                                 LaunchedEffect(searchFocusPending) {
                                     if (searchFocusPending) {
                                         searchFocusPending = false
-                                        try { pageSearchFocus.requestFocus() } catch (_: Throwable) {}
+                                        try { pageSearchFocus.requestFocus() } catch (loggedError: Throwable) { AppLog.error("Caught exception in Screen.kt:992", loggedError) }
                                     }
                                 }
                                 CompactSearchField(
@@ -1748,6 +1772,7 @@ fun Screen(
                 activeProgress = activeProgress,
                 onStopDownloads = stopDownloads,
                 onRetry = retryEntry,
+                onRetryFailed = retryFailed,
                 onFindInSearch = findInSearch,
                 onDismiss = dismissEntry,
                 onClearFinished = clearFinished,
@@ -1930,7 +1955,7 @@ fun Screen(
                                 importing = true
                                 error = null
                                 try {
-                                    if (YandexMusicExtractor.matches(u)) {
+                                    if (PlaylistExtractor.supports(u)) {
                                         val tracksY = withContext(Dispatchers.IO) { playlistManager.importPlaylist(u) }
                                         results = emptyList()
                                         importedPlaylist = tracksY
@@ -1953,6 +1978,7 @@ fun Screen(
                                     importUrl = ""
                                     importDialog = false
                                 } catch (e: Exception) {
+                                    AppLog.error("Failed to import collection URL $u", e)
                                     error = e.message ?: e.toString()
                                 } finally { importing = false }
                             }
@@ -2000,34 +2026,26 @@ fun Screen(
     }
 
     toDelete?.let { t ->
-        AlertDialog(
-            onDismissRequest = { toDelete = null },
-            title = { Text(tr("Удалить трек?")) },
-            text = { Text(t.title) },
-            confirmButton = {
-                TextButton(onClick = {
-                    deleteTracks(listOf(t))
-                    toDelete = null
-                }) { Text(tr("Удалить")) }
-            },
-            dismissButton = { TextButton(onClick = { toDelete = null }) { Text(tr("Отмена")) } }
+        DeleteTrackDialog(
+            title = t.title,
+            onDismiss = { toDelete = null },
+            onDelete = {
+                deleteTracks(listOf(t))
+                toDelete = null
+            }
         )
     }
 
     if (confirmDeleteSel) {
         val victims = tracks.filter { it.file.absolutePath in libSel }
-        AlertDialog(
-            onDismissRequest = { confirmDeleteSel = false },
-            title = { Text(tr("Удалить {0} трек(ов)?", victims.size)) },
-            text = { Text(tr("Файлы будут удалены с устройства без возможности восстановления.")) },
-            confirmButton = {
-                TextButton(onClick = {
-                    deleteTracks(victims)
-                    libSel = emptySet()
-                    confirmDeleteSel = false
-                }) { Text(tr("Удалить")) }
-            },
-            dismissButton = { TextButton(onClick = { confirmDeleteSel = false }) { Text(tr("Отмена")) } }
+        DeleteTracksDialog(
+            count = victims.size,
+            onDismiss = { confirmDeleteSel = false },
+            onDelete = {
+                deleteTracks(victims)
+                libSel = emptySet()
+                confirmDeleteSel = false
+            }
         )
     }
 
@@ -2037,94 +2055,50 @@ fun Screen(
             libSel = emptySet()
             groups = store.groups()
         }
-        AlertDialog(
-            onDismissRequest = { groupTargets = emptyList() },
-            title = { Text(tr("В плейлист ({0})", groupTargets.size)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (groups.isNotEmpty()) {
-                        Column(Modifier.heightIn(max = 200.dp).verticalScroll(rememberScrollState())) {
-                            groups.keys.forEach { g ->
-                                TextButton(
-                                    onClick = {
-                                        store.addToGroup(g, groupTargets)
-                                        finish()
-                                    },
-                                    modifier = Modifier.fillMaxWidth()
-                                ) { Text("$g · ${groups[g]?.size ?: 0}", maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                            }
-                        }
-                    }
-                    OutlinedTextField(
-                        value = newGroupName,
-                        onValueChange = { newGroupName = it },
-                        label = { Text(tr("Новый плейлист")) },
-                        singleLine = true,
-                        modifier = Modifier.trackTextFocus().fillMaxWidth()
-                    )
-                }
+        AddToPlaylistDialog(
+            trackCount = groupTargets.size,
+            playlists = groups.mapValues { it.value.size },
+            newPlaylistName = newGroupName,
+            onNameChange = { newGroupName = it },
+            onAddToPlaylist = { name ->
+                store.addToGroup(name, groupTargets)
+                finish()
             },
-            confirmButton = {
-                TextButton(
-                    enabled = newGroupName.isNotBlank(),
-                    onClick = {
-                        store.addToGroup(newGroupName.trim(), groupTargets)
-                        activeGroup = newGroupName.trim()
-                        finish()
-                    }
-                ) { Text(tr("Создать")) }
+            onCreatePlaylist = { name ->
+                store.addToGroup(name, groupTargets)
+                activeGroup = name
+                finish()
             },
-            dismissButton = { TextButton(onClick = { groupTargets = emptyList() }) { Text(tr("Отмена")) } }
+            onDismiss = { groupTargets = emptyList() }
         )
     }
 
     if (renameGroupDialog) {
-        val old = activeGroup
-        AlertDialog(
-            onDismissRequest = { renameGroupDialog = false },
-            title = { Text(tr("Переименовать плейлист")) },
-            text = {
-                OutlinedTextField(
-                    value = renameText,
-                    onValueChange = { renameText = it },
-                    singleLine = true,
-                    modifier = Modifier.trackTextFocus().fillMaxWidth()
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    enabled = renameText.isNotBlank() && old != null,
-                    onClick = {
-                        if (old != null) {
-                            store.renameGroup(old, renameText.trim())
-                            groups = store.groups()
-                            groupCovers = store.groupCovers()
-                            activeGroup = renameText.trim()
-                        }
-                        renameGroupDialog = false
-                    }
-                ) { Text(tr("Сохранить")) }
-            },
-            dismissButton = { TextButton(onClick = { renameGroupDialog = false }) { Text(tr("Отмена")) } }
+        RenamePlaylistDialog(
+            oldName = activeGroup,
+            name = renameText,
+            onNameChange = { renameText = it },
+            onDismiss = { renameGroupDialog = false },
+            onRename = { oldName, newName ->
+                store.renameGroup(oldName, newName)
+                groups = store.groups()
+                groupCovers = store.groupCovers()
+                activeGroup = newName
+            }
         )
     }
 
     if (deleteGroupDialog) {
-        val g = activeGroup
-        AlertDialog(
-            onDismissRequest = { deleteGroupDialog = false },
-            title = { Text(tr("Удалить плейлист «{0}»?", g.orEmpty())) },
-            text = { Text(tr("Сами треки останутся в библиотеке.")) },
-            confirmButton = {
-                TextButton(onClick = {
-                    if (g != null) store.deleteGroup(g)
-                    groups = store.groups()
-                    groupCovers = store.groupCovers()
-                    activeGroup = null
-                    deleteGroupDialog = false
-                }) { Text(tr("Удалить")) }
-            },
-            dismissButton = { TextButton(onClick = { deleteGroupDialog = false }) { Text(tr("Отмена")) } }
+        DeletePlaylistDialog(
+            name = activeGroup,
+            onDismiss = { deleteGroupDialog = false },
+            onDelete = {
+                activeGroup?.let(store::deleteGroup)
+                groups = store.groups()
+                groupCovers = store.groupCovers()
+                activeGroup = null
+                deleteGroupDialog = false
+            }
         )
     }
 }

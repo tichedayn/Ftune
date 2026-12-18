@@ -52,7 +52,7 @@ private class EqAttach(private val player: ExoPlayer) {
         }
         syncBoost()
         if (!AudioFx.eqEnabled) {
-            try { eq?.setEnabled(false) } catch (_: Throwable) {}
+            try { eq?.setEnabled(false) } catch (loggedError: Throwable) { AppLog.error("Caught exception in SoundEffects.kt:55", loggedError) }
             return
         }
         if (eq == null && sessionId != C.AUDIO_SESSION_ID_UNSET) {
@@ -70,7 +70,7 @@ private class EqAttach(private val player: ExoPlayer) {
                 e.setBandLevel(b.toShort(), mb.toShort())
             }
             e.setEnabled(true)
-        } catch (_: Throwable) {}
+        } catch (loggedError: Throwable) { AppLog.error("Caught exception in SoundEffects.kt:73", loggedError) }
     }
 
     /**
@@ -81,14 +81,14 @@ private class EqAttach(private val player: ExoPlayer) {
         if (sessionId == C.AUDIO_SESSION_ID_UNSET) return
         val quiet = isQuietFormat(player.currentMediaItem)
         if (!quiet) {
-            try { boost?.setEnabled(false) } catch (_: Throwable) {}
+            try { boost?.setEnabled(false) } catch (loggedError: Throwable) { AppLog.error("Caught exception in SoundEffects.kt:84", loggedError) }
             return
         }
         if (boost == null) boost = try { LoudnessEnhancer(sessionId) } catch (_: Throwable) { null }
         try {
             boost?.setTargetGain(QUIET_FORMAT_GAIN_MB)
             boost?.setEnabled(true)
-        } catch (_: Throwable) {}
+        } catch (loggedError: Throwable) { AppLog.error("Caught exception in SoundEffects.kt:91", loggedError) }
     }
 
     private fun isQuietFormat(item: MediaItem?): Boolean {
@@ -97,9 +97,9 @@ private class EqAttach(private val player: ExoPlayer) {
     }
 
     private fun releaseEq() {
-        try { eq?.release() } catch (_: Throwable) {}
+        try { eq?.release() } catch (loggedError: Throwable) { AppLog.error("Caught exception in SoundEffects.kt:100", loggedError) }
         eq = null
-        try { boost?.release() } catch (_: Throwable) {}
+        try { boost?.release() } catch (loggedError: Throwable) { AppLog.error("Caught exception in SoundEffects.kt:102", loggedError) }
         boost = null
     }
 
@@ -149,7 +149,7 @@ class SoundEffects(private val ctx: Context, private val main: ExoPlayer) {
     private val ticker = object : Runnable {
         override fun run() {
             if (released) return
-            try { step() } catch (_: Throwable) {}
+            try { step() } catch (loggedError: Throwable) { AppLog.error("Caught exception in SoundEffects.kt:152", loggedError) }
             if (ticking) handler.postDelayed(this, if (fading) 40L else 150L)
         }
     }
@@ -270,8 +270,8 @@ class SoundEffects(private val ctx: Context, private val main: ExoPlayer) {
         val e = tailEq
         tail = null
         tailEq = null
-        try { e?.release() } catch (_: Throwable) {}
-        try { t?.release() } catch (_: Throwable) {}
+        try { e?.release() } catch (loggedError: Throwable) { AppLog.error("Caught exception in SoundEffects.kt:273", loggedError) }
+        try { t?.release() } catch (loggedError: Throwable) { AppLog.error("Caught exception in SoundEffects.kt:274", loggedError) }
     }
 
     fun release() {
@@ -279,8 +279,8 @@ class SoundEffects(private val ctx: Context, private val main: ExoPlayer) {
         ticking = false
         handler.removeCallbacksAndMessages(null)
         AudioFx.listeners -= fxListener
-        try { main.removeListener(listener) } catch (_: Throwable) {}
-        try { main.volume = 1f } catch (_: Throwable) {}
+        try { main.removeListener(listener) } catch (loggedError: Throwable) { AppLog.error("Caught exception in SoundEffects.kt:282", loggedError) }
+        try { main.volume = 1f } catch (loggedError: Throwable) { AppLog.error("Caught exception in SoundEffects.kt:283", loggedError) }
         dropTail()
         mainEq.release()
     }

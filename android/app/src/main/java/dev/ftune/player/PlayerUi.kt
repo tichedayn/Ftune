@@ -255,8 +255,7 @@ private fun PreloadNextBlur(player: Player, currentId: String?, shuffle: Boolean
         withContext(Dispatchers.IO) {
             try {
                 if (cover.exists()) blurFor(cover)
-            } catch (_: Throwable) {
-            }
+            } catch (loggedError: Throwable) { AppLog.error("Caught exception in PlayerUi.kt:258", loggedError) }
         }
     }
 }

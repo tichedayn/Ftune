@@ -415,6 +415,7 @@ class LibraryStore(private val file: File) {
             .put("copy_to_music", copyToMusicV)
             .put("repeat", when (repeatModeV) { 1 -> "all"; 2 -> "one"; else -> "off" })
             .put("shuffle", shuffleV)
+            .put("language", languageV)
             .put("tray_on_close", trayV)
             .put("volume", volumeV)
             .put("library_sort", librarySortV)
@@ -430,8 +431,7 @@ class LibraryStore(private val file: File) {
                 try {
                     val f = File(AppPaths.groupCoversDir, c)
                     if (f.exists()) o.put("cover", java.util.Base64.getEncoder().encodeToString(f.readBytes()))
-                } catch (_: Exception) {
-                }
+                } catch (loggedError: Exception) { AppLog.error("Caught exception in LibraryStore.kt:434", loggedError) }
             }
             pls.put(o)
         }
@@ -447,6 +447,8 @@ class LibraryStore(private val file: File) {
         st.optJSONObject("settings")?.let { s ->
             if (s.has("copy_to_music")) copyToMusicV = s.optBoolean("copy_to_music", copyToMusicV)
             if (s.has("shuffle")) shuffleV = s.optBoolean("shuffle", shuffleV)
+            if (s.has("language")) languageV = s.optString("language", languageV)
+                .takeIf { it in setOf("system", "ru", "en") } ?: languageV
             if (s.has("tray_on_close")) trayV = s.optBoolean("tray_on_close", trayV)
             if (s.has("volume")) volumeV = s.optInt("volume", volumeV).coerceIn(0, 100)
             if (s.has("library_sort")) librarySortV = s.optInt("library_sort", librarySortV)
@@ -478,8 +480,7 @@ class LibraryStore(private val file: File) {
                         val fresh = "cover_${System.nanoTime()}.jpg"
                         File(AppPaths.groupCoversDir, fresh).writeBytes(java.util.Base64.getDecoder().decode(b64))
                         groupCoverFiles[name] = fresh
-                    } catch (_: Exception) {
-                    }
+                    } catch (loggedError: Exception) { AppLog.error("Caught exception in LibraryStore.kt:484", loggedError) }
                 }
             }
         }
