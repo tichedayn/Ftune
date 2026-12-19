@@ -99,6 +99,7 @@ fun HomeTab(
                     }
                     PlaylistCard(
                         name = name,
+                        sharedKey = name,
                         count = inside.size,
                         covers = customCovers[name]?.let { listOf(it) } ?: rememberRandomCovers(inside),
                         onOpen = { onOpenPlaylist(name) },
