@@ -126,6 +126,17 @@ fun Screen(
     var searching by remember { mutableStateOf(false) }
     // 0 — Главная, 1 — Библиотека, 2 — Поиск, 3 — Настройки, 4 — История
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    // Открыт плейлист / «Вся библиотека» с главной (всё в одной вкладке «Главная») и ключ его карточки
+    var homeOpen by rememberSaveable { mutableStateOf(false) }
+    var homeKey by rememberSaveable { mutableStateOf(SharedNav.ALL) }
+    LaunchedEffect(tab) { if (tab != 0) homeOpen = false }
+    LaunchedEffect(homeOpen) {
+        if (!homeOpen) {
+            delay(450)
+            if (!homeOpen && tab == 0) activeGroup = null
+        }
+    }
+    BackHandler(enabled = tab == 0 && homeOpen) { homeOpen = false; libSel = emptySet(); libQuery = "" }
     val libListState = rememberLazyListState() // не сбрасывается при переходе между вкладками
     var kind by rememberSaveable { mutableStateOf(SearchKind.MUSIC) }
     var nextPage by remember { mutableStateOf<Page?>(null) }
