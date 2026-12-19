@@ -1389,6 +1389,79 @@ fun Screen(
                     }
                 }
                 LazyColumn(Modifier.weight(1f), state = libListState, contentPadding = PaddingValues(bottom = 8.dp)) {
+                    item {
+                        // Иконка плейлиста сверху: у «Всей библиотеки» — подборка обложек, у плейлиста — своя или из его треков
+                        val g = activeGroup
+                        val headCovers = g?.let { groupCovers[it] }?.let { listOf(it) } ?: rememberRandomCovers(visibleTracks)
+                        if (tab == 0 && homeOpen) {
+                            IconButton(
+                                onClick = { homeOpen = false; libSel = emptySet(); libQuery = "" },
+                                modifier = Modifier.padding(start = 4.dp)
+                            ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, tr("Назад")) }
+                        }
+                        Row(
+                            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            PlaylistCover(
+                                headCovers,
+                                Modifier.size(112.dp).sharedCover(LocalSharedNav.current?.key.orEmpty()),
+                                corner = 20.dp
+                            )
+                            Spacer(Modifier.width(16.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    g ?: tr("Все треки"),
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    "${visibleTracks.size} ${trackWord(visibleTracks.size)}",
+                                    fontSize = 13.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Row(
+                            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FilledTonalButton(
+                                onClick = {
+                                    if (!shuffle) toggleShuffle()
+                                    playList(shownTracks, shownTracks.indices.random())
+                                },
+                                enabled = shownTracks.isNotEmpty(),
+                                contentPadding = PaddingValues(horizontal = 8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Rounded.Shuffle, null, Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(tr("Перемешать"), maxLines = 1, softWrap = false, fontSize = 13.sp)
+                            }
+                            val groupPlaying = currentId != null && playingFrom == g && isPlaying
+                            FilledTonalButton(
+                                onClick = {
+                                    if (currentId != null && playingFrom == g) {
+                                        if (isPlaying) player.pause() else player.play()
+                                    } else {
+                                        if (shuffle) toggleShuffle()
+                                        playList(shownTracks, 0)
+                                    }
+                                },
+                                enabled = shownTracks.isNotEmpty(),
+                                contentPadding = PaddingValues(horizontal = 8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(if (groupPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(if (groupPlaying) tr("Пауза") else tr("Играть"), maxLines = 1, softWrap = false, fontSize = 13.sp)
+                            }
+                        }
+                    }
+
                     if (groups.isNotEmpty()) {
                         item {
                             LazyRow(
