@@ -1647,6 +1647,54 @@ fun Screen(
                         }
                     }
                 }
+            }
+            if (tab == 0) {
+                // ======= «Главная»: карточка плейлиста раскрывается в экран плейлиста, всё в одной вкладке =======
+                SharedTransitionLayout(Modifier.weight(1f).fillMaxWidth()) {
+                    AnimatedContent(
+                        targetState = homeOpen,
+                        transitionSpec = {
+                            if (targetState) {
+                                (fadeIn(tween(320, delayMillis = 60)) + scaleIn(tween(360), initialScale = 0.92f)) togetherWith fadeOut(tween(200))
+                            } else {
+                                fadeIn(tween(260)) togetherWith (fadeOut(tween(200)) + scaleOut(tween(300), targetScale = 0.94f))
+                            }
+                        },
+                        label = "home-open"
+                    ) { open ->
+                        CompositionLocalProvider(LocalSharedNav provides SharedNav(this@SharedTransitionLayout, this@AnimatedContent, homeKey)) {
+                            if (!open) {
+                                // ========================= Вкладка «Главная» =========================
+                                HomeTab(
+                                    modifier = Modifier.fillMaxSize(),
+                                    tracks = tracks,
+                                    playlists = groups,
+                                    customCovers = groupCovers,
+                                    onOpenPlaylist = { name ->
+                                        activeGroup = name
+                                        libSel = emptySet()
+                                        homeKey = name ?: SharedNav.ALL
+                                        homeOpen = true
+                                    },
+                                    onPlayPlaylist = playPlaylist,
+                                    onRenamePlaylist = { g -> activeGroup = g; renameText = g; renameGroupDialog = true },
+                                    onDeletePlaylist = { g -> activeGroup = g; deleteGroupDialog = true },
+                                    onCreatePlaylist = { name ->
+                                        store.addToGroup(name, emptyList())
+                                        groups = store.groups()
+                                    },
+                                    hasCurrent = current != null,
+                                    playingFrom = playingFrom,
+                                    isPlaying = isPlaying
+                                )
+                            } else {
+                                Column(Modifier.fillMaxSize()) { libraryBody() }
+                            }
+                        }
+                    }
+                }
+            } else if (tab == 1) {
+                libraryBody()
             } else if (tab == 2) {
                 // ========================= Вкладка «Поиск» =========================
                 searchPane(Modifier.weight(1f))
