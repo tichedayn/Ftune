@@ -1,5 +1,5 @@
 ; Установщик Ftune для Windows (Inno Setup 6.6+, тёмная тема).
-; Сборка: iscc /DAppVersion=1.0.7 /DSourceDir=<папка app-image> /DOutDir=<куда> ftune.iss
+; Сборка: iscc /DAppVersion=1.0.8 /DSourceDir=<папка app-image> /DOutDir=<куда> ftune.iss
 ; app-image даёт Gradle: ./gradlew createDistributable (build/compose/binaries/main/app/Ftune)
 
 #ifndef AppVersion
@@ -48,8 +48,10 @@ DisableReadyPage=no
 DisableFinishedPage=no
 CloseApplications=force
 RestartApplications=no
-; Никаких отложенных замен файлов и запросов перезагрузки
+; Никаких отложенных замен файлов и запросов перезагрузки ПК — ни при установке, ни при удалении
 RestartIfNeededByRun=no
+UninstallRestartComputer=no
+AlwaysRestart=no
 
 [Languages]
 Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
@@ -103,7 +105,14 @@ end;
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   KillApp();
+  NeedsRestart := False;
   Result := '';
+end;
+
+// Установщик никогда не просит перезагрузить компьютер (даже если MSI старой версии вернул «нужна перезагрузка»).
+function NeedRestart(): Boolean;
+begin
+  Result := False;
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);

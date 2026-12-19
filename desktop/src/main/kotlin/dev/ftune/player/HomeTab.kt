@@ -25,6 +25,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -50,6 +51,12 @@ fun HomeTab(
 ) {
     var createDialog by remember { mutableStateOf(false) }
     var newName by remember { mutableStateOf("") }
+
+    // Пока главная на экране и ничего не происходит, обложки треков декодируются заранее
+    LaunchedEffect(tracks.size) {
+        kotlinx.coroutines.delay(500)
+        prefetchCovers(tracks.mapNotNull { it.cover }.take(60))
+    }
 
     LazyColumn(modifier, contentPadding = PaddingValues(bottom = 16.dp)) {
         item {
@@ -264,7 +271,8 @@ fun DownloadsPanel(
 /** До 4 случайных обложек из треков плейлиста; набор меняется только при новом заходе в приложение. */
 @Composable
 fun rememberRandomCovers(list: List<Track>): List<java.io.File> =
-    remember(list.map { it.file.absolutePath }) {
+    // ключ считается без выделения списков: функция вызывается при каждой перекомпоновке экрана
+    remember(list.fold(list.size) { h, t -> 31 * h + t.file.path.hashCode() }) {
         CoverPick.pick(list.mapNotNull { it.cover })
     }
 
@@ -326,10 +334,24 @@ private fun PlaylistCard(
     onPlay: () -> Unit
 ) {
     var menu by remember { mutableStateOf(false) }
+    // после нажатия на карточку кнопка «Играть» гаснет сразу, пока обложка летит на экран плейлиста
+    var opening by remember { mutableStateOf(false) }
+    // Пока идёт переход (обложка летит обратно с экрана плейлиста), кнопка скрыта и проявляется
+    // только когда карточка встала на место: раньше она появлялась сразу и мелькала на лету.
+    val navTransition = LocalSharedNav.current?.visibility?.transition
+    val settled = navTransition == null ||
+        (navTransition.currentState == androidx.compose.animation.EnterExitState.Visible &&
+            navTransition.targetState == androidx.compose.animation.EnterExitState.Visible)
+    val showPlay = settled && !opening
+    val playAlpha by androidx.compose.animation.core.animateFloatAsState(
+        if (showPlay) 1f else 0f,
+        androidx.compose.animation.core.tween(if (showPlay) 160 else 60),
+        label = "pl-play-alpha"
+    )
     Column(
         Modifier.width(140.dp).clip(RoundedCornerShape(16.dp))
             .onSecondaryClick { if (onRename != null && onDelete != null) menu = true }
-            .clickable(onClick = onOpen)
+            .clickable { opening = true; onOpen() }
     ) {
         Box {
             PlaylistCover(covers, Modifier.size(140.dp).sharedCover(sharedKey))
@@ -343,8 +365,8 @@ private fun PlaylistCard(
             }
             FilledIconButton(
                 onClick = onPlay,
-                enabled = count > 0,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp).size(40.dp)
+                enabled = count > 0 && showPlay,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp).size(40.dp).alpha(playAlpha)
             ) { PlayPauseIcon(playing, 22.dp) }
         }
         Text(

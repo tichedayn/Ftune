@@ -7,7 +7,7 @@ plugins {
 }
 
 group = "dev.ftune.player"
-version = "1.0.7"
+version = "1.0.8"
 
 // JavaFX Media (встроенный проигрыватель mp3/m4a/wav): нативные библиотеки под текущую ОС
 val fxVersion = "21.0.5"

@@ -105,7 +105,7 @@ fun TitleSearch(
     var hadFocus by remember { mutableStateOf(false) }
     LaunchedEffect(open) {
         if (open) {
-            try { focus.requestFocus() } catch (loggedError: Throwable) { AppLog.error("Caught exception in TitleSearch.kt:108", loggedError) }
+            AppLog.logged("TitleSearch.TitleSearch") { focus.requestFocus() }
         } else hadFocus = false
     }
     val showText = width > 64.dp
@@ -186,7 +186,7 @@ fun TitleSearch(
                         Modifier.size(22.dp).clip(CircleShape).clickable {
                             onQueryChange("")
                             onOpenChange(true)
-                            try { focus.requestFocus() } catch (loggedError: Throwable) { AppLog.error("Caught exception in TitleSearch.kt:189", loggedError) }
+                            AppLog.logged("TitleSearch.TitleSearch #2") { focus.requestFocus() }
                         },
                         contentAlignment = Alignment.Center
                     ) {

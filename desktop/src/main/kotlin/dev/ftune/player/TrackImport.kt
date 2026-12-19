@@ -41,7 +41,7 @@ private val FORBIDDEN = Regex("[\\\\/:*?\"<>|]")
 fun importAudioFiles(files: List<File>, dir: File): AddResult {
     try {
         Logger.getLogger("org.jaudiotagger").level = Level.OFF
-    } catch (loggedError: Throwable) { AppLog.error("Caught exception in TrackImport.kt:44", loggedError) }
+    } catch (loggedError: Throwable) { AppLog.error("Caught exception in TrackImport.importAudioFiles", loggedError) }
     dir.mkdirs()
     val added = ArrayList<String>()
     var covers = 0

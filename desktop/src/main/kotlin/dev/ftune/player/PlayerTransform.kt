@@ -65,7 +65,7 @@ fun PlayerTransform(morph: PlayerMorph, expanded: Boolean, cover: File?, content
     }
     if (!expanded && !shown) return
 
-    val image = rememberCover(cover)
+    val image = rememberCover(cover, maxSide = 1280)
     val placeholder = MaterialTheme.colorScheme.surfaceVariant
     Box(
         Modifier.fillMaxSize().drawWithContent {

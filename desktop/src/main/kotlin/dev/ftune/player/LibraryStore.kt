@@ -18,6 +18,9 @@ import java.nio.file.StandardCopyOption
 /** Одно прослушивание: имя файла трека (без расширения) и время в мс. */
 data class HistoryEntry(val track: String, val at: Long)
 
+/** Громкость при самом первом запуске (и после сброса настроек): 25%, чтобы не оглушить. */
+const val DEFAULT_VOLUME = 25
+
 /** Итог восстановления состояния из резервной копии / экспорта. */
 data class StateResult(val settings: Boolean, val playlists: Int, val history: Int)
 
@@ -31,8 +34,8 @@ class LibraryStore(private val file: File) {
     private var copyToMusicV = true
     private var repeatModeV = 1
     private var shuffleV = false
-    private var volumeV = 100
-    private var preMuteV = 100
+    private var volumeV = DEFAULT_VOLUME
+    private var preMuteV = DEFAULT_VOLUME
     private var darkV: Boolean? = null
     private var themeV = "classic"
     private var dynamicV = false
@@ -196,8 +199,8 @@ class LibraryStore(private val file: File) {
             eqGainsV = root.optString("eq_gains", "")
             xfadeOnV = root.optBoolean("crossfade_on", false)
             xfadeSecV = root.optInt("crossfade_sec", AudioFx.DEFAULT_FADE_SEC).coerceIn(AudioFx.MIN_FADE_SEC, AudioFx.MAX_FADE_SEC)
-            volumeV = root.optInt("volume", 100).coerceIn(0, 100)
-            preMuteV = root.optInt("pre_mute_volume", 100).coerceIn(1, 100)
+            volumeV = root.optInt("volume", DEFAULT_VOLUME).coerceIn(0, 100)
+            preMuteV = root.optInt("pre_mute_volume", DEFAULT_VOLUME).coerceIn(1, 100)
             darkV = if (root.has("dark")) root.optBoolean("dark") else null
             themeV = root.optString("theme", "classic").ifEmpty { "classic" }
             dynamicV = root.optBoolean("dynamic_themes", false)
@@ -418,6 +421,8 @@ class LibraryStore(private val file: File) {
             .put("language", languageV)
             .put("tray_on_close", trayV)
             .put("volume", volumeV)
+            .put("theme", themeV)
+            .put("dynamic_themes", dynamicV)
             .put("library_sort", librarySortV)
             .put("eq_on", eqOnV)
             .put("eq_gains", eqGainsV)
@@ -431,7 +436,7 @@ class LibraryStore(private val file: File) {
                 try {
                     val f = File(AppPaths.groupCoversDir, c)
                     if (f.exists()) o.put("cover", java.util.Base64.getEncoder().encodeToString(f.readBytes()))
-                } catch (loggedError: Exception) { AppLog.error("Caught exception in LibraryStore.kt:434", loggedError) }
+                } catch (loggedError: Exception) { AppLog.error("Caught exception in LibraryStore.exportState", loggedError) }
             }
             pls.put(o)
         }
@@ -457,6 +462,11 @@ class LibraryStore(private val file: File) {
             if (s.has("crossfade_on")) xfadeOnV = s.optBoolean("crossfade_on", xfadeOnV)
             if (s.has("crossfade_sec")) xfadeSecV = s.optInt("crossfade_sec", xfadeSecV).coerceIn(AudioFx.MIN_FADE_SEC, AudioFx.MAX_FADE_SEC)
             if (s.has("dark")) darkV = s.optBoolean("dark")
+            if (s.has("theme")) {
+                val id = s.optString("theme")
+                if (id == "dynamic") dynamicV = true else themeV = AppTheme.byId(id).id
+            }
+            if (s.has("dynamic_themes")) dynamicV = s.optBoolean("dynamic_themes", dynamicV)
             when (s.optString("repeat")) {
                 "off" -> repeatModeV = 0
                 "all" -> repeatModeV = 1
@@ -480,7 +490,7 @@ class LibraryStore(private val file: File) {
                         val fresh = "cover_${System.nanoTime()}.jpg"
                         File(AppPaths.groupCoversDir, fresh).writeBytes(java.util.Base64.getDecoder().decode(b64))
                         groupCoverFiles[name] = fresh
-                    } catch (loggedError: Exception) { AppLog.error("Caught exception in LibraryStore.kt:484", loggedError) }
+                    } catch (loggedError: Exception) { AppLog.error("Caught exception in LibraryStore.importState", loggedError) }
                 }
             }
         }
@@ -605,8 +615,8 @@ class LibraryStore(private val file: File) {
         copyToMusicV = true
         repeatModeV = 1
         shuffleV = false
-        volumeV = 100
-        preMuteV = 100
+        volumeV = DEFAULT_VOLUME
+        preMuteV = DEFAULT_VOLUME
         darkV = null
         themeV = "classic"
         dynamicV = false

@@ -198,7 +198,7 @@ class LibraryStore(ctx: Context) {
                 val at = o.optLong("at")
                 if (t.isNotBlank() && at > 0) out += HistoryEntry(t, at)
             }
-        } catch (loggedError: Exception) { AppLog.error("Caught exception in LibraryStore.kt:201", loggedError) }
+        } catch (loggedError: Exception) { AppLog.error("Caught exception in LibraryStore.loadHistory", loggedError) }
         return out
     }
 
@@ -270,6 +270,8 @@ class LibraryStore(ctx: Context) {
             .put("shuffle", shuffle)
             .put("library_sort", librarySort)
             .put("language", language)
+            .put("theme", theme)
+            .put("dynamic_themes", dynamicThemes)
             .put("eq_on", eqEnabled)
             .put("eq_gains", eqGainsRaw)
             .put("crossfade_on", crossfadeEnabled)
@@ -283,7 +285,7 @@ class LibraryStore(ctx: Context) {
                 try {
                     val f = File(coversDir, c)
                     if (f.exists()) o.put("cover", android.util.Base64.encodeToString(f.readBytes(), android.util.Base64.NO_WRAP))
-                } catch (loggedError: Exception) { AppLog.error("Caught exception in LibraryStore.kt:287", loggedError) }
+                } catch (loggedError: Exception) { AppLog.error("Caught exception in LibraryStore.exportState", loggedError) }
             }
             pls.put(o)
         }
@@ -301,6 +303,11 @@ class LibraryStore(ctx: Context) {
             if (s.has("shuffle")) shuffle = s.optBoolean("shuffle", shuffle)
             if (s.has("library_sort")) librarySort = s.optInt("library_sort", librarySort)
             if (s.has("dark")) dark = s.optBoolean("dark")
+            if (s.has("theme")) {
+                val id = s.optString("theme")
+                if (id == "dynamic") dynamicThemes = true else theme = AppTheme.byId(id).id
+            }
+            if (s.has("dynamic_themes")) dynamicThemes = s.optBoolean("dynamic_themes", dynamicThemes)
             if (s.has("language")) language = s.optString("language", language)
             if (s.has("eq_on")) eqEnabled = s.optBoolean("eq_on", eqEnabled)
             if (s.has("eq_gains")) eqGainsRaw = s.optString("eq_gains", eqGainsRaw)
@@ -335,7 +342,7 @@ class LibraryStore(ctx: Context) {
                             File(coversDir, fresh).writeBytes(android.util.Base64.decode(b64, android.util.Base64.DEFAULT))
                             covers.put(name, fresh)
                             saveCovers(covers)
-                        } catch (loggedError: Exception) { AppLog.error("Caught exception in LibraryStore.kt:340", loggedError) }
+                        } catch (loggedError: Exception) { AppLog.error("Caught exception in LibraryStore.importState", loggedError) }
                     }
                 }
             }

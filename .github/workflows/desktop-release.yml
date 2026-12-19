@@ -1,6 +1,6 @@
 name: Desktop release
 
-# Запуск: git tag v1.0.7 && git push origin v1.0.7
+# Запуск: git tag v1.0.8 && git push origin v1.0.8
 on:
   push:
     tags: ['v*']
@@ -35,11 +35,17 @@ jobs:
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           & $iscc "/DAppVersion=$version" "/DSourceDir=$PWD\build\compose\binaries\main\app\Ftune" "/DOutDir=$PWD\build\installer" packaging\ftune.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Portable zip (in-app update without the installer)
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path build.gradle.kts -Pattern '(?m)^version = "([^"]+)"').Matches[0].Groups[1].Value
+          Compress-Archive -Path "$PWD\build\compose\binaries\main\app\Ftune\*" -DestinationPath "$PWD\build\installer\Ftune-$version-win-portable.zip" -Force
       - uses: actions/upload-artifact@v4
         with:
           name: ftune-windows
           path: |
             desktop/build/installer/*.exe
+            desktop/build/installer/*.zip
             desktop/build/compose/binaries/main/msi/*.msi
       - name: Attach to release
         if: startsWith(github.ref, 'refs/tags/')
@@ -47,4 +53,5 @@ jobs:
         with:
           files: |
             desktop/build/installer/*.exe
+            desktop/build/installer/*.zip
             desktop/build/compose/binaries/main/msi/*.msi

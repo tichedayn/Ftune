@@ -17,7 +17,7 @@ import org.json.JSONObject
 object LibraryState {
 
     private val LANGUAGES = setOf("system", "ru", "en")
-    private val BOOLEAN_KEYS = listOf("copy_to_music", "shuffle", "tray_on_close", "eq_on", "crossfade_on", "dark")
+    private val BOOLEAN_KEYS = listOf("copy_to_music", "shuffle", "tray_on_close", "eq_on", "crossfade_on", "dark", "dynamic_themes")
 
     /** Время до этой отметки считается секундами (в миллисекундах оно давно больше). */
     private const val SECONDS_LIMIT = 100_000_000_000L
@@ -43,6 +43,10 @@ object LibraryState {
         if (s.has("language")) {
             val lang = s.optString("language").trim().lowercase()
             if (lang in LANGUAGES) s.put("language", lang) else s.remove("language")
+        }
+        if (s.has("theme")) {
+            val id = s.optString("theme").trim().lowercase()
+            if (id.isEmpty()) s.remove("theme") else s.put("theme", id)
         }
         if (s.has("volume")) {
             val v = asInt(s.opt("volume"))

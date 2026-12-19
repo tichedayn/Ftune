@@ -385,7 +385,7 @@ fun applyPlaylistMetadata(
                         .writeBytes(it.body!!.bytes())
                 }
             }
-        } catch (loggedError: Exception) { AppLog.error("Caught exception in Downloads.kt:388", loggedError) }
+        } catch (loggedError: Exception) { AppLog.error("Caught exception in Downloads.applyPlaylistMetadata", loggedError) }
     }
 
     return target

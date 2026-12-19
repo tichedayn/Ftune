@@ -41,7 +41,12 @@ import java.net.URI
 import java.util.concurrent.TimeUnit
 import kotlin.system.exitProcess
 
-/** Обновление из GitHub Releases. На Windows скачивает и запускает .msi, на других ОС открывает страницу релиза. */
+/**
+ * Обновление из GitHub Releases.
+ * Windows: если в релизе есть zip с приложением (Ftune-<версия>-win-portable.zip), обновление ставится БЕЗ установщика:
+ * архив распаковывается, приложение закрывается, файлы заменяются и Ftune запускается снова. Если zip нет —
+ * запускается тёмный установщик (или .msi у старых релизов). На других ОС открывается страница релиза.
+ */
 object Updater {
     private const val LATEST = "https://api.github.com/repos/tichedayn/Ftune/releases/latest"
     private const val PAGE = "https://github.com/tichedayn/Ftune/releases/latest"
@@ -59,6 +64,8 @@ object Updater {
     var hasUpdate by mutableStateOf(false)
         private set
     private var installerUrl: String? = null
+    /** installerUrl — это zip для обновления без установщика. */
+    private var viaZip = false
     private var checkedOnce = false
     private val http = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
@@ -68,6 +75,19 @@ object Updater {
     var failed by mutableStateOf(false)
         private set
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Swing)
+
+    /** Zip с готовым приложением для обновления без установщика. */
+    fun findPortableZip(urls: List<String>): String? = urls.firstOrNull {
+        val n = it.substringAfterLast('/')
+        n.endsWith(".zip", true) && n.contains("portable", true) && n.contains("win", true)
+    }
+
+    /** Файл [child] лежит внутри [root] (защита распаковки от путей вида «..\..»). */
+    fun isInside(root: File, child: File): Boolean {
+        val r = root.canonicalFile
+        val c = child.canonicalFile
+        return c == r || c.path.startsWith(r.path + File.separator)
+    }
 
     fun isNewer(latest: String, current: String): Boolean {
         fun parts(v: String) = v.removePrefix("v").split('.').map { it.toIntOrNull() ?: 0 }
@@ -96,10 +116,11 @@ object Updater {
         scope.launch {
             try {
                 val url = installerUrl
-                if (url == null) check() else install(url)
+                if (url == null) check() else if (viaZip) installFromZip(url) else install(url)
             } catch (e: Exception) {
                 hasUpdate = false
                 installerUrl = null
+                viaZip = false
                 failed = true
                 setStatus { tr("Не получилось: {0}. Нажмите, чтобы повторить", e.message) }
             } finally {
@@ -130,11 +151,21 @@ object Updater {
         }
         val assets = json.getJSONArray("assets")
         val urls = (0 until assets.length()).map { assets.getJSONObject(it).getString("browser_download_url") }
+        // Обновление без установщика: нужен zip в релизе и запуск из Ftune.exe (не из IDE)
+        val zip = findPortableZip(urls)
+        if (zip != null && installDir() != null) {
+            hasUpdate = true
+            viaZip = true
+            installerUrl = zip
+            setStatus { tr("Вышла версия {0}. Нажмите, чтобы обновить (приложение перезапустится)", version) }
+            return
+        }
         // новый установщик (тёмный, с «Запустить Ftune»); у старых релизов был только .msi
         val installer = urls.firstOrNull { it.substringAfterLast('/').let { n -> n.startsWith("Ftune-Setup", true) && n.endsWith(".exe", true) } }
             ?: urls.firstOrNull { it.endsWith(".exe", true) }
             ?: urls.firstOrNull { it.endsWith(".msi", true) }
         hasUpdate = true
+        viaZip = false
         if (installer == null) {
             // Релиз создаётся сразу по тегу, а установщик Windows прикрепляется позже, когда закончится его сборка
             installerUrl = PAGE
@@ -185,6 +216,104 @@ object Updater {
         }
         // Даём установщику стартовать, потом закрываем приложение, чтобы файлы не были заняты.
         delay(1000)
+        exitProcess(0)
+    }
+
+    /** Папка, где лежит запущенный Ftune.exe; null — запуск не из собранного приложения (например, из Gradle). */
+    private fun installDir(): File? {
+        val cmd = ProcessHandle.current().info().command().orElse(null) ?: return null
+        val exe = File(cmd)
+        if (!exe.name.equals("Ftune.exe", true)) return null
+        return exe.parentFile
+    }
+
+    private fun canWrite(dir: File): Boolean = try {
+        val probe = File(dir, ".ftune-write-test")
+        probe.writeText("x")
+        probe.delete()
+        true
+    } catch (e: Exception) {
+        false
+    }
+
+    private fun unzip(zip: File, dest: File) {
+        dest.mkdirs()
+        java.util.zip.ZipInputStream(zip.inputStream().buffered()).use { zin ->
+            while (true) {
+                val entry = zin.nextEntry ?: break
+                val out = File(dest, entry.name)
+                if (!isInside(dest, out)) throw IOException(tr("в архиве обновления неверный путь"))
+                if (entry.isDirectory) {
+                    out.mkdirs()
+                } else {
+                    out.parentFile?.mkdirs()
+                    out.outputStream().use { zin.copyTo(it) }
+                }
+            }
+        }
+    }
+
+    /** Обновление без установщика: скачать zip, распаковать, закрыть Ftune, заменить файлы и запустить снова. */
+    private suspend fun installFromZip(url: String) {
+        val dir = installDir() ?: throw IOException(tr("не удалось определить папку приложения"))
+        setStatus { tr("Скачиваю…") }
+        val zip = withContext(Dispatchers.IO) {
+            val target = File.createTempFile("Ftune-update-", ".zip")
+            http.newCall(Request.Builder().url(url).build()).execute().use {
+                if (!it.isSuccessful) throw IOException(tr("скачивание: {0}", it.code))
+                target.outputStream().use { out -> it.body!!.byteStream().copyTo(out) }
+            }
+            target
+        }
+        if (zip.length() < 1_000_000L) {
+            val size = zip.length() / 1024
+            zip.delete()
+            throw IOException(tr("файл обновления повреждён ({0} КБ)", size))
+        }
+        setStatus { tr("Распаковываю…") }
+        val staging = withContext(Dispatchers.IO) {
+            val tmp = java.nio.file.Files.createTempDirectory("Ftune-update-").toFile()
+            unzip(zip, tmp)
+            zip.delete()
+            // внутри архива файлы лежат либо в корне, либо в одной папке (Ftune/)
+            when {
+                File(tmp, "Ftune.exe").exists() -> tmp
+                else -> tmp.listFiles()?.firstOrNull { it.isDirectory && File(it, "Ftune.exe").exists() }
+            }
+        } ?: throw IOException(tr("в архиве обновления нет Ftune.exe"))
+
+        setStatus { tr("Применяю обновление…") }
+        val script = File.createTempFile("ftune-update-", ".ps1")
+        val body = Updater::class.java.getResourceAsStream("/update.ps1")?.use { it.readBytes() }
+            ?: throw IOException(tr("в приложении нет скрипта обновления"))
+        script.writeBytes(body)
+        val exe = File(dir, "Ftune.exe").absolutePath
+        val pid = ProcessHandle.current().pid()
+        fun q(s: String) = "\"" + s + "\""
+        val psArgs = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ${q(script.absolutePath)} " +
+            "-ProcId $pid -Src ${q(staging.absolutePath)} -Dst ${q(dir.absolutePath)} -Exe ${q(exe)}"
+        if (canWrite(dir)) {
+            // папка доступна пользователю (портативная копия, установка «для себя»): права администратора не нужны
+            ProcessBuilder(
+                "powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", script.absolutePath,
+                "-ProcId", "$pid", "-Src", staging.absolutePath, "-Dst", dir.absolutePath, "-Exe", exe
+            ).start()
+        } else {
+            // Program Files: один запрос UAC, но без окон установщика
+            val inner = psArgs.replace("'", "''")
+            val ps = ProcessBuilder(
+                "powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command",
+                "try { Start-Process -FilePath powershell -ArgumentList '$inner' -Verb RunAs -WindowStyle Hidden -ErrorAction Stop } catch { exit 1 }"
+            ).redirectErrorStream(true).start()
+            val code = withContext(Dispatchers.IO) { ps.waitFor() }
+            if (code != 0) {
+                staging.deleteRecursively()
+                script.delete()
+                throw IOException(tr("установка отменена"))
+            }
+        }
+        // скрипт ждёт закрытия Ftune; закрываемся сами, чтобы файлы не были заняты
+        delay(800)
         exitProcess(0)
     }
 

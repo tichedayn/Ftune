@@ -5,6 +5,18 @@
 
 
 
+## [1.0.8] — December 19
+
+- Optimization: opening and closing a playlist is smoother, and the bottom bar no longer re-measures the screen during the animation.
+- Optimization: the PC update now downloads only the ready app and installs it without launching the installer.
+- Fix: the theme and “Dynamic themes” were not carried over by library export and import; they now transfer between PC and Android.
+- Fix: the PC installer never asks to restart the computer.
+- Fix: “Music” and “Videos” search returned the same results; music is now picked by length and channel type, and the app tells you if YouTube Music does not respond.
+- Visuals: the Android bottom bar now slides down smoothly when a playlist opens instead of vanishing.
+- Visuals: on PC the “Add tracks” button now appears and hides smoothly.
+- Technical: on the very first launch the PC volume is 25%.
+- Technical: the in-app update on Windows replaces the files itself and starts Ftune again.
+- Technical: added tests for theme transfer, the starting volume and update archive checks.
 ## [1.0.7] — December 18
 
 - Added a button to stop all downloads at once.

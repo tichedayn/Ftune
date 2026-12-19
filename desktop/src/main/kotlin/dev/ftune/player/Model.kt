@@ -61,7 +61,7 @@ object DurationProbe {
             try {
                 try {
                     java.util.logging.Logger.getLogger("org.jaudiotagger").level = java.util.logging.Level.OFF
-                } catch (loggedError: Throwable) { AppLog.error("Caught exception in Model.kt:64", loggedError) }
+                } catch (loggedError: Throwable) { AppLog.error("Caught exception in Model.request", loggedError) }
                 val h = org.jaudiotagger.audio.AudioFileIO.read(file).audioHeader
                 val ms = (h.preciseTrackLength * 1000.0).toLong()
                 cache[id] = if (ms > 0) ms else h.trackLength * 1000L
@@ -99,7 +99,7 @@ object PendingDelete {
         try {
             file.parentFile?.mkdirs()
             file.writeText((paths() + files.map { it.absolutePath }).joinToString("\n"))
-        } catch (loggedError: Exception) { AppLog.error("Caught exception in Model.kt:103", loggedError) }
+        } catch (loggedError: Exception) { AppLog.error("Caught exception in Model.add", loggedError) }
     }
 
     /** Пробует удалить всё, что осталось с прошлых раз. */
@@ -113,7 +113,7 @@ object PendingDelete {
         }
         try {
             if (left.isEmpty()) file.delete() else file.writeText(left.joinToString("\n"))
-        } catch (loggedError: Exception) { AppLog.error("Caught exception in Model.kt:118", loggedError) }
+        } catch (loggedError: Exception) { AppLog.error("Caught exception in Model.retry", loggedError) }
     }
 }
 

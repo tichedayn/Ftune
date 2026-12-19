@@ -169,7 +169,7 @@ fun main(args: Array<String>) {
                     }
                 })
                 val tray = try { java.awt.SystemTray.getSystemTray().also { it.add(icon) } } catch (_: Throwable) { null }
-                onDispose { try { tray?.remove(icon) } catch (loggedError: Throwable) { AppLog.error("Caught exception in Main.kt:172", loggedError) } }
+                onDispose { try { tray?.remove(icon) } catch (loggedError: Throwable) { AppLog.error("Caught exception in Main.main", loggedError) } }
             }
             TrayMiniPlayer(
                 visible = miniVisible,
@@ -412,5 +412,5 @@ private fun chooseRenderApi() {
         if (trial.exists()) return // прошлый запуск с OpenGL не дошёл до окна — остаёмся на DirectX
         trial.writeText("1")
         System.setProperty("skiko.renderApi", "OPENGL")
-    } catch (loggedError: Throwable) { AppLog.error("Caught exception in Main.kt:415", loggedError) }
+    } catch (loggedError: Throwable) { AppLog.error("Caught exception in Main.chooseRenderApi", loggedError) }
 }

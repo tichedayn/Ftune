@@ -26,6 +26,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -52,6 +53,14 @@ fun HomeTab(
 ) {
     var createDialog by remember { mutableStateOf(false) }
     var newName by remember { mutableStateOf("") }
+
+    // Пока главная на экране и ничего не происходит, обложки треков декодируются заранее
+    LaunchedEffect(tracks.size) {
+        kotlinx.coroutines.delay(500)
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            tracks.mapNotNull { it.cover }.take(30).forEach { CoverCache.load(CoverCache.key(it, 512), it, 512) }
+        }
+    }
     val playlistNames = remember(playlists) { playlists.keys.toList() }
 
     LazyColumn(modifier, contentPadding = PaddingValues(bottom = 16.dp)) {
@@ -332,6 +341,20 @@ private fun PlaylistCard(
     playing: Boolean = false
 ) {
     var menu by remember { mutableStateOf(false) }
+    // после нажатия на карточку кнопка «Играть» гаснет сразу, пока обложка летит на экран плейлиста
+    var opening by remember { mutableStateOf(false) }
+    // Пока идёт переход (обложка летит обратно с экрана плейлиста), кнопка скрыта и проявляется
+    // только когда карточка встала на место: раньше она появлялась сразу и мелькала на лету.
+    val navTransition = LocalSharedNav.current?.visibility?.transition
+    val settled = navTransition == null ||
+        (navTransition.currentState == androidx.compose.animation.EnterExitState.Visible &&
+            navTransition.targetState == androidx.compose.animation.EnterExitState.Visible)
+    val showPlay = settled && !opening
+    val playAlpha by androidx.compose.animation.core.animateFloatAsState(
+        if (showPlay) 1f else 0f,
+        androidx.compose.animation.core.tween(if (showPlay) 160 else 60),
+        label = "pl-play-alpha"
+    )
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     // Меню плейлиста — по зажатию карточки (кнопки «⋮» больше нет)
     Column(
@@ -342,7 +365,7 @@ private fun PlaylistCard(
                     menu = true
                 }
             } else null,
-            onClick = onOpen
+            onClick = { opening = true; onOpen() }
         )
     ) {
         Box {
@@ -355,8 +378,8 @@ private fun PlaylistCard(
             }
             FilledIconButton(
                 onClick = onPlay,
-                enabled = count > 0,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp).size(40.dp)
+                enabled = count > 0 && showPlay,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp).size(40.dp).alpha(playAlpha)
             ) {
                 androidx.compose.animation.Crossfade(
                     targetState = playing,

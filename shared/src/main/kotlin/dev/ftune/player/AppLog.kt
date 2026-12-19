@@ -26,6 +26,14 @@ object AppLog {
         directory = logs
     }
 
+    /**
+     * Выполняет [block]; любое исключение пишется в журнал с понятным контекстом (например, "Файл.функция"),
+     * а не пробрасывается. Заменяет повторявшиеся `try { ... } catch (e: Throwable) { AppLog.error("...:123", e) }`:
+     * контекст теперь не содержит номер строки, который устаревал при каждой правке.
+     */
+    inline fun <T> logged(context: String, block: () -> T): T? =
+        try { block() } catch (e: Throwable) { error(context, e); null }
+
     fun error(context: String, error: Throwable) {
         val dir = directory ?: return
         synchronized(lock) {

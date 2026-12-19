@@ -59,3 +59,24 @@ fun sortTracks(list: List<Track>, sort: LibSort, history: List<HistoryEntry>): L
         }
     }
 }
+
+/** Возвращает треки выбранного плейлиста; null означает всю библиотеку. */
+fun tracksInGroup(
+    tracks: List<Track>,
+    groups: Map<String, List<String>>,
+    activeGroup: String?
+): List<Track> {
+    if (activeGroup == null) return tracks
+    val titles = groups[activeGroup]?.toSet() ?: emptySet()
+    return tracks.filter { it.title in titles }
+}
+
+/** Полный набор треков библиотеки после фильтрации по плейлисту, поиску и сортировке. */
+fun visibleLibraryTracks(
+    tracks: List<Track>,
+    groups: Map<String, List<String>>,
+    activeGroup: String?,
+    query: String,
+    sort: LibSort,
+    history: List<HistoryEntry>
+): List<Track> = sortTracks(filterTracks(tracksInGroup(tracks, groups, activeGroup), query), sort, history)

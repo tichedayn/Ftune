@@ -68,7 +68,7 @@ fun applyTrackEdit(
             try {
                 val copy = File(AppPaths.systemMusicDir, t.file.name)
                 if (copy.exists()) copy.renameTo(File(AppPaths.systemMusicDir, "$newBase.$ext"))
-            } catch (loggedError: Exception) { AppLog.error("Caught exception in TrackEdit.kt:71", loggedError) }
+            } catch (loggedError: Exception) { AppLog.error("Caught exception in TrackEdit.applyTrackEdit", loggedError) }
             store.renameTrack(oldBase, newBase)
             base = newBase
         }

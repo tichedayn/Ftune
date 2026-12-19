@@ -21,7 +21,7 @@ object SingleInstance {
         try {
             server = ServerSocket(PORT, 8, loop)
             return true
-        } catch (loggedError: Exception) { AppLog.error("Caught exception in SingleInstance.kt:24", loggedError) }
+        } catch (loggedError: Exception) { AppLog.error("Caught exception in SingleInstance.acquire", loggedError) }
         // порт занят — пробуем достучаться до уже запущенной копии
         try {
             Socket(loop, PORT).use { s ->
@@ -32,7 +32,7 @@ object SingleInstance {
                 val reply = s.getInputStream().bufferedReader(Charsets.UTF_8).readLine()
                 if (reply == "OK") return false
             }
-        } catch (loggedError: Exception) { AppLog.error("Caught exception in SingleInstance.kt:36", loggedError) }
+        } catch (loggedError: Exception) { AppLog.error("Caught exception in SingleInstance.acquire #2", loggedError) }
         // порт занят чужой программой или первая копия не отвечает — работаем как обычно
         return true
     }
@@ -51,12 +51,12 @@ object SingleInstance {
                             onSecondLaunch(line.removePrefix(HELLO).trim().ifEmpty { null })
                         }
                     }
-                } catch (loggedError: Exception) { AppLog.error("Caught exception in SingleInstance.kt:56", loggedError) }
+                } catch (loggedError: Exception) { AppLog.error("Caught exception in SingleInstance.listen", loggedError) }
             }
         }
     }
 
     fun release() {
-        try { server?.close() } catch (loggedError: Exception) { AppLog.error("Caught exception in SingleInstance.kt:63", loggedError) }
+        try { server?.close() } catch (loggedError: Exception) { AppLog.error("Caught exception in SingleInstance.release", loggedError) }
     }
 }
