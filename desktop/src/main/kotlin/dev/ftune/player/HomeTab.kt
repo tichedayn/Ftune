@@ -81,6 +81,7 @@ fun HomeTab(
                 item {
                     PlaylistCard(
                         name = tr("Вся библиотека"),
+                        sharedKey = SharedNav.ALL,
                         count = tracks.size,
                         covers = rememberRandomCovers(tracks),
                         onOpen = { onOpenPlaylist(null) },
@@ -93,6 +94,7 @@ fun HomeTab(
                     val inside = tracks.filter { it.title in bases }
                     PlaylistCard(
                         name = name,
+                        sharedKey = name,
                         count = inside.size,
                         covers = customCovers[name]?.let { listOf(it) } ?: rememberRandomCovers(inside),
                         onOpen = { onOpenPlaylist(name) },
@@ -314,6 +316,7 @@ fun PlaylistCover(
 @Composable
 private fun PlaylistCard(
     name: String,
+    sharedKey: String,
     count: Int,
     covers: List<java.io.File>,
     onOpen: () -> Unit,
@@ -329,7 +332,7 @@ private fun PlaylistCard(
             .clickable(onClick = onOpen)
     ) {
         Box {
-            PlaylistCover(covers)
+            PlaylistCover(covers, Modifier.size(140.dp).sharedCover(sharedKey))
             if (onRename != null && onDelete != null) {
                 Box(Modifier.align(Alignment.TopStart)) {
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {

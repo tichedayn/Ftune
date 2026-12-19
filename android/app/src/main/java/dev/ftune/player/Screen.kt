@@ -32,6 +32,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Sort
@@ -74,6 +75,9 @@ import java.util.Locale
 import dev.ftune.player.importer.PlaylistTrack
 import dev.ftune.player.importer.PlaylistImportManager
 import dev.ftune.player.importer.PlaylistExtractor
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Pause
 
 @Composable
 fun Screen(
@@ -1268,7 +1272,7 @@ fun Screen(
             ) {
                 Text(
                     when (tab) {
-                        0 -> tr("Главная")
+                        0 -> if (homeOpen) tr("Библиотека") else tr("Главная")
                         1 -> tr("Библиотека")
                         2 -> tr("Поиск")
                         3 -> tr("Настройки")
@@ -1346,30 +1350,7 @@ fun Screen(
             }
 
             Column(Modifier.weight(1f).fillMaxWidth()) {
-            if (tab == 0) {
-                // ========================= Вкладка «Главная» =========================
-                HomeTab(
-                    modifier = Modifier.weight(1f),
-                    tracks = tracks,
-                    playlists = groups,
-                    customCovers = groupCovers,
-                    onOpenPlaylist = { name ->
-                        activeGroup = name
-                        libSel = emptySet()
-                        tab = 1
-                    },
-                    onPlayPlaylist = playPlaylist,
-                    onRenamePlaylist = { g -> activeGroup = g; renameText = g; renameGroupDialog = true },
-                    onDeletePlaylist = { g -> activeGroup = g; deleteGroupDialog = true },
-                    onCreatePlaylist = { name ->
-                        store.addToGroup(name, emptyList())
-                        groups = store.groups()
-                    },
-                    hasCurrent = current != null,
-                    playingFrom = playingFrom,
-                    isPlaying = isPlaying
-                )
-            } else if (tab == 1) {
+            val libraryBody: @Composable ColumnScope.() -> Unit = {
                 // ======================= Вкладка «Библиотека» =======================
                 BackHandler(enabled = libSel.isNotEmpty()) { libSel = emptySet() }
                 if (libSel.isNotEmpty()) {
@@ -1800,7 +1781,7 @@ fun Screen(
             NavigationBar {
                 NavigationBarItem(
                     selected = tab == 0,
-                    onClick = { tab = 0 },
+                    onClick = { tab = 0; homeOpen = false },
                     icon = { Icon(Icons.Rounded.Home, null) },
                     label = { Text(tr("Главная")) }
                 )

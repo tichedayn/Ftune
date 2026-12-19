@@ -89,7 +89,7 @@ fun LibraryInfoPane(
         Spacer(Modifier.height(4.dp))
         PlaylistCover(
             customCover?.let { listOf(it) } ?: covers,
-            Modifier.fillMaxWidth().aspectRatio(1f),
+            Modifier.fillMaxWidth().aspectRatio(1f).sharedCover(LocalSharedNav.current?.key.orEmpty()),
             corner = 24.dp
         )
         Spacer(Modifier.height(12.dp))

@@ -1,5 +1,12 @@
+@file:OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class)
+
 package dev.ftune.player
 
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -144,6 +151,18 @@ fun Screen(
     var searching by remember { mutableStateOf(false) }
     // 0 — Главная, 1 — Библиотека, 2 — Поиск, 3 — Настройки, 4 — История
     var tab by remember { mutableIntStateOf(0) }
+    // Открыт плейлист / «Вся библиотека» с главной (всё в одной вкладке «Главная») и ключ его карточки
+    var homeOpen by remember { mutableStateOf(false) }
+    var homeKey by remember { mutableStateOf(SharedNav.ALL) }
+    val libraryShown = tab == 1 || (tab == 0 && homeOpen)
+    LaunchedEffect(tab) { if (tab != 0) homeOpen = false }
+    // после закрытия, когда анимация уже прошла, выбор плейлиста сбрасывается (во вкладке «Библиотека» снова «Все»)
+    LaunchedEffect(homeOpen) {
+        if (!homeOpen) {
+            delay(450)
+            if (!homeOpen && tab == 0) activeGroup = null
+        }
+    }
     var kind by remember { mutableStateOf(SearchKind.MUSIC) }
     var nextPage by remember { mutableStateOf<Page?>(null) }
     var loadingMore by remember { mutableStateOf(false) }
@@ -971,7 +990,8 @@ fun Screen(
                 dlOpen -> { dlOpen = false; true }
                 searchOpen -> { searchOpen = false; focusManager.clearFocus(); searchSheet = false; true }
                 searchSheet -> { searchSheet = false; true }
-                tab == 1 && libSel.isNotEmpty() -> { libSel = emptySet(); true }
+                libraryShown && libSel.isNotEmpty() -> { libSel = emptySet(); true }
+                tab == 0 && homeOpen -> { homeOpen = false; true }
                 else -> false
             }
         }
@@ -1292,7 +1312,7 @@ fun Screen(
         // Вкладки слева: рейка по центру по высоте, плеер остаётся на всю ширину внизу
         NavigationRail(containerColor = MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp)) {
             Spacer(Modifier.weight(1f))
-            RailTab(tab == 0, Icons.Rounded.Home, tr("Главная")) { tab = 0 }
+            RailTab(tab == 0, Icons.Rounded.Home, tr("Главная")) { tab = 0; homeOpen = false }
             RailTab(tab == 1, Icons.Rounded.LibraryMusic, tr("Библиотека")) { tab = 1 }
             RailTab(tab == 2, Icons.Rounded.Search, tr("Поиск")) {
                 // кнопка слева — обычная вкладка в границах интерфейса, как «Библиотека»
@@ -1335,7 +1355,7 @@ fun Screen(
             ) {
                 Text(
                     when (tab) {
-                        0 -> tr("Главная")
+                        0 -> if (homeOpen) tr("Библиотека") else tr("Главная")
                         1 -> tr("Библиотека")
                         2 -> tr("Поиск")
                         3 -> tr("Настройки")
@@ -1345,7 +1365,7 @@ fun Screen(
                     fontWeight = FontWeight.Bold
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (tab == 1) {
+                    if (libraryShown) {
                         TextButton(onClick = addOwnTracks) {
                             Icon(Icons.Rounded.Add, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
@@ -1370,30 +1390,7 @@ fun Screen(
                 }
             }
 
-            if (tab == 0) {
-                // ========================= Вкладка «Главная» =========================
-                HomeTab(
-                    modifier = Modifier.weight(1f),
-                    tracks = tracks,
-                    playlists = groups,
-                    customCovers = groupCovers,
-                    onOpenPlaylist = { name ->
-                        activeGroup = name
-                        libSel = emptySet()
-                        tab = 1
-                    },
-                    onPlayPlaylist = playPlaylist,
-                    playingFrom = playingFrom,
-                    hasCurrent = currentId != null,
-                    isPlaying = isPlaying,
-                    onRenamePlaylist = { g -> activeGroup = g; renameText = g; renameGroupDialog = true },
-                    onDeletePlaylist = { g -> activeGroup = g; deleteGroupDialog = true },
-                    onCreatePlaylist = { name ->
-                        store.addToGroup(name, emptyList())
-                        groups = store.groups()
-                    }
-                )
-            } else if (tab == 1) {
+            val libraryBody: @Composable ColumnScope.() -> Unit = {
                 // ======================= Вкладка «Библиотека» =======================
                 if (libSel.isNotEmpty()) {
                     Surface(tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
@@ -1619,7 +1616,8 @@ fun Screen(
                                     playList(shownTracks, 0)
                                 }
                             },
-                            onBack = if (activeGroup != null) ({ activeGroup = null; libSel = emptySet() }) else null,
+                            onBack = if (tab == 0 && homeOpen) ({ homeOpen = false; libSel = emptySet() })
+                                else if (activeGroup != null) ({ activeGroup = null; libSel = emptySet() }) else null,
                             onRename = activeGroup?.let { g -> { renameText = g; renameGroupDialog = true } },
                             onDelete = activeGroup?.let { { deleteGroupDialog = true } },
                             customCover = activeGroup?.let { groupCovers[it] },
@@ -1650,6 +1648,54 @@ fun Screen(
                     trackList(Modifier.fillMaxSize())
                 }
                 }
+            }
+            if (tab == 0) {
+                // ======= «Главная»: карточка плейлиста раскрывается в экран плейлиста, всё в одной вкладке =======
+                SharedTransitionLayout(Modifier.weight(1f).fillMaxWidth()) {
+                    AnimatedContent(
+                        targetState = homeOpen,
+                        transitionSpec = {
+                            if (targetState) {
+                                (fadeIn(tween(320, delayMillis = 60)) + scaleIn(tween(360), initialScale = 0.92f)) togetherWith fadeOut(tween(200))
+                            } else {
+                                fadeIn(tween(260)) togetherWith (fadeOut(tween(200)) + scaleOut(tween(300), targetScale = 0.94f))
+                            }
+                        },
+                        label = "home-open"
+                    ) { open ->
+                        CompositionLocalProvider(LocalSharedNav provides SharedNav(this@SharedTransitionLayout, this@AnimatedContent, homeKey)) {
+                            if (!open) {
+                                // ========================= Вкладка «Главная» =========================
+                                HomeTab(
+                                    modifier = Modifier.fillMaxSize(),
+                                    tracks = tracks,
+                                    playlists = groups,
+                                    customCovers = groupCovers,
+                                    onOpenPlaylist = { name ->
+                                        activeGroup = name
+                                        libSel = emptySet()
+                                        homeKey = name ?: SharedNav.ALL
+                                        homeOpen = true
+                                    },
+                                    onPlayPlaylist = playPlaylist,
+                                    playingFrom = playingFrom,
+                                    hasCurrent = currentId != null,
+                                    isPlaying = isPlaying,
+                                    onRenamePlaylist = { g -> activeGroup = g; renameText = g; renameGroupDialog = true },
+                                    onDeletePlaylist = { g -> activeGroup = g; deleteGroupDialog = true },
+                                    onCreatePlaylist = { name ->
+                                        store.addToGroup(name, emptyList())
+                                        groups = store.groups()
+                                    }
+                                )
+                            } else {
+                                Column(Modifier.fillMaxSize()) { libraryBody() }
+                            }
+                        }
+                    }
+                }
+            } else if (tab == 1) {
+                libraryBody()
             } else if (tab == 2) {
                 // ========================= Вкладка «Поиск» =========================
                 searchPane(Modifier.weight(1f))

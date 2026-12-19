@@ -84,6 +84,7 @@ fun HomeTab(
                 item {
                     PlaylistCard(
                         name = tr("Вся библиотека"),
+                        sharedKey = SharedNav.ALL,
                         count = tracks.size,
                         covers = rememberRandomCovers(tracks),
                         onOpen = { onOpenPlaylist(null) },
@@ -268,7 +269,7 @@ fun DownloadsPanel(
 
 /** До 4 случайных обложек из треков плейлиста; набор не меняется, пока не изменится состав. */
 @Composable
-private fun rememberRandomCovers(list: List<Track>): List<java.io.File> =
+fun rememberRandomCovers(list: List<Track>): List<java.io.File> =
     remember(list.size, list.firstOrNull()?.file, list.lastOrNull()?.file) {
         CoverPick.pick(list.mapNotNull { it.cover })
     }
@@ -279,7 +280,7 @@ private fun rememberRandomCovers(list: List<Track>): List<java.io.File> =
  * 3 — одна большая слева и две справа; 4 и больше — сетка 2x2.
  */
 @Composable
-private fun PlaylistCover(
+fun PlaylistCover(
     covers: List<java.io.File>,
     modifier: Modifier = Modifier.size(140.dp),
     corner: androidx.compose.ui.unit.Dp = 16.dp
@@ -321,6 +322,7 @@ private fun PlaylistCover(
 @Composable
 private fun PlaylistCard(
     name: String,
+    sharedKey: String,
     count: Int,
     covers: List<java.io.File>,
     onOpen: () -> Unit,
@@ -344,7 +346,7 @@ private fun PlaylistCard(
         )
     ) {
         Box {
-            PlaylistCover(covers)
+            PlaylistCover(covers, Modifier.size(140.dp).sharedCover(sharedKey))
             if (onRename != null && onDelete != null) {
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(text = { Text(tr("Переименовать")) }, onClick = { menu = false; onRename() })
