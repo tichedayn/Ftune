@@ -48,6 +48,8 @@ DisableReadyPage=no
 DisableFinishedPage=no
 CloseApplications=force
 RestartApplications=no
+; Никаких отложенных замен файлов и запросов перезагрузки
+RestartIfNeededByRun=no
 
 [Languages]
 Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
@@ -66,7 +68,7 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 [Run]
 ; Галочка «Запустить Ftune» на последней странице мастера
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
-; Тихое обновление из самого приложения: запускаем Ftune автоматически
+; Тихая установка (если запущена с /SILENT): запускаем Ftune сами
 Filename: "{app}\{#AppExe}"; Flags: nowait; Check: WizardSilent
 
 [Code]
@@ -88,8 +90,27 @@ begin
   end;
 end;
 
+// Гарантированно закрываем Ftune (вместе с дочерними процессами), чтобы ни один файл не был занят:
+// именно занятые файлы приводят к запросу «перезагрузить компьютер» и недоустановленной версии.
+procedure KillApp();
+var
+  ResultCode: Integer;
+begin
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /T /IM {#AppExe}', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Sleep(1000);
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  KillApp();
+  Result := '';
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssInstall then
+  begin
+    KillApp();
     RemoveOldMsi();
+  end;
 end;
