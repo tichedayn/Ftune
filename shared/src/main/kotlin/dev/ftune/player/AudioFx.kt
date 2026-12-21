@@ -43,6 +43,9 @@ object AudioFx {
         private set
     @Volatile var crossfadeSec: Int = DEFAULT_FADE_SEC
         private set
+    /** Нормализация громкости, см. [Loudness]. */
+    @Volatile var normalize: Boolean = false
+        private set
     /** Растёт при каждом изменении эквалайзера: DSP по нему узнаёт, что пора пересчитать фильтры. */
     @Volatile var eqVersion: Int = 0
         private set
@@ -74,13 +77,20 @@ object AudioFx {
         changed(true)
     }
 
+    fun setNormalize(on: Boolean) {
+        if (normalize == on) return
+        normalize = on
+        changed(true)
+    }
+
     fun setCrossfadeSec(sec: Int, commit: Boolean) {
         crossfadeSec = sec.coerceIn(MIN_FADE_SEC, MAX_FADE_SEC)
         changed(commit)
     }
 
     /** Подставить сохранённые значения (при запуске и после импорта копии) — без повторного сохранения. */
-    fun restore(eq: Boolean, g: FloatArray, xfade: Boolean, xfadeSec: Int) {
+    fun restore(eq: Boolean, g: FloatArray, xfade: Boolean, xfadeSec: Int, normalizeOn: Boolean = false) {
+        normalize = normalizeOn
         eqEnabled = eq
         gains = FloatArray(FREQS.size) { g.getOrElse(it) { 0f }.coerceIn(MIN_DB, MAX_DB) }
         crossfadeEnabled = xfade

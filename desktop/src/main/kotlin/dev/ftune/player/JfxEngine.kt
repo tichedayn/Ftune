@@ -53,7 +53,10 @@ class JfxEngine : AudioEngine {
     @Volatile private var fadeOut: MediaPlayer? = null
     @Volatile private var fadeInGain = 1.0
     @Volatile private var fadeToken = 0
-    private fun vol(): Double = volumeGain(volume) * fadeInGain
+    /** Файлы нового и уходящего плееров: у каждого своя поправка нормализации. */
+    @Volatile private var curFile: File? = null
+    @Volatile private var outFile: File? = null
+    private fun vol(): Double = volumeGain(volume) * fadeInGain * Loudness.gain(curFile)
     /** Перемотка, запрошенная до готовности плеера (например, возврат на сохранённую секунду). */
     @Volatile private var pendingSeek = -1L
     /**
@@ -63,6 +66,7 @@ class JfxEngine : AudioEngine {
      */
     private val ringT = LongArray(RING)
     private val ringV = FloatArray(RING)
+    private val ringM = FloatArray(RING) // средние частоты (голос)
     private var ringN = 0
     private var ringHead = 0 // куда писать следующим
     private val ringLock = Any()
@@ -101,7 +105,7 @@ class JfxEngine : AudioEngine {
         synchronized(ringLock) { ringN = 0; ringHead = 0 }
     }
 
-    private fun ringPut(tMs: Long, v: Float) {
+    private fun ringPut(tMs: Long, v: Float, mid: Float) {
         synchronized(ringLock) {
         if (ringN > 0) {
             val last = ringT[(ringHead - 1 + RING) % RING]
@@ -109,13 +113,16 @@ class JfxEngine : AudioEngine {
         }
         ringT[ringHead] = tMs
         ringV[ringHead] = v
+        ringM[ringHead] = mid
         ringHead = (ringHead + 1) % RING
         if (ringN < RING) ringN++
         }
     }
 
-    override val level: Float
-        get() {
+    override val level: Float get() = heard(ringV)
+    override val voice: Float get() = heard(ringM)
+
+    private fun heard(ring: FloatArray): Float {
             val target = playheadMs() + PULSE_OFFSET_MS
             synchronized(ringLock) {
                 if (ringN == 0) return 0f
@@ -125,7 +132,7 @@ class JfxEngine : AudioEngine {
                 while (left > 0) {
                     if (ringT[i] <= target) {
                         // отсчёт старше 250 мс — это не «то, что играет», а остаток до паузы/перемотки
-                        return if (target - ringT[i] > 250L) 0f else ringV[i]
+                        return if (target - ringT[i] > 250L) 0f else ring[i]
                     }
                     i = (i - 1 + RING) % RING
                     left--
@@ -148,7 +155,10 @@ class JfxEngine : AudioEngine {
                     fun amp(db: Float) = (Math.pow(10.0, db / 20.0).toFloat() - 0.001f).coerceIn(0f, 1f)
                     val v = (0.25f * amp(mags[0]) + amp(mags[1]) + amp(mags[2]) + 0.7f * amp(mags[3]) +
                             0.2f * amp(mags[4])) / 3.15f
-                    ringPut((timestamp * 1000.0).toLong(), v)
+                    // примерно 300 Гц – 3,4 кГц
+                    var mid = 0f
+                    for (i in 7..minOf(79, mags.size - 1)) { val a = amp(mags[i]); mid += a * a }
+                    ringPut((timestamp * 1000.0).toLong(), v, kotlin.math.sqrt(mid))
                 }
             }
         } catch (loggedError: Throwable) { AppLog.error("Caught exception in JfxEngine.attachSpectrum #2", loggedError) }
@@ -170,10 +180,11 @@ class JfxEngine : AudioEngine {
     init {
         AudioFx.listeners += {
             JfxRuntime.run {
-                mp?.let { applyEq(it) }
+                mp?.let { applyEq(it); it.volume = vol() }
                 fadeOut?.let { applyEq(it) }
             }
         }
+        Loudness.listeners += { JfxRuntime.run { mp?.volume = vol() } }
         Pulse.listeners += {
             JfxRuntime.run {
                 val p = mp
@@ -202,6 +213,8 @@ class JfxEngine : AudioEngine {
         } else {
             disposeCurrent()
         }
+        outFile = curFile
+        curFile = file
         want = autoPlay
         anchor = -1L
         pos = 0L
@@ -306,7 +319,7 @@ class JfxEngine : AudioEngine {
                     if (fadeToken == token) {
                         fadeInGain = inG
                         AppLog.logged("JfxEngine.startFade") { mp?.volume = vol() }
-                        AppLog.logged("JfxEngine.startFade #2") { old.volume = volumeGain(volume) * outG }
+                        AppLog.logged("JfxEngine.startFade #2") { old.volume = volumeGain(volume) * outG * Loudness.gain(outFile) }
                     }
                 }
                 if (x >= 1.0) break

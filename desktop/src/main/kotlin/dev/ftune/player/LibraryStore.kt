@@ -44,6 +44,11 @@ class LibraryStore(private val file: File) {
     private var trayV = true
     private var globalKeysV = false
     private var pulseV = true
+    private var pulseStrengthV = 1f
+    private var coverBounceV = true
+    private var pulseSensV = 1f
+    private var normalizeV = false
+    private var pulseVocalV = true
     private var eqOnV = false
     private var eqGainsV = ""
     private var xfadeOnV = false
@@ -92,6 +97,19 @@ class LibraryStore(private val file: File) {
     var pulseEnabled: Boolean
         get() = pulseV
         set(value) { pulseV = value; save() }
+    var pulseStrength: Float
+        get() = pulseStrengthV
+        set(value) { pulseStrengthV = value.coerceIn(0.25f, 2f); save() }
+    var pulseSensitivity: Float
+        get() = pulseSensV
+        set(value) { pulseSensV = value.coerceIn(0.5f, 2f); save() }
+    val normalize: Boolean get() = normalizeV
+    var pulseVocal: Boolean
+        get() = pulseVocalV
+        set(value) { pulseVocalV = value; save() }
+    var coverBounce: Boolean
+        get() = coverBounceV
+        set(value) { coverBounceV = value; save() }
 
     val eqEnabled: Boolean get() = eqOnV
     val eqGains: FloatArray get() = AudioFx.decode(eqGainsV)
@@ -99,7 +117,8 @@ class LibraryStore(private val file: File) {
     val crossfadeSec: Int get() = xfadeSecV
 
     /** Эквалайзер и кроссфейд одним сохранением: ползунки пишутся только когда их отпустили. */
-    fun saveAudioFx(eq: Boolean, gains: FloatArray, crossfade: Boolean, crossfadeSec: Int) {
+    fun saveAudioFx(eq: Boolean, gains: FloatArray, crossfade: Boolean, crossfadeSec: Int, normalizeOn: Boolean) {
+        normalizeV = normalizeOn
         eqOnV = eq
         eqGainsV = AudioFx.encode(gains)
         xfadeOnV = crossfade
@@ -223,6 +242,11 @@ class LibraryStore(private val file: File) {
             trayV = root.optBoolean("tray_on_close", true)
             globalKeysV = root.optBoolean("hotkeys_on", false)
             pulseV = root.optBoolean("pulse_on", true)
+            pulseStrengthV = root.optDouble("pulse_strength", 1.0).toFloat().coerceIn(0.25f, 2f)
+            coverBounceV = root.optBoolean("cover_bounce", true)
+            pulseSensV = root.optDouble("pulse_sensitivity", 1.0).toFloat().coerceIn(0.5f, 2f)
+            normalizeV = root.optBoolean("normalize", false)
+            pulseVocalV = root.optBoolean("pulse_vocal", true)
             eqOnV = root.optBoolean("eq_on", false)
             eqGainsV = root.optString("eq_gains", "")
             xfadeOnV = root.optBoolean("crossfade_on", false)
@@ -291,6 +315,11 @@ class LibraryStore(private val file: File) {
             root.put("tray_on_close", trayV)
             root.put("hotkeys_on", globalKeysV)
             root.put("pulse_on", pulseV)
+            root.put("pulse_strength", pulseStrengthV.toDouble())
+            root.put("cover_bounce", coverBounceV)
+            root.put("pulse_sensitivity", pulseSensV.toDouble())
+            root.put("normalize", normalizeV)
+            root.put("pulse_vocal", pulseVocalV)
             root.put("eq_on", eqOnV)
             root.put("eq_gains", eqGainsV)
             root.put("crossfade_on", xfadeOnV)
@@ -464,6 +493,7 @@ class LibraryStore(private val file: File) {
             .put("dynamic_themes", dynamicV)
             .put("library_sort", librarySortV)
             .put("eq_on", eqOnV)
+            .put("normalize", normalizeV)
             .put("eq_gains", eqGainsV)
             .put("crossfade_on", xfadeOnV)
             .put("crossfade_sec", xfadeSecV)
@@ -496,6 +526,7 @@ class LibraryStore(private val file: File) {
             if (s.has("tray_on_close")) trayV = s.optBoolean("tray_on_close", trayV)
             if (s.has("volume")) volumeV = s.optInt("volume", volumeV).coerceIn(0, 100)
             if (s.has("library_sort")) librarySortV = s.optInt("library_sort", librarySortV)
+            if (s.has("normalize")) normalizeV = s.optBoolean("normalize", normalizeV)
             if (s.has("eq_on")) eqOnV = s.optBoolean("eq_on", eqOnV)
             if (s.has("eq_gains")) eqGainsV = s.optString("eq_gains", eqGainsV)
             if (s.has("crossfade_on")) xfadeOnV = s.optBoolean("crossfade_on", xfadeOnV)
@@ -663,6 +694,11 @@ class LibraryStore(private val file: File) {
         trayV = true
         globalKeysV = false
         pulseV = true
+        pulseStrengthV = 1f
+        coverBounceV = true
+        pulseSensV = 1f
+        normalizeV = false
+        pulseVocalV = true
         eqOnV = false
         eqGainsV = ""
         xfadeOnV = false

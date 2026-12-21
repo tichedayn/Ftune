@@ -85,8 +85,14 @@ fun main(args: Array<String>) {
     Hotkeys.init(player, store)
     Hotkeys.setGlobal(store.globalHotkeys)
     Pulse.enabled = store.pulseEnabled
-    AudioFx.restore(store.eqEnabled, store.eqGains, store.crossfadeEnabled, store.crossfadeSec)
-    AudioFx.persist = { store.saveAudioFx(AudioFx.eqEnabled, AudioFx.gains, AudioFx.crossfadeEnabled, AudioFx.crossfadeSec) }
+    Pulse.strength = store.pulseStrength
+    Pulse.bounce = store.coverBounce
+    Pulse.sensitivity = store.pulseSensitivity
+    Pulse.vocal = store.pulseVocal
+    AudioFx.restore(store.eqEnabled, store.eqGains, store.crossfadeEnabled, store.crossfadeSec, store.normalize)
+    Loudness.attachCache(java.io.File(AppPaths.groupCoversDir.parentFile, "loudness.tsv"))
+    Loudness.analyzer = ::measureLoudness
+    AudioFx.persist = { store.saveAudioFx(AudioFx.eqEnabled, AudioFx.gains, AudioFx.crossfadeEnabled, AudioFx.crossfadeSec, AudioFx.normalize) }
 
     application {
         val icon = remember { BitmapPainter(useResource("icon.png", ::loadImageBitmap)) }

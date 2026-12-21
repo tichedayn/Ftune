@@ -59,6 +59,22 @@ internal fun ColumnScope.ScreenSettingsTab(s: ScreenState) {
                 store.pulseEnabled = it
                 Pulse.enabled = it
             },
+            pulseStrength = Pulse.strength,
+            onPulseStrength = { Pulse.strength = it },
+            onPulseStrengthDone = { store.pulseStrength = Pulse.strength },
+            pulseSensitivity = Pulse.sensitivity,
+            onPulseSensitivity = { Pulse.sensitivity = it },
+            onPulseSensitivityDone = { store.pulseSensitivity = Pulse.sensitivity },
+            pulseVocal = Pulse.vocal,
+            onPulseVocal = {
+                Pulse.vocal = it
+                store.pulseVocal = it
+            },
+            coverBounce = Pulse.bounce,
+            onCoverBounce = {
+                Pulse.bounce = it
+                store.coverBounce = it
+            },
             globalHotkeys = globalKeys,
             onGlobalHotkeys = {
                 store.globalHotkeys = it

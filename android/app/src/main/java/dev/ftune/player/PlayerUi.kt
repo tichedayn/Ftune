@@ -239,8 +239,11 @@ fun FullPlayer(
     var menu by remember { mutableStateOf(false) }
     var eqOpen by remember { mutableStateOf(false) }
     if (eqOpen) {
+        @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
         AlertDialog(
             onDismissRequest = { eqOpen = false },
+            modifier = Modifier.fillMaxWidth(0.95f),
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
             title = { Text(tr("Эквалайзер")) },
             text = { EqualizerContent() },
             confirmButton = { androidx.compose.material3.TextButton(onClick = { eqOpen = false }) { Text(tr("Готово")) } }
@@ -449,4 +452,3 @@ fun FullPlayer(
 
 
 /** Бегущие столбики эквалайзера поверх обложки играющего трека (в списках). */
-

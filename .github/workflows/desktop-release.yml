@@ -1,6 +1,6 @@
 name: Desktop release
 
-# Запуск: git tag v1.0.10 && git push origin v1.0.10
+# Запуск: git tag v1.0.11 && git push origin v1.0.11
 on:
   push:
     tags: ['v*']
@@ -22,6 +22,13 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
+      - name: Bundle FFmpeg (loudness normalization)
+        shell: pwsh
+        run: |
+          choco install ffmpeg -y --no-progress
+          New-Item -ItemType Directory -Force app-resources\windows | Out-Null
+          Copy-Item "$env:ChocolateyInstall\lib\ffmpeg\tools\ffmpeg\bin\ffmpeg.exe" app-resources\windows\
+          Copy-Item "$env:ChocolateyInstall\lib\ffmpeg\tools\ffmpeg\LICENSE" app-resources\windows\FFmpeg-LICENSE.txt -ErrorAction SilentlyContinue
       - name: Package (app image + msi)
         run: ./gradlew createDistributable packageMsi --no-daemon
         shell: bash

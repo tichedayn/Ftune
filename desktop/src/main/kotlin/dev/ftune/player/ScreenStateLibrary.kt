@@ -107,7 +107,11 @@ internal abstract class ScreenStateLibrary(
         trayOnClose = store.trayOnClose
         pulseOn = store.pulseEnabled
         Pulse.enabled = pulseOn
-        AudioFx.restore(store.eqEnabled, store.eqGains, store.crossfadeEnabled, store.crossfadeSec)
+        Pulse.strength = store.pulseStrength
+        Pulse.bounce = store.coverBounce
+        Pulse.sensitivity = store.pulseSensitivity
+        Pulse.vocal = store.pulseVocal
+        AudioFx.restore(store.eqEnabled, store.eqGains, store.crossfadeEnabled, store.crossfadeSec, store.normalize)
         shuffle = store.shuffle
         queue.applyShuffle(shuffle)
         repeatMode = store.repeatMode

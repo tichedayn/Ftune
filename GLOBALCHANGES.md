@@ -3,13 +3,18 @@
 [Русская версия](GLOBALCHANGES_RU.md)
 
 
+## [1.0.11] — December 21
 
+- New: the PC pulse can also react to vocals; ZIP export keeps covers in a separate folder and no longer adds text files (old archives still import); missing English strings added.
+- New: volume normalization (PC and Android), pulse sensitivity and a separate "Pulse" window in Settings → Behavior on PC, a wider equalizer window with draggable presets.
+- Fix: search error and hint lines (PC and Android) now have a close button and disappear on their own after a few seconds instead of hanging on screen.
 
 ## [1.0.10] — December 21
 
-- Fix: search error and hint lines (PC and Android) now have a close button and disappear on their own after a few seconds instead of hanging on screen.
+
 - Fix: if a search has already started, closing search (the sheet, the tab, or leaving the tab) cancels it: a late reply no longer shows up, the progress indicator stops and no error pops up.
 - Visual: the tray mini-player on PC now appears as smoothly as it closes (the opening animation used to be invisible).
+- Visual: the beat pulse on PC is livelier: brighter flash and wider background glow (now in the cover colour), the cover bounces on the beat (strength and bounce are adjustable in Settings → Behavior), and the detector catches more hits and holds the flash a bit longer.
 - Visual: on Android opening a playlist no longer leaves a "square" drifting down from the bottom bar: only the buttons slide away, the background changes colour in place.
 
 ## [1.0.9] — December 20

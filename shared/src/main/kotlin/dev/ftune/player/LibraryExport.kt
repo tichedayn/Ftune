@@ -20,7 +20,8 @@ enum class ExportFormat(val ext: String) {
 
 /**
  * Экспорт библиотеки.
- *  ZIP  — аудио + обложки + файлы авторов в папке tracks/, а также library.json и library.csv.
+ *  ZIP  — аудио в tracks/, обложки в covers/, а также library.json (там и авторы) и library.csv.
+ *         Импорт смотрит только на имя файла, не на папку, поэтому прежние архивы читаются как раньше.
  *         Структура совместима в обе стороны: новые поля только добавляются (старые версии их игнорируют),
  *         а импорт (LibraryImport) понимает и все прежние варианты. Не удаляйте и не переименовывайте поля
  *         "title", "artist", "url", "file", "playlists", "state" — их ждут старые версии приложения.
@@ -119,9 +120,7 @@ object LibraryExport {
                 for (r in rows) {
                     val t = r.track
                     copyFile(t.file, zip, "tracks/" + t.file.name)
-                    t.cover?.takeIf { it.isFile }?.let { copyFile(it, zip, "tracks/" + it.name) }
-                    val txt = File(t.file.parentFile, t.title + ".txt")
-                    if (txt.isFile) copyFile(txt, zip, "tracks/" + txt.name)
+                    t.cover?.takeIf { it.isFile }?.let { copyFile(it, zip, "covers/" + it.name) }
                 }
             }
         }

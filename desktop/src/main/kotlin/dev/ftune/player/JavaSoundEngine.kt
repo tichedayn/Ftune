@@ -27,6 +27,7 @@ class JavaSoundEngine : AudioEngine {
     override val length: Long get() = len
     /** Бас того места, которое слышно прямо сейчас (а не того, что только декодируется). */
     override val level: Float get() = session?.takeIf { !it.paused }?.heardLevel() ?: 0f
+    override val voice: Float get() = session?.takeIf { !it.paused }?.heardLevel(voice = true) ?: 0f
     override val position: Long
         get() {
             val s = session ?: return 0L
@@ -48,13 +49,17 @@ class JavaSoundEngine : AudioEngine {
         private var low = 0f
         private var low2 = 0f
         private var sum = 0.0
+        private val voiceLevels = FloatArray(512)
+        private var bottom = 0f
+        private var mid = 0f
+        private var midSum = 0.0
 
-        fun heardLevel(): Float {
+        fun heardLevel(voice: Boolean = false): Float {
             val l = line ?: return 0f
             val w = windowFrames
             if (w == 0) return 0f
             val frame = (l.microsecondPosition / 1e6 * l.format.sampleRate).toLong()
-            return levels[((frame / w) % levels.size).toInt()]
+            return (if (voice) voiceLevels else levels)[((frame / w) % levels.size).toInt()]
         }
 
         private fun analyze(buf: ByteArray, n: Int, fmt: AudioFormat) {
@@ -62,9 +67,15 @@ class JavaSoundEngine : AudioEngine {
             windowFrames = w
             // два однополюсных фильтра подряд (≈ -12 дБ/окт.) на 110 Гц: остаются бочка и бас, голос и тарелки отрезаны
             val a = (1.0 - kotlin.math.exp(-2.0 * Math.PI * 110.0 / fmt.sampleRate)).toFloat()
+            // средние для пульса по вокалу: всё ниже 300 Гц вычитается, выше 3,4 кГц сглаживается
+            val aLo = (1.0 - kotlin.math.exp(-2.0 * Math.PI * 300.0 / fmt.sampleRate)).toFloat()
+            val aHi = (1.0 - kotlin.math.exp(-2.0 * Math.PI * 3400.0 / fmt.sampleRate)).toFloat()
             var i = 0
             while (i + 1 < n) {
                 val s = ((buf[i + 1].toInt() shl 8) or (buf[i].toInt() and 0xFF)).toShort() / 32768f
+                bottom += aLo * (s - bottom)
+                mid += aHi * ((s - bottom) - mid)
+                midSum += (mid * mid).toDouble()
                 low += a * (s - low)
                 low2 += a * (low - low2)
                 sum += (low2 * low2).toDouble()
@@ -72,6 +83,8 @@ class JavaSoundEngine : AudioEngine {
                 if (frames % w == 0L) {
                     levels[(((frames - 1) / w) % levels.size).toInt()] = kotlin.math.sqrt(sum / w).toFloat()
                     sum = 0.0
+                    voiceLevels[(((frames - 1) / w) % levels.size).toInt()] = kotlin.math.sqrt(midSum / w).toFloat()
+                    midSum = 0.0
                 }
                 i += fmt.frameSize
             }
@@ -114,7 +127,7 @@ class JavaSoundEngine : AudioEngine {
                     n -= n % fmt.frameSize
                     eq.process(buf, n)
                     analyze(buf, n, fmt)
-                    applyVolume(buf, n)
+                    applyVolume(buf, n, file)
                     var off = 0
                     while (off < n && !cancelled) {
                         if (paused) { sleep(30); continue }
@@ -148,10 +161,9 @@ class JavaSoundEngine : AudioEngine {
     }
 
     /** 16-бит little-endian PCM: умножаем сэмплы на громкость. */
-    private fun applyVolume(buf: ByteArray, n: Int) {
-        val v = volume
-        if (v >= 100) return
-        val g = volumeGain(v).toFloat()
+    private fun applyVolume(buf: ByteArray, n: Int, file: File) {
+        val g = volumeGain(volume).toFloat() * Loudness.gain(file)
+        if (g >= 1f) return
         var i = 0
         while (i + 1 < n) {
             val s = ((buf[i + 1].toInt() shl 8) or (buf[i].toInt() and 0xFF)).toShort().toInt()

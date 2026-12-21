@@ -152,7 +152,8 @@ class LibraryZipCompatibilityTest {
         val t = m.getJSONArray("tracks").getJSONObject(0)
         assertEquals("tracks/song.m4a", t.getString("file"))
         assertEquals("Artist", t.getString("artist"))
-        assertTrue("tracks/song.txt" in names)
+        // автор лежит в library.json, отдельного текстовика больше нет
+        assertFalse(names.any { it.endsWith(".txt") })
     }
 
     @Test

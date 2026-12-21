@@ -36,6 +36,8 @@ interface AudioEngine {
     val length: Long
     /** Текущий уровень звука 0..1 (для «пульса» в большом плеере). Если движок не умеет — 0. */
     val level: Float get() = 0f
+    /** Уровень средних частот (голос и то, что звучит рядом с ним). */
+    val voice: Float get() = 0f
 
     fun load(file: File, autoPlay: Boolean)
     /**

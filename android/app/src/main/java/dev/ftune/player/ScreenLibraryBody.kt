@@ -42,8 +42,10 @@ internal fun ColumnScope.ScreenLibraryBody(s: ScreenState) {
         // Стрелка «назад» запоминается при открытии: иначе при нажатии она пропадает сразу, а список
         // под ней, пока экран ещё растворяется, прыгает вверх на высоту кнопки.
         val backShown = remember { tab == 0 && homeOpen }
-        // Пока обложка летит на экран плейлиста, composable-ятся только первые строки списка,
-        // остальные добавляются после анимации: иначе весь первый кадр уходил на строки.
+        // Пока обложка летит на экран плейлиста, composable-ятся только строки, которые влезают на экран,
+        // остальные добавляются после анимации: иначе весь первый кадр уходил на строки. Строк берётся
+        // с запасом по высоте экрана: при четырёх низ списка был пустым и треки «догружались» на глазах.
+        val firstRows = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp / 64 + 1
         var rowsReady by remember { mutableStateOf(!(tab == 0 && homeOpen)) }
         LaunchedEffect(Unit) {
             if (!rowsReady) {
@@ -297,7 +299,7 @@ internal fun ColumnScope.ScreenLibraryBody(s: ScreenState) {
                     )
                 }
             }
-            items(if (rowsReady) shownTracks else shownTracks.take(4), key = { it.file.absolutePath }, contentType = { "track" }) { t ->
+            items(if (rowsReady) shownTracks else shownTracks.take(firstRows), key = { it.file.absolutePath }, contentType = { "track" }) { t ->
                 val path = t.file.absolutePath
                 androidx.compose.foundation.text.selection.DisableSelection {
                 TrackRow(

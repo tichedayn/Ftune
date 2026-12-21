@@ -1,6 +1,7 @@
 package dev.ftune.player
 
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.draw.clip
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -16,6 +17,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -356,8 +358,11 @@ fun FullPlayer(
     var menu by remember { mutableStateOf(false) }
     var eqOpen by remember { mutableStateOf(false) }
     if (eqOpen) {
+        @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
         AlertDialog(
             onDismissRequest = { eqOpen = false },
+            modifier = Modifier.fillMaxWidth(0.95f),
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
             title = { Text(tr("Эквалайзер")) },
             text = { EqualizerContent(switch = { c, f -> SmallSwitch(checked = c, onCheckedChange = f) }) },
             confirmButton = { androidx.compose.material3.TextButton(onClick = { eqOpen = false }) { Text(tr("Готово")) } }
@@ -372,6 +377,8 @@ fun FullPlayer(
     // Фон пульсирует в бит. Значение читается только при рисовании, перекомпоновки не вызывает.
     val pulse = remember { mutableFloatStateOf(0f) }
     val detector = remember(player) { BeatDetector() }
+    val voicePulse = remember { mutableFloatStateOf(0f) }
+    val voiceFollower = remember(player) { VoiceFollower() }
     val windowActive = WindowActivity.active
     // смена трека / пауза / возобновление: детектор прогревается заново, иначе старт даёт серию ложных вспышек
     val pulseOn = Pulse.enabled
@@ -383,17 +390,29 @@ fun FullPlayer(
     }
     LaunchedEffect(player, isPlaying, windowActive, track?.file, pulseTick) {
         detector.reset()
+        voiceFollower.reset()
         if (!windowActive || !Pulse.enabled) {
             pulse.floatValue = 0f
+            voicePulse.floatValue = 0f
             return@LaunchedEffect
         }
         do {
-            withFrameNanos { now -> pulse.floatValue = detector.update(if (isPlaying) player.level else 0f, now) }
-        } while (isPlaying || pulse.floatValue > 0.005f)
+            withFrameNanos { now ->
+                pulse.floatValue = detector.update(if (isPlaying) player.level else 0f, now)
+                voicePulse.floatValue =
+                    if (Pulse.vocal) voiceFollower.update(if (isPlaying) player.voice else 0f, now) else 0f
+            }
+        } while (isPlaying || pulse.floatValue > 0.005f || voicePulse.floatValue > 0.005f)
         pulse.floatValue = 0f
+        voicePulse.floatValue = 0f
     }
     val playingK = animateFloatAsState(if (isPlaying) 1f else 0f, tween(600))
-    val glow = MaterialTheme.colorScheme.primary
+    // свечение пульса — в цвете обложки (яркий основной оттенок), без обложки — цвет темы
+    val themeGlow = MaterialTheme.colorScheme.primary
+    // через общий кэш обложек (Skia): ImageIO не читает, например, WebP
+    val smallCover = rememberCover(track?.cover, 32)
+    val coverGlow = remember(smallCover) { smallCover?.let(::coverGlowColor) }
+    val glowState = animateColorAsState(coverGlow ?: themeGlow, tween(500), label = "glow")
     // кнопки и подписи проявляются, когда окно уже почти раскрылось
     val appear = Modifier.graphicsLayer { alpha = ((morph.progress.value - 0.35f) / 0.65f).coerceIn(0f, 1f) }
 
@@ -414,15 +433,28 @@ fun FullPlayer(
         // мягкая вспышка в такт ударам
         Box(
             Modifier.fillMaxSize().drawBehind {
-                val beat = pulse.floatValue
-                val a = playingK.value * (0.04f + 0.15f * beat)
+                val beat = pulse.floatValue * Pulse.strength
+                // удар заметно вспыхивает и «раздувает» свечение; между ударами фон остаётся спокойным
+                val a = playingK.value * (0.05f + 0.30f * beat)
                 drawRect(
                     Brush.radialGradient(
-                        listOf(glow.copy(alpha = a.coerceIn(0f, 0.2f)), Color.Transparent),
+                        listOf(glowState.value.copy(alpha = a.coerceIn(0f, 0.65f)), Color.Transparent),
                         center = Offset(size.width / 2f, size.height * 0.4f),
-                        radius = size.maxDimension * (0.6f + 0.06f * beat)
+                        radius = size.maxDimension * (0.55f + 0.20f * beat)
                     )
                 )
+                // вокал: тот же цвет чуть светлее, ближе к обложке, без расширения и прыжков
+                val sing = voicePulse.floatValue * Pulse.strength
+                if (sing > 0.005f) {
+                    val light = androidx.compose.ui.graphics.lerp(glowState.value, Color.White, 0.35f)
+                    drawRect(
+                        Brush.radialGradient(
+                            listOf(light.copy(alpha = (playingK.value * 0.14f * sing).coerceIn(0f, 0.22f)), Color.Transparent),
+                            center = Offset(size.width / 2f, size.height * 0.4f),
+                            radius = size.maxDimension * 0.42f
+                        )
+                    )
+                }
             }
         )
         Column(
@@ -498,9 +530,16 @@ fun FullPlayer(
                 Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp),
                 contentAlignment = Alignment.Center
             ) {
+            // обложка подпрыгивает в бит, если включено в настройках (значение читается при рисовании)
+            val coverSize = minOf(maxWidth, maxHeight)
+            Box(Modifier.graphicsLayer {
+                val k = if (Pulse.bounce) 1f + 0.04f * pulse.floatValue * Pulse.strength * playingK.value else 1f
+                scaleX = k
+                scaleY = k
+            }) {
             Cover(
                 track?.cover,
-                Modifier.size(minOf(maxWidth, maxHeight)).swipeGestures(
+                Modifier.size(coverSize).swipeGestures(
                     onLeft = { player.seekToNextMediaItem() },
                     onRight = { player.seekToPreviousMediaItem() },
                     onDown = onClose,
@@ -509,6 +548,7 @@ fun FullPlayer(
                 corner = 24.dp,
                 iconSize = 96.dp
             )
+            }
             }
 
             Column(appear.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -615,5 +655,27 @@ fun FullPlayer(
  */
 
 
-/** Бегущие столбики эквалайзера поверх обложки играющего трека (в списках). */
+/**
+ * Яркий основной оттенок обложки для свечения пульса: оттенок берётся по пикселям, взвешенным насыщенностью и
+ * яркостью (серый фон не «обесцвечивает» результат), насыщенность подтягивается вверх. У серой обложки — светло-серый.
+ */
+private fun coverGlowColor(img: ImageBitmap): Color {
+    val pixels = img.toPixelMap()
+    val hsb = FloatArray(3)
+    var hx = 0.0; var hy = 0.0; var w = 0.0; var sSum = 0.0
+    for (y in 0 until pixels.height) for (x in 0 until pixels.width) {
+        val p = pixels[x, y]
+        java.awt.Color.RGBtoHSB((p.red * 255).toInt(), (p.green * 255).toInt(), (p.blue * 255).toInt(), hsb)
+        val wt = (hsb[1] * hsb[2]).toDouble()
+        val ang = hsb[0] * 2.0 * Math.PI
+        hx += Math.cos(ang) * wt
+        hy += Math.sin(ang) * wt
+        sSum += hsb[1] * wt
+        w += wt
+    }
+    if (w < 0.02 * pixels.width * pixels.height) return Color.hsv(0f, 0f, 0.85f) // почти чёрно-белая обложка
+    val hue = ((Math.atan2(hy, hx) / (2.0 * Math.PI) + 1.0) % 1.0).toFloat()
+    return Color.hsv(hue * 360f, (sSum / w).toFloat().coerceIn(0.45f, 1f), 0.95f)
+}
 
+/** Бегущие столбики эквалайзера поверх обложки играющего трека (в списках). */

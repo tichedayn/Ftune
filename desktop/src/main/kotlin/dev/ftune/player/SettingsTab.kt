@@ -135,6 +135,16 @@ fun SettingsTab(
     onGlobalHotkeys: (Boolean) -> Unit,
     pulseEnabled: Boolean = true,
     onPulseEnabled: (Boolean) -> Unit = {},
+    pulseStrength: Float = 1f,
+    onPulseStrength: (Float) -> Unit = {},
+    onPulseStrengthDone: () -> Unit = {},
+    pulseSensitivity: Float = 1f,
+    onPulseSensitivity: (Float) -> Unit = {},
+    onPulseSensitivityDone: () -> Unit = {},
+    pulseVocal: Boolean = true,
+    onPulseVocal: (Boolean) -> Unit = {},
+    coverBounce: Boolean = true,
+    onCoverBounce: (Boolean) -> Unit = {},
     onAddTracks: () -> Unit,
     trackCount: Int,
     totalBytes: Long,
@@ -150,6 +160,7 @@ fun SettingsTab(
     onClearHistory: () -> Unit,
     onResetAll: (wipeTracks: Boolean) -> Unit
 ) {
+    var pulseOpen by remember { mutableStateOf(false) }
     var resetDialog by remember { mutableStateOf(false) }
     var historyDialog by remember { mutableStateOf(false) }
     var aboutOpen by remember { mutableStateOf(false) }
@@ -252,10 +263,55 @@ fun SettingsTab(
                     trailingContent = { SmallSwitch(checked = trayOnClose, onCheckedChange = onTrayOnClose) }
                 )
                 ListItem(
-                    headlineContent = { Text(tr("Пульс фона под музыку")) },
-                    supportingContent = { Text(tr("Фон большого плеера бьётся в такт басу. Выключите, если мешает или нагружает систему")) },
-                    trailingContent = { SmallSwitch(checked = pulseEnabled, onCheckedChange = onPulseEnabled) }
+                    headlineContent = { Text(tr("Пульс")) },
+                    supportingContent = { Text(if (pulseEnabled) tr("Включено") else tr("Выключено")) },
+                    modifier = Modifier.clickable { pulseOpen = true }
                 )
+                if (pulseOpen) {
+                    AlertDialog(
+                        onDismissRequest = { pulseOpen = false },
+                        title = { Text(tr("Пульс")) },
+                        text = {
+                            Column(Modifier.verticalScroll(rememberScrollState())) {
+                                ListItem(
+                                    headlineContent = { Text(tr("Пульс фона под музыку")) },
+                                    supportingContent = { Text(tr("Фон большого плеера бьётся в такт басу. Выключите, если мешает или нагружает систему")) },
+                                    trailingContent = { SmallSwitch(checked = pulseEnabled, onCheckedChange = onPulseEnabled) }
+                                )
+                                if (pulseEnabled) {
+                                    ListItem(
+                                        headlineContent = { Text(tr("Сила пульса: {0}%", (pulseStrength * 100).toInt())) },
+                                        supportingContent = {
+                                            MiniSlider(pulseStrength, onPulseStrength, 0.25f..2f, onValueChangeFinished = onPulseStrengthDone)
+                                        }
+                                    )
+                                    ListItem(
+                                        headlineContent = { Text(tr("Чувствительность: {0}%", Math.round(pulseSensitivity * 100))) },
+                                        supportingContent = {
+                                            // шкала степенная: середина ползунка — обычные 100%, края — 50% и 200%
+                                            MiniSlider(
+                                                kotlin.math.log2(pulseSensitivity),
+                                                { onPulseSensitivity(Math.pow(2.0, it.toDouble()).toFloat()) },
+                                                -1f..1f,
+                                                onValueChangeFinished = onPulseSensitivityDone
+                                            )
+                                        }
+                                    )
+                                    ListItem(
+                                        headlineContent = { Text(tr("Реагировать на вокал")) },
+                                        supportingContent = { Text(tr("Мягкое светлое свечение в такт голосу, поверх басового пульса")) },
+                                        trailingContent = { SmallSwitch(checked = pulseVocal, onCheckedChange = onPulseVocal) }
+                                    )
+                                    ListItem(
+                                        headlineContent = { Text(tr("Обложка подпрыгивает в бит")) },
+                                        trailingContent = { SmallSwitch(checked = coverBounce, onCheckedChange = onCoverBounce) }
+                                    )
+                                }
+                            }
+                        },
+                        confirmButton = { TextButton(onClick = { pulseOpen = false }) { Text(tr("Готово")) } }
+                    )
+                }
                 ListItem(
                     headlineContent = { Text(tr("Горячие клавиши")) },
                     supportingContent = { Text(if (globalHotkeys) tr("Включены") else tr("Выключены. Включите, чтобы сочетания заработали")) },

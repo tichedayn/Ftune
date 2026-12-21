@@ -219,7 +219,7 @@ object LibraryImport {
                 if (url.startsWith("http") && store.sourceUrl(base) == null) {
                     store.record(base, url, emptyList())
                 }
-                if (decision?.isNew == true) restoreArtist(dir, base, o.optString("artist"))
+                if (decision != null) restoreArtist(dir, base, o.optString("artist"))
                 val gs = o.optJSONArray("playlists") ?: o.optJSONArray("groups")
                 if (gs != null) {
                     for (k in 0 until gs.length()) {

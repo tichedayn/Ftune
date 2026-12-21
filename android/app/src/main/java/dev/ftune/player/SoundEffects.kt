@@ -25,8 +25,11 @@ fun initAudioFx(ctx: Context) {
     if (fxReady) return
     fxReady = true
     val store = LibraryStore(ctx.applicationContext)
-    AudioFx.restore(store.eqEnabled, store.eqGains, store.crossfadeEnabled, store.crossfadeSec)
+    AudioFx.restore(store.eqEnabled, store.eqGains, store.crossfadeEnabled, store.crossfadeSec, store.normalize)
+    Loudness.attachCache(java.io.File(ctx.filesDir, "loudness.tsv"))
+    Loudness.analyzer = ::measureLoudness
     AudioFx.persist = {
+        store.normalize = AudioFx.normalize
         store.eqEnabled = AudioFx.eqEnabled
         store.eqGainsRaw = AudioFx.encode(AudioFx.gains)
         store.crossfadeEnabled = AudioFx.crossfadeEnabled
@@ -136,11 +139,27 @@ class SoundEffects(private val ctx: Context, private val main: ExoPlayer) {
         .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
         .build()
 
+    /** Поправка нормализации для трека, загруженного в плеер. */
+    private fun level(p: ExoPlayer): Float {
+        val uri = p.currentMediaItem?.localConfiguration?.uri
+        val path = if (uri?.scheme == null || uri.scheme == "file") uri?.path else null
+        return Loudness.gain(path?.let { java.io.File(it) })
+    }
+
+    private fun applyLevel() {
+        if (fading) return // во время перехода громкость ведёт stepFade
+        main.volume = level(main)
+        tail?.let { it.volume = level(it) }
+    }
+
+    private val loudnessListener: () -> Unit = { handler.post { if (!released) applyLevel() } }
+
     private val fxListener: () -> Unit = {
         handler.post {
             if (!released) {
                 mainEq.sync()
                 tailEq?.sync()
+                applyLevel()
                 if (!AudioFx.crossfadeEnabled) cancelFade()
             }
         }
@@ -179,6 +198,7 @@ class SoundEffects(private val ctx: Context, private val main: ExoPlayer) {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             skipId = null
             mainEq.sync() // у webm/opus другое усиление, чем у остальных форматов
+            applyLevel()
             if (fading) {
                 if (ignoreTransition) ignoreTransition = false else cancelFade() // сменили трек вручную
             } else {
@@ -190,7 +210,9 @@ class SoundEffects(private val ctx: Context, private val main: ExoPlayer) {
     init {
         main.addListener(listener)
         AudioFx.listeners += fxListener
+        Loudness.listeners += loudnessListener
         mainEq.sync()
+        applyLevel()
         if (main.isPlaying) { ticking = true; handler.post(ticker) }
     }
 
@@ -218,7 +240,7 @@ class SoundEffects(private val ctx: Context, private val main: ExoPlayer) {
         try {
             val t = ExoPlayer.Builder(ctx).setAudioAttributes(attrs, false).build()
             t.setMediaItem(item, main.currentPosition)
-            t.volume = 1f
+            t.volume = level(t)
             t.playWhenReady = false
             t.prepare()
             tail = t
@@ -236,7 +258,7 @@ class SoundEffects(private val ctx: Context, private val main: ExoPlayer) {
             return
         }
         t.seekTo(main.currentPosition + 40L)
-        t.volume = 1f
+        t.volume = level(t)
         t.play()
         fading = true
         ignoreTransition = true
@@ -248,15 +270,15 @@ class SoundEffects(private val ctx: Context, private val main: ExoPlayer) {
 
     private fun stepFade() {
         val x = ((SystemClock.elapsedRealtime() - fadeStart).toDouble() / fadeMs).coerceIn(0.0, 1.0)
-        main.volume = sin(x * PI / 2).toFloat()
-        tail?.volume = cos(x * PI / 2).toFloat()
+        main.volume = sin(x * PI / 2).toFloat() * level(main)
+        tail?.let { it.volume = cos(x * PI / 2).toFloat() * level(it) }
         if (x >= 1.0) endFade()
     }
 
     private fun endFade() {
         fading = false
         ignoreTransition = false
-        main.volume = 1f
+        main.volume = level(main)
         dropTail()
     }
 
@@ -279,6 +301,7 @@ class SoundEffects(private val ctx: Context, private val main: ExoPlayer) {
         ticking = false
         handler.removeCallbacksAndMessages(null)
         AudioFx.listeners -= fxListener
+        Loudness.listeners -= loudnessListener
         AppLog.logged("SoundEffects.release") { main.removeListener(listener) }
         AppLog.logged("SoundEffects.release #2") { main.volume = 1f }
         dropTail()

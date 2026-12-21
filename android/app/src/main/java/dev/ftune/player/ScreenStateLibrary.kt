@@ -36,7 +36,7 @@ internal abstract class ScreenStateLibrary(
     // Применяет сохранённые настройки к интерфейсу и плееру (после импорта резервной копии)
     val applyStoredSettings: () -> Unit = {
         setAppLanguage(store.language)
-        AudioFx.restore(store.eqEnabled, store.eqGains, store.crossfadeEnabled, store.crossfadeSec)
+        AudioFx.restore(store.eqEnabled, store.eqGains, store.crossfadeEnabled, store.crossfadeSec, store.normalize)
         copyToMusic = store.copyToMusic
         shuffle = store.shuffle
         queue.applyShuffle(shuffle)

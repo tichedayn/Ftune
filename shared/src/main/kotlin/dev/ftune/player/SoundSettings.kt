@@ -1,16 +1,16 @@
 package dev.ftune.player
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -107,6 +107,12 @@ fun SoundSettings(
     val sec = AudioFx.crossfadeSec
 
     ListItem(
+        headlineContent = { Text(tr("Нормализация громкости")) },
+        supportingContent = { Text(tr("Громкие треки приглушаются до общего уровня. У нового трека уровень выставится через несколько секунд")) },
+        trailingContent = { switch(AudioFx.normalize) { AudioFx.setNormalize(it) } }
+    )
+
+    ListItem(
         headlineContent = { Text(tr("Кроссфейд треков")) },
         supportingContent = {
             Text(
@@ -137,8 +143,10 @@ fun SoundSettings(
 @Composable
 private fun EqualizerPanel(gains: FloatArray) {
     val selected = AudioFx.PRESETS.indexOfFirst { it.gains.contentEquals(gains) }
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp),
+    // пресеты переносятся на следующую строку: все видны сразу, ничего не уезжает за край
+    @OptIn(ExperimentalLayoutApi::class)
+    FlowRow(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         AudioFx.PRESETS.forEachIndexed { i, p ->
@@ -151,7 +159,7 @@ private fun EqualizerPanel(gains: FloatArray) {
         }
     }
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp)
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
     ) {
         for (i in gains.indices) {
             EqBand(
@@ -167,7 +175,7 @@ private fun EqualizerPanel(gains: FloatArray) {
             )
         }
     }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.End) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.End) {
         TextButton(onClick = { AudioFx.setGains(FloatArray(AudioFx.FREQS.size), commit = true) }, enabled = !AudioFx.isFlat(gains)) {
             Text(tr("Сбросить"))
         }

@@ -31,6 +31,7 @@ interface Player {
     val duration: Long
     /** Уровень звука 0..1 прямо сейчас (для визуализации). */
     val level: Float get() = 0f
+    val voice: Float get() = 0f
     val mediaItemCount: Int
     val currentMediaItemIndex: Int
     val currentMediaItem: MediaItem?

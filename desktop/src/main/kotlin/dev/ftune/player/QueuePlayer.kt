@@ -188,6 +188,7 @@ class QueuePlayer(private val engines: List<AudioEngine>) : Player {
             return maxOf(best, currentPosition)
         }
     override val level: Float get() = if (isPlaying) (active?.level ?: 0f) else 0f
+    override val voice: Float get() = if (isPlaying) (active?.voice ?: 0f) else 0f
     override val mediaItemCount: Int get() = synchronized(lock) { items.size }
     override val currentMediaItemIndex: Int get() = synchronized(lock) { index }
     override val currentMediaItem: MediaItem? get() = synchronized(lock) { items.getOrNull(index) }

@@ -7,7 +7,7 @@ plugins {
 }
 
 group = "dev.ftune.player"
-version = "1.0.10"
+version = "1.0.11"
 
 // JavaFX Media (встроенный проигрыватель mp3/m4a/wav): нативные библиотеки под текущую ОС
 val fxVersion = "21.0.5"
@@ -62,6 +62,8 @@ compose.desktop {
             description = "Ftune music player"
 
             includeAllModules = true
+            // сюда релизная сборка кладёт ffmpeg (windows/ffmpeg.exe) — он попадает во все установщики и portable zip
+            appResourcesRootDir.set(project.layout.projectDirectory.dir("app-resources"))
             licenseFile.set(project.file("../LICENSE"))
 
             windows {
