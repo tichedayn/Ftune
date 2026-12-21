@@ -62,15 +62,27 @@ object AppLog {
         }
     }
 
+    /** Начало записи журнала: «[2026-12-21 03:59:00.123] …». */
+    private val entryStart = Regex("""^\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}] """)
+
+    /** Журнал целиком: записи идут от новых к старым (новые сверху). Сама запись при этом остаётся цельной. */
     fun readAll(): String {
         val dir = directory ?: return ""
         synchronized(lock) {
-            return (ROTATED_FILES downTo 1)
-                .map { File(dir, "$FILE_NAME.$it") }
-                .plus(File(dir, FILE_NAME))
+            return (listOf(File(dir, FILE_NAME)) + (1..ROTATED_FILES).map { File(dir, "$FILE_NAME.$it") })
                 .filter { it.isFile }
-                .joinToString("\n") { it.readText(Charsets.UTF_8) }
+                .joinToString("\n") { newestFirst(it.readText(Charsets.UTF_8)) }
         }
+    }
+
+    /** Делит текст файла на записи по строкам с отметкой времени и выдаёт их в обратном порядке. */
+    internal fun newestFirst(text: String): String {
+        val entries = ArrayList<StringBuilder>()
+        for (line in text.lineSequence()) {
+            if (entries.isEmpty() || entryStart.containsMatchIn(line)) entries.add(StringBuilder())
+            entries.last().append(line).append('\n')
+        }
+        return entries.asReversed().joinToString("") { it.toString() }.trimEnd('\n')
     }
 
     private fun rotate(dir: File) {

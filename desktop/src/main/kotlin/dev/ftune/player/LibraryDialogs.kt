@@ -42,9 +42,10 @@ fun AddToPlaylistDialog(
                         }
                     }
                 }
-                OutlinedTextField(
+                FtuneTextField(
                     value = newPlaylistName,
                     onValueChange = onNameChange,
+                    autoFocus = true,
                     label = { Text(tr("Новый плейлист")) },
                     singleLine = true,
                     modifier = Modifier.trackTextFocus().fillMaxWidth()

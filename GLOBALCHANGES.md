@@ -5,6 +5,27 @@
 
 
 
+## [1.0.9] — December 20
+
+- Fix: YouTube track downloads should no longer fail with HTTP 403.
+- Fix: on Android the library search field no longer moves off screen while typing.
+- Fix: YouTube Music search reads the response a second way when the main parser finds no tracks.
+- Added: search history, single-gesture track selection, pinned tracks and a right-click track menu.
+- Added: 16 new themes (also on Android).
+- Visuals: Settings are a vertical list of categories and pages, the same on PC and Android (a side list on wide windows, a category list with a back button on phones); pages fade in place instead of sliding.
+- Visuals: reworked highlights and interface styling.
+- Fix: search and downloads through a VPN or restrictive network, YouTube Music search, errors when downloading a picked track.
+- Fix: the error log now lists the newest entries first.
+- Fix: on Android the mini player now slides down together with the bottom bar when a playlist opens, instead of hanging and dropping.
+- Fix: Import and Export sections in Settings expand and collapse in step with their card.
+- Added: "Pin" in the three-dot menu of a library track on Android.
+- Fix: on Android the library search field and sort button stay pinned at the top while the list scrolls.
+- Fix: music search no longer retries an honestly empty YouTube Music answer; it tries the query YouTube suggests and YouTube Music clips before falling back to plain YouTube, and says so when it changed the query.
+- Visuals: Settings pages got icons and a large title; on PC the Import/Export buttons are tonal with a round icon.
+- Technical: NewPipeExtractor and other libraries updated.
+- Fixed: the About dialog crashing on Android (adaptive icon).
+- Added: import of JSON, CSV and M3U link lists in Settings → Data, next to the ZIP import; the separate "Import and export" tab is removed, its notes moved into the Data page.
+
 ## [1.0.8] — December 19
 
 - Optimization: opening and closing a playlist is smoother, and the bottom bar no longer re-measures the screen during the animation.

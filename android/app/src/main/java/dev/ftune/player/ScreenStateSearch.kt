@@ -24,6 +24,10 @@ internal abstract class ScreenStateSearch(
             error = null
             info = null
             showSuggestions = false
+            if (!q.startsWith("http")) {
+                store.addSearchHistory(q)
+                searchHistory = store.searchHistory()
+            }
             try {
                 val page = withContext(Dispatchers.IO) { searchYouTube(q, k) }
                 results = page.items
@@ -31,6 +35,7 @@ internal abstract class ScreenStateSearch(
                 searchedQuery = q
                 searchedKind = page.kind
                 if (page.fellBack) info = tr("YouTube Music не ответил, показаны обычные результаты YouTube")
+                page.correctedTo?.let { info = tr("Ничего не найдено по «{0}», показаны результаты по «{1}»", q, it) }
                 importedPlaylist = emptyList()
                 importKeys = emptySet()
                 importTarget = null

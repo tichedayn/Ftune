@@ -98,9 +98,10 @@ fun EditTrackDialog(
         title = { Text(tr("Изменить трек")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
+                FtuneTextField(
                     value = title,
                     onValueChange = { title = it },
+                    autoFocus = !isCurrent,
                     label = { Text(tr("Название")) },
                     singleLine = true,
                     enabled = !isCurrent,
@@ -113,9 +114,10 @@ fun EditTrackDialog(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                OutlinedTextField(
+                FtuneTextField(
                     value = artist,
                     onValueChange = { artist = it },
+                    autoFocus = isCurrent,
                     label = { Text(tr("Исполнитель")) },
                     singleLine = true,
                     modifier = Modifier.trackTextFocus().fillMaxWidth()

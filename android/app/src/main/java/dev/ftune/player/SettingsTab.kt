@@ -12,6 +12,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Keyboard
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.DeleteSweep
@@ -88,7 +93,7 @@ fun SettingsTab(
     exportMessage: String?,
     onExport: (ExportFormat) -> Unit,
     onImportZip: () -> Unit,
-    onImportCollection: () -> Unit,
+    onImportFile: () -> Unit = {},
     importMessage: String?,
     onClearMarks: () -> Unit,
     historyCount: Int,
@@ -101,188 +106,210 @@ fun SettingsTab(
     var themesOpen by remember { mutableStateOf(false) }
     var languageOpen by remember { mutableStateOf(false) }
     val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
-    Column(modifier.verticalScroll(rememberScrollState())) {
-        SettingsGroup(tr("Общее")) {
-            ListItem(
-                headlineContent = { Text(tr("Язык приложения")) },
-                supportingContent = { Text(tr(when (language) { "ru" -> "Русский"; "en" -> "Английский"; else -> "Как в системе" })) },
-                modifier = Modifier.clickable { languageOpen = true }
-            )
-            if (languageOpen) {
-                AlertDialog(
-                    onDismissRequest = { languageOpen = false },
-                    title = { Text(tr("Язык приложения")) },
-                    text = {
-                        Column {
-                            listOf("system" to tr("Как в системе"), "ru" to "Русский", "en" to "English").forEach { (id, label) ->
-                                TextButton(onClick = { onSetLanguage(id); languageOpen = false }, modifier = Modifier.fillMaxWidth()) {
-                                    Text(if (language == id) "✓  $label" else label)
-                                }
-                            }
-                        }
-                    },
-                    confirmButton = { TextButton(onClick = { languageOpen = false }) { Text(tr("Закрыть")) } }
-                )
-            }
-        }
-        SettingsGroup(tr("Оформление")) {
-            ListItem(
-                headlineContent = { Text(tr("Тёмная тема")) },
-                trailingContent = { Switch(checked = dark, onCheckedChange = { onToggleTheme() }) }
-            )
-            ListItem(
-                headlineContent = { Text(tr("Динамичные темы")) },
-                supportingContent = { Text(tr("Палитры плавно сменяют друг друга, примерно раз в 45 секунд")) },
-                trailingContent = { androidx.compose.material3.Switch(checked = dynamicThemes, onCheckedChange = onSetDynamicThemes) }
-            )
-            OutlinedButton(
-                onClick = { themesOpen = true },
-                enabled = !dynamicThemes,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
-            ) {
-                Text(if (dynamicThemes) tr("Тема оформления: динамичная") else tr("Тема оформления: {0}", AppTheme.byId(theme).title))
-            }
-            if (themesOpen) {
-                AlertDialog(
-                    onDismissRequest = { themesOpen = false },
-                    title = { Text(tr("Тема оформления")) },
-                    text = {
-                        Column(
-                            Modifier.verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            AppTheme.values().filter { it != AppTheme.DYNAMIC }.chunked(2).forEach { rowThemes ->
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    rowThemes.forEach { t ->
-                                        ThemeCard(t, selected = AppTheme.byId(theme) == t, dark = dark, modifier = Modifier.weight(1f)) {
-                                            onSetTheme(t.id)
+    val pages = listOf(
+        SettingsPageInfo(tr("Основное"), tr("Общее"), tr("Язык, тема и оформление"), Icons.Rounded.Tune),
+        SettingsPageInfo(tr("Плеер"), tr("Звук и музыка"), tr("Эквалайзер, переход между треками, свои файлы"), Icons.Rounded.GraphicEq),
+        SettingsPageInfo(tr("Библиотека"), tr("Данные"), tr("Экспорт, импорт и сброс"), Icons.Rounded.Storage),
+        SettingsPageInfo(tr("Ещё"), tr("О приложении"), tr("Версия, обновления, связь"), Icons.Rounded.Info)
+    )
+    SettingsPager(
+        pages, modifier,
+        backHandler = { enabled, onBack -> androidx.activity.compose.BackHandler(enabled, onBack) }
+    ) { p ->
+        when (p) {
+            0 -> {
+                SettingsGroup(tr("Язык")) {
+                    ListItem(
+                        headlineContent = { Text(tr("Язык приложения")) },
+                        supportingContent = { Text(tr(when (language) { "ru" -> "Русский"; "en" -> "Английский"; else -> "Как в системе" })) },
+                        modifier = Modifier.clickable { languageOpen = true }
+                    )
+                    if (languageOpen) {
+                        AlertDialog(
+                            onDismissRequest = { languageOpen = false },
+                            title = { Text(tr("Язык приложения")) },
+                            text = {
+                                Column {
+                                    listOf("system" to tr("Как в системе"), "ru" to "Русский", "en" to "English").forEach { (id, label) ->
+                                        TextButton(onClick = { onSetLanguage(id); languageOpen = false }, modifier = Modifier.fillMaxWidth()) {
+                                            Text(if (language == id) "✓  $label" else label)
                                         }
                                     }
-                                    repeat(2 - rowThemes.size) { Spacer(Modifier.weight(1f)) }
                                 }
-                            }
-                        }
-                    },
-                    confirmButton = { TextButton(onClick = { themesOpen = false }) { Text(tr("Готово")) } }
-                )
-            }
-            Spacer(Modifier.height(8.dp))
-        }
-        SettingsGroup(tr("Звук")) {
-            SoundSection()
-        }
-        SettingsGroup(tr("Музыка")) {
-            ListItem(
-                headlineContent = { Text(tr("Добавить треки с устройства…")) },
-                supportingContent = { Text(tr("Один или несколько файлов: mp3, m4a, flac, ogg, wav… Обложка и исполнитель берутся из тегов")) },
-                modifier = Modifier.clickable(onClick = onAddTracks)
-            )
-            ListItem(
-                headlineContent = { Text(tr("Копировать в папку «Музыка»")) },
-                supportingContent = { Text(tr("Скачанные треки появятся в плеере телефона (Android 10+)")) },
-                trailingContent = { Switch(checked = copyToMusic, onCheckedChange = onCopyToMusic) }
-            )
-        }
-        SettingsGroup(tr("Таймер сна")) {
-            SleepTimerItem()
-        }
-        SettingsGroup(tr("Перенос библиотеки")) {
-            Expandable(tr("Экспорт"), exporting || exportMessage != null) {
-                Text(
-                    tr("Треков: {0} · {1}", trackCount, formatSize(totalBytes)),
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp)
-                )
-                Spacer(Modifier.height(8.dp))
-                val canExport = trackCount > 0 && !exporting
-                ExportButton(
-                    Icons.Rounded.Archive, "ZIP",
-                    tr("Всё в одном архиве: треки, обложки, авторы, настройки, плейлисты и история"), canExport
-                ) { onExport(ExportFormat.ZIP) }
-                ExportButton(
-                    Icons.Rounded.Code, "JSON",
-                    tr("Список треков со ссылками и плейлистами (без аудио)"), canExport
-                ) { onExport(ExportFormat.JSON) }
-                ExportButton(
-                    Icons.Rounded.TableChart, "CSV",
-                    tr("Таблица для Excel / Google Таблиц"), canExport
-                ) { onExport(ExportFormat.CSV) }
-                if (exporting) {
+                            },
+                            confirmButton = { TextButton(onClick = { languageOpen = false }) { Text(tr("Закрыть")) } }
+                        )
+                    }
+                }
+                SettingsGroup(tr("Оформление")) {
+                    ListItem(
+                        headlineContent = { Text(tr("Тёмная тема")) },
+                        trailingContent = { Switch(checked = dark, onCheckedChange = { onToggleTheme() }) }
+                    )
+                    ListItem(
+                        headlineContent = { Text(tr("Динамичные темы")) },
+                        supportingContent = { Text(tr("Палитры плавно сменяют друг друга, примерно раз в 45 секунд")) },
+                        trailingContent = { androidx.compose.material3.Switch(checked = dynamicThemes, onCheckedChange = onSetDynamicThemes) }
+                    )
+                    OutlinedButton(
+                        onClick = { themesOpen = true },
+                        enabled = !dynamicThemes,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                    ) {
+                        Text(if (dynamicThemes) tr("Тема оформления: динамичная") else tr("Тема оформления: {0}", AppTheme.byId(theme).title))
+                    }
+                    if (themesOpen) {
+                        AlertDialog(
+                            onDismissRequest = { themesOpen = false },
+                            title = { Text(tr("Тема оформления")) },
+                            text = {
+                                Column(
+                                    Modifier.verticalScroll(rememberScrollState()),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    AppTheme.values().filter { it != AppTheme.DYNAMIC }.chunked(2).forEach { rowThemes ->
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                            rowThemes.forEach { t ->
+                                                ThemeCard(t, selected = AppTheme.byId(theme) == t, dark = dark, modifier = Modifier.weight(1f)) {
+                                                    onSetTheme(t.id)
+                                                }
+                                            }
+                                            repeat(2 - rowThemes.size) { Spacer(Modifier.weight(1f)) }
+                                        }
+                                    }
+                                }
+                            },
+                            confirmButton = { TextButton(onClick = { themesOpen = false }) { Text(tr("Готово")) } }
+                        )
+                    }
                     Spacer(Modifier.height(8.dp))
-                    LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 20.dp))
-                    Text(
-                        tr("Экспорт… для ZIP с большой библиотекой это может занять время"),
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
-                    )
                 }
-                exportMessage?.let {
-                    Text(
-                        it,
-                        fontSize = 13.sp,
-                        color = if (it.startsWith(tr("Ошибка"))) MaterialTheme.colorScheme.error
-                        else MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
+            }
+            1 -> {
+                SettingsGroup(tr("Звук")) {
+                    SoundSection()
+                }
+                SettingsGroup(tr("Музыка")) {
+                    ListItem(
+                        headlineContent = { Text(tr("Добавить треки с устройства…")) },
+                        supportingContent = { Text(tr("Один или несколько файлов: mp3, m4a, flac, ogg, wav… Обложка и исполнитель берутся из тегов")) },
+                        modifier = Modifier.clickable(onClick = onAddTracks)
+                    )
+                    ListItem(
+                        headlineContent = { Text(tr("Копировать в папку «Музыка»")) },
+                        supportingContent = { Text(tr("Скачанные треки появятся в плеере телефона (Android 10+)")) },
+                        trailingContent = { Switch(checked = copyToMusic, onCheckedChange = onCopyToMusic) }
+                    )
+                    SleepTimerItem()
+                }
+            }
+            2 -> {
+                SettingsGroup(tr("Перенос библиотеки")) {
+                    Expandable(tr("Экспорт"), exporting || exportMessage != null) {
+                        Text(
+                            tr("Треков: {0} · {1}", trackCount, formatSize(totalBytes)),
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp)
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        val canExport = trackCount > 0 && !exporting
+                        ExportButton(
+                            Icons.Rounded.Archive, "ZIP",
+                            tr("Всё в одном архиве: треки, обложки, авторы, настройки, плейлисты и история"), canExport
+                        ) { onExport(ExportFormat.ZIP) }
+                        ExportButton(
+                            Icons.Rounded.Code, "JSON",
+                            tr("Список треков со ссылками и плейлистами (без аудио)"), canExport
+                        ) { onExport(ExportFormat.JSON) }
+                        ExportButton(
+                            Icons.Rounded.TableChart, "CSV",
+                            tr("Таблица для Excel / Google Таблиц"), canExport
+                        ) { onExport(ExportFormat.CSV) }
+                        if (exporting) {
+                            Spacer(Modifier.height(8.dp))
+                            LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 20.dp))
+                            Text(
+                                tr("Экспорт… для ZIP с большой библиотекой это может занять время"),
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
+                            )
+                        }
+                        exportMessage?.let {
+                            Text(
+                                it,
+                                fontSize = 13.sp,
+                                color = if (it.startsWith(tr("Ошибка"))) MaterialTheme.colorScheme.error
+                                else MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+                    Expandable(tr("Импорт"), importMessage != null) {
+                        ExportButton(
+                            Icons.Rounded.Archive, tr("Импортировать ZIP"),
+                            tr("Архив, созданный экспортом: вместе с треками вернутся настройки, плейлисты и история. Существующие треки не заменяются"),
+                            !exporting, onImportZip
+                        )
+                        ExportButton(
+                            Icons.Rounded.Code, "JSON / CSV / M3U",
+                            tr("Список со ссылками, например файл экспорта: выберите файл, затем плейлист и треки для скачивания"),
+                            !exporting, onImportFile
+                        )
+                        Text(
+                            tr("Архивы переносятся между версиями, ПК и Android. Такой же трек не копируется второй раз, занятое имя получает «(2)»"),
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
+                        )
+                        importMessage?.let {
+                            Text(
+                                it,
+                                fontSize = 13.sp,
+                                color = if (it.startsWith(tr("Ошибка"))) MaterialTheme.colorScheme.error
+                                else MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+                }
+                SettingsGroup(tr("Сброс")) {
+                    ListItem(
+                        headlineContent = { Text(tr("Очистить историю")) },
+                        supportingContent = { Text(tr("Будет удалён список прослушиваний. Сами треки останутся.")) },
+                        modifier = Modifier.clickable(enabled = historyCount > 0) { historyDialog = true }
+                    )
+                    ListItem(
+                        headlineContent = { Text(tr("Отмечено в списках: {0}", markedCount)) },
+                        supportingContent = { Text(tr("Сами файлы не удаляются, сбрасываются только галочки в поиске и плейлистах")) },
+                        trailingContent = {
+                            IconButtonWithIcon(enabled = markedCount > 0, onClick = onClearMarks)
+                        }
+                    )
+                    ListItem(
+                        headlineContent = { Text(tr("Сбросить всё…"), color = MaterialTheme.colorScheme.error) },
+                        supportingContent = { Text(tr("Настройки, плейлисты, история, отметки и запомненный трек. Потребуется подтверждение")) },
+                        modifier = Modifier.clickable { resetDialog = true }
                     )
                 }
             }
-            Expandable(tr("Импорт"), importMessage != null) {
-                ExportButton(
-                    Icons.Rounded.Archive, tr("Импортировать ZIP"),
-                    tr("Архив, созданный экспортом: вместе с треками вернутся настройки, плейлисты и история. Существующие треки не заменяются"),
-                    !exporting, onImportZip
-                )
-                ExportButton(
-                    Icons.Rounded.Link, tr("Плейлист / канал / файл"),
-                    tr("Ссылка (YouTube, Яндекс Музыка, Spotify, SoundCloud…) или файл M3U / JSON / CSV / TXT"),
-                    !exporting, onImportCollection
-                )
-                importMessage?.let {
-                    Text(
-                        it,
-                        fontSize = 13.sp,
-                        color = if (it.startsWith(tr("Ошибка"))) MaterialTheme.colorScheme.error
-                        else MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
+            else -> {
+                SettingsGroup(tr("Версия и связь")) {
+                    UpdateRow()
+                    ListItem(
+                        headlineContent = { Text("${AppInfo.NAME} ${AppInfo.VERSION}") },
+                        supportingContent = { Text(tr("Что нового, сведения, компоненты и лицензии")) },
+                        modifier = Modifier.clickable { aboutOpen = true }
+                    )
+                    ListItem(
+                        headlineContent = { Text("Telegram: @${AppInfo.TELEGRAM_HANDLE}") },
+                        supportingContent = { Text(tr("Вопросы, ошибки и предложения")) },
+                        modifier = Modifier.clickable { uriHandler.openUri(AppInfo.TELEGRAM_URL) }
                     )
                 }
             }
         }
-        SettingsGroup(tr("О приложении")) {
-            UpdateRow()
-            ListItem(
-                headlineContent = { Text("${AppInfo.NAME} ${AppInfo.VERSION}") },
-                supportingContent = { Text(tr("Что нового, сведения, компоненты и лицензии")) },
-                modifier = Modifier.clickable { aboutOpen = true }
-            )
-            ListItem(
-                headlineContent = { Text("Telegram: @${AppInfo.TELEGRAM_HANDLE}") },
-                supportingContent = { Text(tr("Вопросы, ошибки и предложения")) },
-                modifier = Modifier.clickable { uriHandler.openUri(AppInfo.TELEGRAM_URL) }
-            )
-        }
-        SettingsGroup(tr("Сброс")) {
-            ListItem(
-                headlineContent = { Text(tr("Очистить историю")) },
-                supportingContent = { Text(tr("Будет удалён список прослушиваний. Сами треки останутся.")) },
-                modifier = Modifier.clickable(enabled = historyCount > 0) { historyDialog = true }
-            )
-            ListItem(
-                headlineContent = { Text(tr("Отмечено в списках: {0}", markedCount)) },
-                supportingContent = { Text(tr("Сами файлы не удаляются, сбрасываются только галочки в поиске и плейлистах")) },
-                trailingContent = {
-                    IconButtonWithIcon(enabled = markedCount > 0, onClick = onClearMarks)
-                }
-            )
-            ListItem(
-                headlineContent = { Text(tr("Сбросить всё…"), color = MaterialTheme.colorScheme.error) },
-                supportingContent = { Text(tr("Настройки, плейлисты, история, отметки и запомненный трек. Потребуется подтверждение")) },
-                modifier = Modifier.clickable { resetDialog = true }
-            )
-        }
-        Spacer(Modifier.height(24.dp))
     }
 
     if (aboutOpen) AboutDialog(onDismiss = { aboutOpen = false })

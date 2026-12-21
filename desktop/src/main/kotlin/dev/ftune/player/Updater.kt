@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -204,7 +203,7 @@ object Updater {
             val ps = ProcessBuilder(
                 "powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command",
                 "try { Start-Process -FilePath '$path' " +
-                    "-ArgumentList '/SILENT','/NORESTART','/CLOSEAPPLICATIONS','/SUPPRESSMSGBOXES' " +
+                    "-ArgumentList '/SILENT','/NORESTART','/SUPPRESSMSGBOXES' " +
                     "-Verb RunAs -ErrorAction Stop } catch { exit 1 }"
             ).redirectErrorStream(true).start()
             val code = withContext(Dispatchers.IO) { ps.waitFor() }

@@ -155,7 +155,10 @@ internal fun ScreenEffects(s: ScreenState) {
                                     ?: throw IllegalStateException(tr("Не удалось открыть файл"))
                                 CollectionImporter.importText(content, name)
                             }
-                            if (imported.isEmpty()) error = tr("В файле не найдено треков")
+                            if (imported.isEmpty()) {
+                                error = tr("В файле не найдено треков")
+                                android.widget.Toast.makeText(ctx, error ?: "", android.widget.Toast.LENGTH_LONG).show()
+                            }
                             results = imported
                             importTarget = target
                             importKeys = imported.map { it.url }.toSet()
@@ -167,6 +170,7 @@ internal fun ScreenEffects(s: ScreenState) {
                         } catch (e: Exception) {
                             AppLog.error("Failed to import collection from $uri", e)
                             error = e.message ?: e.toString()
+                            android.widget.Toast.makeText(ctx, error ?: "", android.widget.Toast.LENGTH_LONG).show()
                         } finally { importing = false }
                     }
                 }

@@ -149,9 +149,80 @@ fun TrackRow(
     onPlayNext: () -> Unit,
     onAddToGroup: () -> Unit,
     onEdit: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    pinned: Boolean = false,
+    onTogglePin: (() -> Unit)? = null
 ) {
     var menu by remember { mutableStateOf(false) }
+    // Меню по правой кнопке мыши открывается прямо у курсора и работает и в режиме выделения
+    var ctx by remember { mutableStateOf(false) }
+    var ctxOffset by remember { mutableStateOf(androidx.compose.ui.unit.DpOffset.Zero) }
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    val menuItems: @Composable () -> Unit = {
+        val close = { menu = false; ctx = false }
+        val location = @Composable {
+            DropdownMenuItem(
+                text = { Text(tr("Открыть расположение")) },
+                leadingIcon = { Icon(Icons.Rounded.FolderOpen, null) },
+                onClick = {
+                    close()
+                    revealInFolder(track.file)
+                }
+            )
+        }
+        DropdownMenuItem(
+            text = { Text(tr("Играть следующим")) },
+            leadingIcon = { Icon(Icons.Rounded.SkipNext, null) },
+            onClick = {
+                close()
+                onPlayNext()
+            }
+        )
+        DropdownMenuItem(
+            text = { Text(tr("В плейлист…")) },
+            leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, null) },
+            onClick = {
+                close()
+                onAddToGroup()
+            }
+        )
+        if (onTogglePin != null) {
+            DropdownMenuItem(
+                text = { Text(if (pinned) tr("Открепить") else tr("Закрепить")) },
+                leadingIcon = { Icon(Icons.Rounded.PushPin, null) },
+                onClick = {
+                    close()
+                    onTogglePin()
+                }
+            )
+        }
+        DropdownMenuItem(
+            text = { Text(tr("Копировать название")) },
+            leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) },
+            onClick = {
+                close()
+                val name = listOf(track.artist, track.title).filter { it.isNotEmpty() }.joinToString(" — ")
+                clipboard.setText(androidx.compose.ui.text.AnnotatedString(name))
+            }
+        )
+        location()
+        DropdownMenuItem(
+            text = { Text(tr("Изменить…")) },
+            leadingIcon = { Icon(Icons.Rounded.Edit, null) },
+            onClick = {
+                close()
+                onEdit()
+            }
+        )
+        DropdownMenuItem(
+            text = { Text(tr("Удалить")) },
+            leadingIcon = { Icon(Icons.Rounded.Delete, null) },
+            onClick = {
+                close()
+                onDelete()
+            }
+        )
+    }
     // Играющий трек обведён мягкой рамкой со скруглёнными краями; цвет плавно перетекает при смене трека
     val scheme = MaterialTheme.colorScheme
     val frame = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
@@ -172,15 +243,18 @@ fun TrackRow(
             .clip(frame)
             .background(fill)
             .border(1.dp, line, frame)
-            // правая кнопка мыши открывает то же меню, что и три точки (клик не засчитывается)
-            .pointerInput(selectionMode) {
-                if (selectionMode) return@pointerInput
+            // правая кнопка мыши открывает меню у курсора (клик при этом не засчитывается)
+            .pointerInput(Unit) {
                 awaitPointerEventScope {
                     while (true) {
                         val ev = awaitPointerEvent(PointerEventPass.Initial)
                         if (ev.type == PointerEventType.Press && ev.buttons.isSecondaryPressed) {
                             ev.changes.forEach { it.consume() }
-                            menu = true
+                            val p = ev.changes.first().position
+                            // меню привязано к нулевому блоку в начале строки (8 dp от края, по центру высоты)
+                            ctxOffset = androidx.compose.ui.unit.DpOffset(p.x.toDp() - 8.dp, (p.y - size.height / 2f).toDp())
+                            menu = false
+                            ctx = true
                         }
                     }
                 }
@@ -189,6 +263,9 @@ fun TrackRow(
             .padding(start = 8.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        Box(Modifier.size(0.dp)) {
+            DropdownMenu(expanded = ctx, onDismissRequest = { ctx = false }, offset = ctxOffset) { menuItems() }
+        }
         if (selectionMode) {
             Checkbox(checked = checked, onCheckedChange = { onClick() })
         }
@@ -204,14 +281,20 @@ fun TrackRow(
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(
-                track.title,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
-                color = if (isCurrent) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.onSurface
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (pinned) {
+                    Icon(Icons.Rounded.PushPin, tr("Закреплён"), Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(4.dp))
+                }
+                Text(
+                    track.title,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
+                    color = if (isCurrent) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurface
+                )
+            }
             if (track.artist.isNotEmpty()) {
                 Text(
                     track.artist,
@@ -224,51 +307,8 @@ fun TrackRow(
         }
         if (!selectionMode) {
             Box {
-                val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
                 IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, tr("Меню")) }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(
-                        text = { Text(tr("Играть следующим")) },
-                        leadingIcon = { Icon(Icons.Rounded.SkipNext, null) },
-                        onClick = {
-                            menu = false
-                            onPlayNext()
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text(tr("Копировать название")) },
-                        leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) },
-                        onClick = {
-                            menu = false
-                            val name = listOf(track.artist, track.title).filter { it.isNotEmpty() }.joinToString(" — ")
-                            clipboard.setText(androidx.compose.ui.text.AnnotatedString(name))
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text(tr("В плейлист…")) },
-                        leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, null) },
-                        onClick = {
-                            menu = false
-                            onAddToGroup()
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text(tr("Изменить…")) },
-                        leadingIcon = { Icon(Icons.Rounded.Edit, null) },
-                        onClick = {
-                            menu = false
-                            onEdit()
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text(tr("Удалить")) },
-                        leadingIcon = { Icon(Icons.Rounded.Delete, null) },
-                        onClick = {
-                            menu = false
-                            onDelete()
-                        }
-                    )
-                }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) { menuItems() }
             }
         } else {
             Spacer(Modifier.width(12.dp))

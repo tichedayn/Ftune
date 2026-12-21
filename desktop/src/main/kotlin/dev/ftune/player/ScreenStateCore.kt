@@ -95,6 +95,8 @@ internal abstract class ScreenStateCore(
     var searchedKind by mutableStateOf(SearchKind.MUSIC)
     var suggestions by mutableStateOf<List<String>>(emptyList())
     var showSuggestions by mutableStateOf(false)
+    var searchHistory by mutableStateOf(store.searchHistory())
+    var pinned by mutableStateOf(store.pinned())
     var info by mutableStateOf<String?>(null)
     var importedPlaylist by mutableStateOf<List<PlaylistTrack>>(emptyList())
 

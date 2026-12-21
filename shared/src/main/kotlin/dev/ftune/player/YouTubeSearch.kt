@@ -22,14 +22,29 @@ data class Found(
 enum class SearchKind(private val key: String, val filter: String, val selectable: Boolean = true) {
     MUSIC("Музыка", YoutubeSearchQueryHandlerFactory.MUSIC_SONGS),
     VIDEOS("Видео", YoutubeSearchQueryHandlerFactory.VIDEOS),
-    MUSIC_FALLBACK("Музыка", YoutubeSearchQueryHandlerFactory.VIDEOS, selectable = false);
+    MUSIC_FALLBACK("Музыка", YoutubeSearchQueryHandlerFactory.VIDEOS, selectable = false),
+    /** Клипы из YouTube Music: пробуем, когда среди «песен» ничего нет. Тоже служебное значение. */
+    MUSIC_VIDEOS("Музыка", YoutubeSearchQueryHandlerFactory.MUSIC_VIDEOS, selectable = false);
+
+    /** Выдача идёт из YouTube Music (длина в карточках там может не разобраться, и это нормально). */
+    val ytMusic: Boolean get() = this == MUSIC || this == MUSIC_VIDEOS
 
     /** Подпись на текущем языке: переводится при показе, а не один раз при запуске. */
     val label: String get() = tr(key)
 }
 
 /** Одна страница результатов + токен следующей (null, если больше нет). */
-data class SearchPage(val items: List<Found>, val next: Page?, val kind: SearchKind = SearchKind.MUSIC) {
+data class SearchPage(
+    val items: List<Found>,
+    val next: Page?,
+    val kind: SearchKind = SearchKind.MUSIC,
+    /** Исправление запроса, которое предложил сам YouTube («Вы имели в виду…»); пусто, если не предлагал. */
+    val suggestion: String = "",
+    /** При разборе выдачи были ошибки отдельных карточек: пустой ответ тогда может быть случайным. */
+    val itemErrors: Boolean = false,
+    /** Результаты получены по этому исправленному запросу, а не по введённому. */
+    val correctedTo: String? = null
+) {
     /** YouTube Music не дал результатов, показаны обычные результаты YouTube, отобранные под музыку. */
     val fellBack: Boolean get() = kind == SearchKind.MUSIC_FALLBACK
 }
@@ -78,8 +93,20 @@ private fun StreamInfoItem.toFound() = Found(
 private fun fetchPage(query: String, kind: SearchKind, page: Page?): SearchPage {
     val service = ServiceList.YouTube
     val handler = service.searchQHFactory.fromQuery(query, listOf(kind.filter), "")
+    var suggestion = ""
+    var itemErrors = false
     val (raw, next) = if (page == null) {
         val info = SearchInfo.getInfo(service, handler)
+        suggestion = runCatching { info.searchSuggestion.orEmpty() }.getOrDefault("")
+        itemErrors = info.errors.isNotEmpty()
+        // Ошибки разбора отдельных карточек раньше терялись молча: выдача могла опустеть, а приложение тихо
+        // переключалось на обычный YouTube. Теперь причина видна в журнале.
+        if (info.errors.isNotEmpty()) {
+            AppLog.error(
+                "Search \"$query\" (${kind.filter}): ${info.errors.size} item errors, ${info.relatedItems.size} items",
+                info.errors.first()
+            )
+        }
         info.relatedItems to info.nextPage
     } else {
         val more = SearchInfo.getMoreItems(service, handler, page)
@@ -87,28 +114,65 @@ private fun fetchPage(query: String, kind: SearchKind, page: Page?): SearchPage 
     }
     val items = raw
         .filterIsInstance<StreamInfoItem>()
-        .filter { it.duration > 0 }
+        // Трансляции (duration <= 0) отбрасываем только в обычном поиске. В выдаче YouTube Music трансляций нет,
+        // а длина там берётся из подписи карточки и может не разобраться (-1): раньше из-за этого отсекалась
+        // ВСЯ выдача YouTube Music, и поиск тихо уходил на обычный YouTube.
+        .filter { kind.ytMusic || it.duration > 0 }
         .let { if (kind == SearchKind.MUSIC_FALLBACK) biasToMusic(it) else it }
         .map { it.toFound() }
         .filter { it.url.isNotBlank() && it.title.isNotBlank() }
         .distinctBy { it.url }
-    return SearchPage(items, next, kind)
+    return SearchPage(items, next, kind, suggestion, itemErrors)
 }
 
 /**
- * Если поиск по YouTube Music упал или ничего не вернул (YouTube время от времени меняет его выдачу),
- * первая страница добирается обычным поиском, но с отбором под музыку (длина трека, «Topic», «Official Audio»),
- * а в SearchPage.kind будет MUSIC_FALLBACK: по нему приложение скажет, что это не выдача YouTube Music,
- * и подгрузит следующие страницы тем же способом.
+ * Поиск в YouTube Music с запасными шагами, пока не найдётся хоть что-то:
+ *  1. «песни» (до двух попыток, но только если ответ пришёл с ошибками: честно пустой ответ не повторяем);
+ *  2. тот же запрос «песен» с собственным разбором ответа (searchMusicDirect), затем «песни» по исправленному запросу, если YouTube сам предложил исправление (SearchPage.correctedTo);
+ *  3. клипы YouTube Music;
+ *  4. обычный поиск по видео с отбором под музыку (SearchPage.kind = MUSIC_FALLBACK: приложение скажет об этом).
+ * Страницы после первой подгружаются тем же способом, которым получена первая.
  */
 fun searchYouTube(query: String, kind: SearchKind = SearchKind.MUSIC, page: Page? = null): SearchPage {
     if (kind != SearchKind.MUSIC || page != null) return fetchPage(query, kind, page)
-    val music = try {
-        fetchPage(query, SearchKind.MUSIC, null)
-    } catch (e: Exception) {
-        null
+    var suggestion = ""
+    var emptyWithErrors = false
+    for (attempt in 1..2) {
+        var retry = true
+        try {
+            val music = fetchPage(query, SearchKind.MUSIC, null)
+            if (music.items.isNotEmpty()) return music
+            suggestion = music.suggestion
+            // Ответ пришёл и разобран без ошибок, но пуст: такого трека в YouTube Music нет, повтор ничего не изменит
+            retry = music.itemErrors
+            if (retry) emptyWithErrors = true
+        } catch (e: Exception) {
+            AppLog.error("YouTube Music search failed for \"$query\" (attempt $attempt)", e)
+        }
+        if (!retry) break
     }
-    if (music != null && music.items.isNotEmpty()) return music
+    // Библиотека не нашла ни одной карточки: читаем тот же ответ YouTube Music своим, более терпимым разбором
+    var direct: DirectMusicResult? = null
+    try {
+        direct = searchMusicDirect(query)
+        if (direct.items.isNotEmpty()) return SearchPage(direct.items, null, SearchKind.MUSIC)
+    } catch (e: Exception) {
+        AppLog.error("Direct YouTube Music search failed for \"$query\"", e)
+    }
+    if (emptyWithErrors) {
+        AppLog.error(
+            "YouTube Music returned no items for \"$query\" (${direct?.summary ?: "no response"})",
+            Exception("empty YouTube Music result")
+        )
+    }
+    if (suggestion.isNotBlank() && !suggestion.equals(query, ignoreCase = true)) {
+        runCatching { fetchPage(suggestion, SearchKind.MUSIC, null) }.getOrNull()
+            ?.takeIf { it.items.isNotEmpty() }
+            ?.let { return it.copy(correctedTo = suggestion) }
+    }
+    runCatching { fetchPage(query, SearchKind.MUSIC_VIDEOS, null) }.getOrNull()
+        ?.takeIf { it.items.isNotEmpty() }
+        ?.let { return it }
     return fetchPage(query, SearchKind.MUSIC_FALLBACK, null)
 }
 

@@ -22,6 +22,12 @@ import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
@@ -58,10 +64,18 @@ fun AlertDialog(
     shape: Shape = DialogShape,
     properties: DialogProperties = DialogProperties()
 ) {
+    // окно «разворачивается»: проявляется и растёт с 92% до полного размера
+    val appear = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { appear.animateTo(1f, tween(260, easing = FastOutSlowInEasing)) }
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismissRequest,
         confirmButton = confirmButton,
-        modifier = modifier,
+        modifier = modifier.graphicsLayer {
+            val v = appear.value
+            alpha = v
+            scaleX = 0.92f + 0.08f * v
+            scaleY = 0.92f + 0.08f * v
+        },
         dismissButton = dismissButton,
         icon = icon,
         title = title,

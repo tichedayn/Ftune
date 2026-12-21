@@ -51,7 +51,11 @@ internal fun ColumnScope.ScreenSettingsTab(s: ScreenState) {
                     arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")
                 )
             },
-            onImportCollection = { importDialog = true },
+            onImportFile = {
+                importFileLauncher.launch(
+                    arrayOf("text/*", "application/json", "audio/x-mpegurl", "application/vnd.apple.mpegurl", "application/octet-stream")
+                )
+            },
             importMessage = importMsg,
             onClearMarks = {
                 store.clearMarks()

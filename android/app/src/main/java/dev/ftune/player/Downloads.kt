@@ -129,9 +129,14 @@ object NPDownloader : Downloader() {
     const val UA =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) Gecko/20100101 Firefox/128.0"
 
-    val client: OkHttpClient = OkHttpClient.Builder()
+    private val plainClient: OkHttpClient = OkHttpClient.Builder()
         .readTimeout(30, TimeUnit.SECONDS)
         .connectTimeout(30, TimeUnit.SECONDS)
+        .dns(Ipv4FirstDns)
+        .build()
+
+    val client: OkHttpClient = plainClient.newBuilder()
+        .addInterceptor(CompatFallbackInterceptor(lazy { compatClient(plainClient) }))
         .build()
 
     override fun execute(request: Request): Response {
@@ -178,7 +183,7 @@ fun fetchChunked(url: String, out: File, onProgress: (Float) -> Unit) {
             val end = start + chunk - 1
             val req = okhttp3.Request.Builder()
                 .url(url)
-                .header("User-Agent", NPDownloader.UA)
+                .header("User-Agent", streamUserAgent(url, NPDownloader.UA))
                 .header("Range", "bytes=$start-$end")
                 .build()
             NPDownloader.client.newCall(req).execute().use { r ->
@@ -220,7 +225,7 @@ fun saveExtras(info: StreamInfo, dir: File, base: String) {
 // Собирает НЕзашифрованный HLS-поток в один файл. Возвращает расширение: m4a, mp3, aac или ts.
 fun fetchHls(playlistUrl: String, out: File, onProgress: (Float) -> Unit): String {
     fun getText(u: String): String {
-        val rq = okhttp3.Request.Builder().url(u).header("User-Agent", NPDownloader.UA).build()
+        val rq = okhttp3.Request.Builder().url(u).header("User-Agent", streamUserAgent(u, NPDownloader.UA)).build()
         return NPDownloader.client.newCall(rq).execute().use { r ->
             if (!r.isSuccessful) throw Exception(tr("Сервер ответил: HTTP {0}", r.code))
             r.body?.string() ?: throw Exception(tr("Пустой плейлист"))
@@ -276,7 +281,7 @@ fun fetchHls(playlistUrl: String, out: File, onProgress: (Float) -> Unit): Strin
 
     out.outputStream().use { os ->
         parts.forEachIndexed { i, u ->
-            val req = okhttp3.Request.Builder().url(u).header("User-Agent", NPDownloader.UA).build()
+            val req = okhttp3.Request.Builder().url(u).header("User-Agent", streamUserAgent(u, NPDownloader.UA)).build()
             NPDownloader.client.newCall(req).execute().use { r ->
                 if (!r.isSuccessful) throw Exception(tr("Сервер ответил: HTTP {0}", r.code))
                 os.write((r.body ?: throw Exception(tr("Пустой ответ"))).bytes())

@@ -37,7 +37,13 @@ internal fun ScreenSearchPane(s: ScreenState, paneModifier: Modifier) {
         val pendingSel = s.pendingSel
 
         LazyColumn(
-            paneModifier,
+            paneModifier.dragSelect(
+                state = listState,
+                orderedIds = { results.map { it.url }.filter { it !in downloaded } },
+                keyToId = { k -> (k as? String)?.takeIf { it.startsWith("r_") }?.removePrefix("r_") },
+                selection = { selected },
+                onSelection = { selected = it }
+            ),
             state = listState,
             contentPadding = PaddingValues(bottom = 8.dp)
         ) {
@@ -77,6 +83,21 @@ internal fun ScreenSearchPane(s: ScreenState, paneModifier: Modifier) {
                                 kind = nextKind
                                 if (url.isNotBlank() && !busy) runSearch(url.trim(), nextKind)
                             }
+                        )
+                    }
+
+                    if (url.isBlank() && results.isEmpty() && importedPlaylist.isEmpty() && !searching && searchHistory.isNotEmpty()) {
+                        SearchHistoryBlock(
+                            items = searchHistory,
+                            onPick = { q ->
+                                url = q
+                                if (!busy) runSearch(q, kind)
+                            },
+                            onClear = {
+                                store.clearSearchHistory()
+                                searchHistory = emptyList()
+                            },
+                            modifier = Modifier.padding(top = 8.dp)
                         )
                     }
 

@@ -44,6 +44,12 @@ internal fun ScreenHeader(s: ScreenState) {
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
+            // Вкладка «Поиск»: справа — импорт по ссылке (раньше был только в настройках)
+            if (tab == 2) {
+                TextButton(onClick = { importDialog = true }, enabled = !importing) {
+                    Text(tr("Ссылки"))
+                }
+            }
             // Кнопка загрузок видна, пока что-то качается, есть ошибки или недавно что-то менялось
             val dlVisible = dl.any { it.status != DlStatus.DONE } ||
                     (dl.isNotEmpty() && dlClock - lastDlActivity < 120_000)
@@ -68,14 +74,14 @@ internal fun ScreenHeader(s: ScreenState) {
                     success -> green
                     else -> MaterialTheme.colorScheme.outlineVariant
                 }
-                Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
                     // значок-счётчик рисуется вне clip, чтобы круг его не обрезал
                     BadgedBox(badge = {
                         if (liveCount > 1) Badge(Modifier.offset(x = (-2).dp, y = 2.dp)) { Text("$liveCount", fontSize = 9.sp) }
                         else if (failedCount > 0) Badge(Modifier.offset(x = (-2).dp, y = 2.dp), containerColor = errColor) { Text("$failedCount", fontSize = 9.sp) }
                     }) {
                         Box(
-                            Modifier.size(28.dp)
+                            Modifier.size(22.dp)
                                 .clip(androidx.compose.foundation.shape.CircleShape)
                                 .clickable(role = androidx.compose.ui.semantics.Role.Button) { dlOpen = true }
                                 .border(1.5.dp, ring, androidx.compose.foundation.shape.CircleShape),
@@ -83,7 +89,7 @@ internal fun ScreenHeader(s: ScreenState) {
                         ) {
                             Icon(
                                 Icons.Rounded.Download, tr("Загрузки"),
-                                modifier = Modifier.size(16.dp),
+                                modifier = Modifier.size(12.dp),
                                 tint = when {
                                     failedCount > 0 -> errColor
                                     success -> green
@@ -95,7 +101,7 @@ internal fun ScreenHeader(s: ScreenState) {
                     }
                 }
             } else {
-                Spacer(Modifier.size(28.dp))
+                Spacer(Modifier.size(22.dp))
             }
         }
     }

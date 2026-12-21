@@ -1,5 +1,5 @@
 ; Установщик Ftune для Windows (Inno Setup 6.6+, тёмная тема).
-; Сборка: iscc /DAppVersion=1.0.8 /DSourceDir=<папка app-image> /DOutDir=<куда> ftune.iss
+; Сборка: iscc /DAppVersion=1.0.9 /DSourceDir=<папка app-image> /DOutDir=<куда> ftune.iss
 ; app-image даёт Gradle: ./gradlew createDistributable (build/compose/binaries/main/app/Ftune)
 
 #ifndef AppVersion
@@ -36,8 +36,12 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 Compression=lzma2/max
 SolidCompression=yes
-; Тёмное оформление мастера установки и удаления независимо от темы Windows
+; Тёмное оформление мастера (нужен Inno Setup 6.6+); на более старом компиляторе — обычное «modern», чтобы сборка не падала
+#if Ver >= 0x06060000
 WizardStyle=modern dark polar
+#else
+WizardStyle=modern
+#endif
 ; Боковая картинка приветствия/завершения и значок в шапке (тёмные, генерируются make_wizard_images.py)
 WizardImageFile=wizard-large-164.bmp,wizard-large-246.bmp,wizard-large-328.bmp
 WizardSmallImageFile=wizard-small-55.bmp,wizard-small-83.bmp,wizard-small-110.bmp
@@ -46,12 +50,9 @@ DisableWelcomePage=no
 DisableDirPage=no
 DisableReadyPage=no
 DisableFinishedPage=no
-CloseApplications=force
+; Restart Manager не используется: Ftune закрываем сами (taskkill ниже), поэтому перезагрузки ПК нет совсем
+CloseApplications=no
 RestartApplications=no
-; Никаких отложенных замен файлов и запросов перезагрузки ПК — ни при установке, ни при удалении
-RestartIfNeededByRun=no
-UninstallRestartComputer=no
-AlwaysRestart=no
 
 [Languages]
 Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
@@ -84,16 +85,19 @@ var
   Buf: String;
   ResultCode: Integer;
 begin
-  SetLength(Buf, 39);
-  if MsiEnumRelatedProductsW('{#OldMsiUpgradeCode}', 0, 0, Buf) = 0 then
-  begin
-    SetLength(Buf, 38);
-    Exec(ExpandConstant('{sys}\msiexec.exe'), '/x ' + Buf + ' /qn /norestart', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  // Любая ошибка при удалении старого MSI не должна ломать установку
+  try
+    SetLength(Buf, 39);
+    if MsiEnumRelatedProductsW('{#OldMsiUpgradeCode}', 0, 0, Buf) = 0 then
+    begin
+      SetLength(Buf, 38);
+      Exec(ExpandConstant('{sys}\msiexec.exe'), '/x ' + Buf + ' /qn /norestart', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    end;
+  except
   end;
 end;
 
-// Гарантированно закрываем Ftune (вместе с дочерними процессами), чтобы ни один файл не был занят:
-// именно занятые файлы приводят к запросу «перезагрузить компьютер» и недоустановленной версии.
+// Гарантированно закрываем Ftune (вместе с дочерними процессами), чтобы ни один файл не был занят.
 procedure KillApp();
 var
   ResultCode: Integer;
@@ -105,14 +109,7 @@ end;
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   KillApp();
-  NeedsRestart := False;
   Result := '';
-end;
-
-// Установщик никогда не просит перезагрузить компьютер (даже если MSI старой версии вернул «нужна перезагрузка»).
-function NeedRestart(): Boolean;
-begin
-  Result := False;
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);

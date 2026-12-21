@@ -10,6 +10,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -61,9 +63,11 @@ fun HistoryTab(
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            FilterChip(selected = !top, onClick = { top = false }, label = { Text(tr("Недавние")) })
+            FilterChip(selected = !top, onClick = { top = false }, label = { Text(tr("Недавние")) },
+                leadingIcon = { Icon(Icons.Rounded.Schedule, null, Modifier.size(FilterChipDefaults.IconSize)) })
             Spacer(Modifier.width(8.dp))
-            FilterChip(selected = top, onClick = { top = true }, label = { Text(tr("Чаще всего")) })
+            FilterChip(selected = top, onClick = { top = true }, label = { Text(tr("Чаще всего")) },
+                leadingIcon = { Icon(Icons.Rounded.TrendingUp, null, Modifier.size(FilterChipDefaults.IconSize)) })
         }
         Text(
             tr("Прослушиваний: {0} · разных треков: {1}", alive.size, ranked.size),

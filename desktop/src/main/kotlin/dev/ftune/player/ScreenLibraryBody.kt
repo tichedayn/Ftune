@@ -10,12 +10,17 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.LocalScrollbarStyle
+import androidx.compose.foundation.VerticalScrollbar
+import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -32,12 +37,21 @@ internal fun ColumnScope.ScreenLibraryBody(s: ScreenState) {
         val shownTracks = s.shownTracks
 
         // ======================= Вкладка «Библиотека» =======================
+        val allSelected = shownTracks.isNotEmpty() && shownTracks.all { it.file.absolutePath in libSel }
+        val selectedBases = tracks.filter { it.file.absolutePath in libSel }.map { it.file.nameWithoutExtension }
+        val allPinned = selectedBases.isNotEmpty() && selectedBases.all { it in pinned }
         LibrarySelectionToolbar(
             selectedCount = libSel.size,
+            allSelected = allSelected,
+            allPinned = allPinned,
             activePlaylist = activeGroup,
-            onClear = { libSel = emptySet() },
-            onSelectAll = {
-                libSel = shownTracks.map { it.file.absolutePath }.toSet()
+            onToggleAll = {
+                libSel = if (allSelected) emptySet() else shownTracks.map { it.file.absolutePath }.toSet()
+            },
+            onTogglePin = {
+                store.setPinned(selectedBases, !allPinned)
+                pinned = store.pinned()
+                libSel = emptySet()
             },
             onAddToPlaylist = {
                 newGroupName = ""
@@ -56,8 +70,10 @@ internal fun ColumnScope.ScreenLibraryBody(s: ScreenState) {
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
         val wide = maxWidth >= 640.dp
         val trackList: @Composable (Modifier) -> Unit = { listMod ->
-        LazyColumn(listMod, contentPadding = PaddingValues(bottom = 8.dp)) {
-            item {
+        Column(listMod) {
+        val listState = rememberLazyListState()
+        // Поиск и сортировка закреплены сверху: при прокрутке списка они остаются на месте
+        run {
                 var sortMenu by remember { mutableStateOf(false) }
                 Row(
                     Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 4.dp),
@@ -78,8 +94,14 @@ internal fun ColumnScope.ScreenLibraryBody(s: ScreenState) {
                                 DropdownMenuItem(
                                     text = { Text(opt.label) },
                                     leadingIcon = {
-                                        if (opt == libSort) Icon(Icons.Rounded.Check, null)
-                                        else Spacer(Modifier.size(24.dp))
+                                        Icon(
+                                            opt.icon(), null,
+                                            Modifier.graphicsLayer(scaleY = if (opt == LibSort.NAME_DESC) -1f else 1f),
+                                            tint = if (opt == libSort) MaterialTheme.colorScheme.primary else LocalContentColor.current
+                                        )
+                                    },
+                                    trailingIcon = {
+                                        if (opt == libSort) Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.primary)
                                     },
                                     onClick = {
                                         libSort = opt
@@ -97,7 +119,15 @@ internal fun ColumnScope.ScreenLibraryBody(s: ScreenState) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = 20.dp, top = 2.dp)
                 )
-            }
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+        LazyColumn(Modifier.fillMaxSize().padding(end = 10.dp).dragSelect(
+                    state = listState,
+                    orderedIds = { shownTracks.map { it.file.absolutePath } },
+                    keyToId = { it as? String },
+                    selection = { libSel },
+                    onSelection = { libSel = it }
+                ), state = listState, contentPadding = PaddingValues(bottom = 8.dp)) {
             if (!wide) item {
                 val g = activeGroup
                 var groupMenu by remember { mutableStateOf(false) }
@@ -155,6 +185,7 @@ internal fun ColumnScope.ScreenLibraryBody(s: ScreenState) {
                     isPlaying = isPlaying,
                     selectionMode = libSel.isNotEmpty(),
                     checked = path in libSel,
+                    pinned = t.file.nameWithoutExtension in pinned,
                     onClick = {
                         if (libSel.isNotEmpty()) {
                             libSel = if (path in libSel) libSel - path else libSel + path
@@ -165,7 +196,7 @@ internal fun ColumnScope.ScreenLibraryBody(s: ScreenState) {
                             playList(shownTracks, shownTracks.indexOf(t))
                         }
                     },
-                    onLongClick = { libSel = libSel + path },
+                    onLongClick = {}, // зажатие и протяжка обрабатываются в dragSelect списка
                     onPlayNext = {
                         queue.playNext(t.toItem())
                         Toaster.show(tr("Играть следующим: {0}", t.title))
@@ -175,10 +206,29 @@ internal fun ColumnScope.ScreenLibraryBody(s: ScreenState) {
                         groupTargets = listOf(t.title)
                     },
                     onEdit = { editTarget = t },
-                    onDelete = { toDelete = t }
+                    onDelete = { toDelete = t },
+                    onTogglePin = {
+                        // трек из выделения: закрепляем всё выделенное, иначе только этот трек
+                        val bases = if (path in libSel) selectedBases else listOf(t.file.nameWithoutExtension)
+                        val unpin = bases.all { it in pinned }
+                        store.setPinned(bases, !unpin)
+                        pinned = store.pinned()
+                        if (path in libSel) libSel = emptySet()
+                    }
                 )
                 }
             }
+        }
+        VerticalScrollbar(
+            adapter = rememberScrollbarAdapter(listState),
+            style = LocalScrollbarStyle.current.copy(
+                thickness = 10.dp,
+                unhoverColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.75f),
+                hoverColor = MaterialTheme.colorScheme.primary
+            ),
+            modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight()
+        )
+        }
         }
         }
         if (wide) {

@@ -8,10 +8,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.ListItem
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
@@ -73,8 +75,7 @@ fun EqualizerContent(
                     else tr("Выключен. Включите, чтобы подстроить низкие, средние и высокие частоты")
                 )
             },
-            trailingContent = { switch(eqOn) { AudioFx.setEqEnabled(it) } },
-            colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent)
+            trailingContent = { switch(eqOn) { AudioFx.setEqEnabled(it) } }
         )
         if (eqOn) EqualizerPanel(gains)
     }
@@ -123,12 +124,11 @@ fun SoundSettings(
                 fontSize = 13.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Slider(
+            MiniSlider(
                 value = sec.toFloat(),
                 onValueChange = { AudioFx.setCrossfadeSec(it.roundToInt(), commit = false) },
                 onValueChangeFinished = { AudioFx.setCrossfadeSec(AudioFx.crossfadeSec, commit = true) },
-                valueRange = AudioFx.MIN_FADE_SEC.toFloat()..AudioFx.MAX_FADE_SEC.toFloat(),
-                steps = AudioFx.MAX_FADE_SEC - AudioFx.MIN_FADE_SEC - 1
+                valueRange = AudioFx.MIN_FADE_SEC.toFloat()..AudioFx.MAX_FADE_SEC.toFloat()
             )
         }
     }
@@ -145,7 +145,8 @@ private fun EqualizerPanel(gains: FloatArray) {
             FilterChip(
                 selected = i == selected,
                 onClick = { AudioFx.setGains(p.gains, commit = true) },
-                label = { Text(tr(p.title)) }
+                label = { Text(tr(p.title)) },
+                leadingIcon = { Icon(presetIcon(p.title), null, Modifier.size(FilterChipDefaults.IconSize)) }
             )
         }
     }

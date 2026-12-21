@@ -28,9 +28,10 @@ internal fun ImportCollectionDialog(
                 Text(
                     tr("Вставьте публичную ссылку на плейлист, канал, профиль или отдельный трек (в том числе Яндекс Музыки: плейлисты, «Мне нравится», альбомы). Также можно импортировать M3U, JSON, CSV или TXT. Дальше выберете, куда добавить: в библиотеку или в плейлист.")
                 )
-                OutlinedTextField(
+                FtuneTextField(
                     value = url,
                     onValueChange = onUrlChange,
+                    autoFocus = true,
                     label = { Text(tr("Ссылка на коллекцию")) },
                     singleLine = true,
                     modifier = trackTextModifier.fillMaxWidth()

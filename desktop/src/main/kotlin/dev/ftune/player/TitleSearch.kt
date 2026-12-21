@@ -198,6 +198,10 @@ fun TitleSearch(
     }
 }
 
+/** Размеры кнопки загрузок (компактная) и её слота в заголовке; слот-зеркало слева берёт тот же размер. */
+val DL_BTN = 22.dp
+val DL_SLOT = 28.dp
+
 /** Кнопка загрузок рядом с поиском: кольцо прогресса вокруг значка, значок-счётчик, плавное появление. */
 @Composable
 fun TitleDownloads(
@@ -208,7 +212,7 @@ fun TitleDownloads(
     doneCount: Int = 0,
     onClick: () -> Unit
 ) {
-    Box(Modifier.width(36.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.width(DL_SLOT), contentAlignment = Alignment.Center) {
     AnimatedVisibility(
         visible = visible,
         enter = fadeIn(tween(220)) + androidx.compose.animation.scaleIn(tween(220), initialScale = 0.6f),
@@ -244,9 +248,9 @@ fun TitleDownloads(
             androidx.compose.animation.core.infiniteRepeatable(tween(900), androidx.compose.animation.core.RepeatMode.Reverse),
             label = "ring"
         )
-        Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(DL_BTN), contentAlignment = Alignment.Center) {
             Box(
-                Modifier.size(30.dp).clip(CircleShape).background(bg)
+                Modifier.size(DL_BTN).clip(CircleShape).background(bg)
                     .then(
                         if (failedOnly) Modifier.border(BorderStroke(1.5.dp, scheme.error.copy(alpha = ringAlpha)), CircleShape)
                         else if (success) Modifier.border(BorderStroke(1.5.dp, green), CircleShape)
@@ -258,21 +262,21 @@ fun TitleDownloads(
                 if (liveCount > 0) {
                     CircularProgressIndicator(
                         progress = { progress.coerceIn(0f, 1f) },
-                        modifier = Modifier.size(26.dp),
-                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(DL_BTN - 4.dp),
+                        strokeWidth = 1.5.dp,
                         color = scheme.primary,
                         trackColor = scheme.onSurface.copy(alpha = 0.12f)
                     )
                 }
-                Icon(Icons.Rounded.Download, tr("Загрузки"), Modifier.size(16.dp), tint = iconTint)
+                Icon(Icons.Rounded.Download, tr("Загрузки"), Modifier.size(12.dp), tint = iconTint)
             }
             // счётчик — в углу кружка, а не поверх значка
             if (failedCount > 0) {
-                Badge(Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-5).dp), containerColor = scheme.error, contentColor = scheme.onError) {
+                Badge(Modifier.align(Alignment.TopEnd).offset(x = 5.dp, y = (-4).dp), containerColor = scheme.error, contentColor = scheme.onError) {
                     Text(if (failedCount > 9) "9+" else "$failedCount", fontSize = 9.sp)
                 }
             } else if (liveCount > 1) {
-                Badge(Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-5).dp)) { Text("$liveCount", fontSize = 9.sp) }
+                Badge(Modifier.align(Alignment.TopEnd).offset(x = 5.dp, y = (-4).dp)) { Text("$liveCount", fontSize = 9.sp) }
             }
         }
     }

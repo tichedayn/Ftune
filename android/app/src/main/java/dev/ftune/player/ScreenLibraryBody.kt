@@ -1,9 +1,14 @@
-@file:OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class)
+@file:OptIn(
+    androidx.compose.animation.ExperimentalSharedTransitionApi::class,
+    androidx.compose.foundation.ExperimentalFoundationApi::class
+)
 
 package dev.ftune.player
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.stickyHeader
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -17,6 +22,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -46,13 +52,34 @@ internal fun ColumnScope.ScreenLibraryBody(s: ScreenState) {
                 rowsReady = true
             }
         }
+        // Пока идёт поиск, шапка плейлиста свёрнута, а поле стоит у верха списка: клавиатура сжимает
+        // список, и с шапкой поле уезжало за пределы видимой области.
+        var searchFocused by remember { mutableStateOf(false) }
+        val searching = searchFocused || libQuery.isNotBlank()
+        val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+        LaunchedEffect(searching, libQuery) {
+            if (searching) libListState.scrollToItem(0)
+        }
+        BackHandler(enabled = searching) {
+            libQuery = ""
+            focusManager.clearFocus()
+        }
         BackHandler(enabled = libSel.isNotEmpty()) { libSel = emptySet() }
+        val allSelected = shownTracks.isNotEmpty() && shownTracks.all { it.file.absolutePath in libSel }
+        val selectedBases = tracks.filter { it.file.absolutePath in libSel }.map { it.file.nameWithoutExtension }
+        val allPinned = selectedBases.isNotEmpty() && selectedBases.all { it in pinned }
         LibrarySelectionToolbar(
             selectedCount = libSel.size,
+            allSelected = allSelected,
+            allPinned = allPinned,
             activePlaylist = activeGroup,
-            onClear = { libSel = emptySet() },
-            onSelectAll = {
-                libSel = shownTracks.map { it.file.absolutePath }.toSet()
+            onToggleAll = {
+                libSel = if (allSelected) emptySet() else shownTracks.map { it.file.absolutePath }.toSet()
+            },
+            onTogglePin = {
+                store.setPinned(selectedBases, !allPinned)
+                pinned = store.pinned()
+                libSel = emptySet()
             },
             onAddToPlaylist = {
                 newGroupName = ""
@@ -68,80 +95,90 @@ internal fun ColumnScope.ScreenLibraryBody(s: ScreenState) {
             },
             onDelete = { confirmDeleteSel = true }
         )
-        LazyColumn(Modifier.weight(1f), state = libListState, contentPadding = PaddingValues(bottom = 8.dp)) {
-            item {
-                // Иконка плейлиста сверху: у «Всей библиотеки» — подборка обложек, у плейлиста — своя или из его треков
-                val g = activeGroup
-                val headCovers = g?.let { groupCovers[it] }?.let { listOf(it) } ?: rememberRandomCovers(visibleTracks)
-                if (backShown) {
-                    IconButton(
-                        onClick = { homeOpen = false },
-                        modifier = Modifier.padding(start = 4.dp)
-                    ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, tr("Назад")) }
-                }
-                Row(
-                    Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    PlaylistCover(
-                        headCovers,
-                        Modifier.size(112.dp).sharedCover(LocalSharedNav.current?.key.orEmpty()),
-                        corner = 20.dp
-                    )
-                    Spacer(Modifier.width(16.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            g ?: tr("Все треки"),
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            "${visibleTracks.size} ${trackWord(visibleTracks.size)}",
-                            fontSize = 13.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+        LazyColumn(Modifier.weight(1f).dragSelect(
+                    state = libListState,
+                    orderedIds = { shownTracks.map { it.file.absolutePath } },
+                    keyToId = { it as? String },
+                    selection = { libSel },
+                    onSelection = { libSel = it }
+                ), state = libListState, contentPadding = PaddingValues(bottom = 8.dp)) {
+            item(key = "library-head") {
+                if (!searching) {
+                    // Иконка плейлиста сверху: у «Всей библиотеки» — подборка обложек, у плейлиста — своя или из его треков
+                    val g = activeGroup
+                    val headCovers = g?.let { groupCovers[it] }?.let { listOf(it) } ?: rememberRandomCovers(visibleTracks)
+                    if (backShown) {
+                        IconButton(
+                            onClick = { homeOpen = false },
+                            modifier = Modifier.padding(start = 4.dp)
+                        ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, tr("Назад")) }
                     }
-                }
-                Row(
-                    Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    FilledTonalButton(
-                        onClick = {
-                            if (!shuffle) toggleShuffle()
-                            playList(shownTracks, shownTracks.indices.random())
-                        },
-                        enabled = shownTracks.isNotEmpty(),
-                        contentPadding = PaddingValues(horizontal = 8.dp),
-                        modifier = Modifier.weight(1f)
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Rounded.Shuffle, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(tr("Перемешать"), maxLines = 1, softWrap = false, fontSize = 13.sp)
+                        PlaylistCover(
+                            headCovers,
+                            Modifier.size(112.dp).sharedCover(LocalSharedNav.current?.key.orEmpty()),
+                            corner = 20.dp
+                        )
+                        Spacer(Modifier.width(16.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                g ?: tr("Все треки"),
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                "${visibleTracks.size} ${trackWord(visibleTracks.size)}",
+                                fontSize = 13.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
-                    val groupPlaying = currentId != null && playingFrom == g && isPlaying
-                    FilledTonalButton(
-                        onClick = {
-                            if (currentId != null && playingFrom == g) {
-                                if (isPlaying) player.pause() else player.play()
-                            } else {
-                                if (shuffle) toggleShuffle()
-                                playList(shownTracks, 0)
-                            }
-                        },
-                        enabled = shownTracks.isNotEmpty(),
-                        contentPadding = PaddingValues(horizontal = 8.dp),
-                        modifier = Modifier.weight(1f)
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(if (groupPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(if (groupPlaying) tr("Пауза") else tr("Играть"), maxLines = 1, softWrap = false, fontSize = 13.sp)
+                        FilledTonalButton(
+                            onClick = {
+                                if (!shuffle) toggleShuffle()
+                                playList(shownTracks, shownTracks.indices.random())
+                            },
+                            enabled = shownTracks.isNotEmpty(),
+                            contentPadding = PaddingValues(horizontal = 8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.Shuffle, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(tr("Перемешать"), maxLines = 1, softWrap = false, fontSize = 13.sp)
+                        }
+                        val groupPlaying = currentId != null && playingFrom == g && isPlaying
+                        FilledTonalButton(
+                            onClick = {
+                                if (currentId != null && playingFrom == g) {
+                                    if (isPlaying) player.pause() else player.play()
+                                } else {
+                                    if (shuffle) toggleShuffle()
+                                    playList(shownTracks, 0)
+                                }
+                            },
+                            enabled = shownTracks.isNotEmpty(),
+                            contentPadding = PaddingValues(horizontal = 8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(if (groupPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (groupPlaying) tr("Пауза") else tr("Играть"), maxLines = 1, softWrap = false, fontSize = 13.sp)
+                        }
                     }
                 }
             }
-            item {
+            // Поиск и сортировка прикреплены к верху списка: при прокрутке остаются на экране вместе со списком
+            stickyHeader(key = "library-search") {
+              Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
                 var sortMenu by remember { mutableStateOf(false) }
                 Row(
                     Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 4.dp),
@@ -151,7 +188,8 @@ internal fun ColumnScope.ScreenLibraryBody(s: ScreenState) {
                         value = libQuery,
                         onValueChange = { libQuery = it },
                         placeholder = tr("Поиск по названию и исполнителю"),
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
+                        onFocusChange = { searchFocused = it }
                     )
                     Box {
                         IconButton(onClick = { sortMenu = true }) {
@@ -162,8 +200,14 @@ internal fun ColumnScope.ScreenLibraryBody(s: ScreenState) {
                                 DropdownMenuItem(
                                     text = { Text(opt.label) },
                                     leadingIcon = {
-                                        if (opt == libSort) Icon(Icons.Rounded.Check, null)
-                                        else Spacer(Modifier.size(24.dp))
+                                        Icon(
+                                            opt.icon(), null,
+                                            Modifier.graphicsLayer(scaleY = if (opt == LibSort.NAME_DESC) -1f else 1f),
+                                            tint = if (opt == libSort) MaterialTheme.colorScheme.primary else LocalContentColor.current
+                                        )
+                                    },
+                                    trailingIcon = {
+                                        if (opt == libSort) Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.primary)
                                     },
                                     onClick = {
                                         libSort = opt
@@ -179,8 +223,9 @@ internal fun ColumnScope.ScreenLibraryBody(s: ScreenState) {
                     tr("Сортировка: {0}", libSort.label),
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 20.dp, top = 2.dp)
+                    modifier = Modifier.padding(start = 20.dp, top = 2.dp, bottom = 4.dp)
                 )
+              }
             }
             item {
                 val g = activeGroup
@@ -262,6 +307,7 @@ internal fun ColumnScope.ScreenLibraryBody(s: ScreenState) {
                     isPlaying = isPlaying,
                     selectionMode = libSel.isNotEmpty(),
                     checked = path in libSel,
+                    pinned = t.file.nameWithoutExtension in pinned,
                     onClick = {
                         if (libSel.isNotEmpty()) {
                             libSel = if (path in libSel) libSel - path else libSel + path
@@ -272,7 +318,7 @@ internal fun ColumnScope.ScreenLibraryBody(s: ScreenState) {
                             playList(shownTracks, shownTracks.indexOf(t))
                         }
                     },
-                    onLongClick = { libSel = libSel + path },
+                    onLongClick = {}, // зажатие и протяжка обрабатываются в dragSelect списка
                     onPlayNext = {
                         queue.playNext(t.toItem())
                         android.widget.Toast.makeText(
@@ -284,7 +330,12 @@ internal fun ColumnScope.ScreenLibraryBody(s: ScreenState) {
                         groupTargets = listOf(t.title)
                     },
                     onEdit = { editTarget = t },
-                    onDelete = { toDelete = t }
+                    onDelete = { toDelete = t },
+                    onTogglePin = {
+                        val base = t.file.nameWithoutExtension
+                        store.setPinned(listOf(base), base !in pinned)
+                        pinned = store.pinned()
+                    }
                 )
                 }
             }

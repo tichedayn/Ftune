@@ -131,10 +131,11 @@ fun HomeTab(
             onDismissRequest = { createDialog = false },
             title = { Text(tr("Новый плейлист")) },
             text = {
-                OutlinedTextField(
+                FtuneTextField(
                     value = newName,
                     onValueChange = { newName = it },
                     label = { Text(tr("Название")) },
+                    autoFocus = true,
                     singleLine = true,
                     modifier = Modifier.trackTextFocus().fillMaxWidth()
                 )
@@ -498,10 +499,11 @@ fun ImportDestinationDialog(
                         }
                     }
                 }
-                OutlinedTextField(
+                FtuneTextField(
                     value = newName,
                     onValueChange = { newName = it },
                     label = { Text(tr("Новый плейлист")) },
+                    autoFocus = true,
                     singleLine = true,
                     modifier = Modifier.trackTextFocus().fillMaxWidth()
                 )

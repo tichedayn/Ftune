@@ -20,9 +20,10 @@ fun RenamePlaylistDialog(
         onDismissRequest = onDismiss,
         title = { Text(tr("Переименовать плейлист")) },
         text = {
-            OutlinedTextField(
+            FtuneTextField(
                 value = name,
                 onValueChange = onNameChange,
+                autoFocus = true,
                 singleLine = true,
                 modifier = Modifier.trackTextFocus().fillMaxWidth()
             )

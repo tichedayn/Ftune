@@ -60,6 +60,12 @@ internal fun ScreenHeader(s: ScreenState) {
                         Text(tr("Добавить треки"))
                     }
                 }
+                // Вкладка «Поиск»: справа от названия — импорт по ссылке (раньше был только в настройках)
+                if (tab == 2) {
+                    TextButton(onClick = { importDialog = true }, enabled = !importing) {
+                        Text(tr("Ссылки"))
+                    }
+                }
                 Spacer(Modifier.height(48.dp))
             }
         }

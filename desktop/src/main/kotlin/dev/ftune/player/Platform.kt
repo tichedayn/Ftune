@@ -129,3 +129,17 @@ fun openTrackLocation(file: File): Boolean = try {
 } catch (e: Exception) {
     false
 }
+
+/** Показывает файл в проводнике (Windows: с выделением файла, macOS: Finder, Linux: папка в файловом менеджере). */
+fun revealInFolder(file: File) {
+    try {
+        val os = System.getProperty("os.name").lowercase()
+        when {
+            os.contains("win") -> ProcessBuilder("explorer.exe", "/select,", file.absolutePath).start()
+            os.contains("mac") -> ProcessBuilder("open", "-R", file.absolutePath).start()
+            else -> java.awt.Desktop.getDesktop().open(file.parentFile ?: file)
+        }
+    } catch (e: Exception) {
+        AppLog.error("Failed to reveal file in folder", e)
+    }
+}

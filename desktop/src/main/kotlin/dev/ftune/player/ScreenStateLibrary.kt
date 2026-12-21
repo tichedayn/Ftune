@@ -138,31 +138,38 @@ internal abstract class ScreenStateLibrary(
     }
 
     val pickImportFile: () -> Unit = {
-        val picked = pickOpenFile(tr("Выберите файл M3U / JSON / CSV / TXT"))
-        if (picked != null) {
-            destCallback = { target ->
-                scope.launch {
-                    importing = true
-                    error = null
-                    try {
-                        val imported = withContext(Dispatchers.IO) {
-                            val name = picked.name
-                            val content = picked.readText()
-                            CollectionImporter.importText(content, name)
-                        }
-                        if (imported.isEmpty()) error = tr("В файле не найдено треков")
-                        results = imported
-                        importTarget = target
-                        importKeys = imported.map { it.url }.toSet()
-                        importedPlaylist = emptyList()
-                        nextPage = null
-                        searchedQuery = ""
-                        openSearch()
-                        importDialog = false
-                    } catch (e: Exception) {
-                        AppLog.error("Failed to import collection from ${picked.name}", e)
-                        error = e.message ?: e.toString()
-                    } finally { importing = false }
+        // окно выбора файла — вне потока интерфейса, как и при импорте ZIP
+        scope.launch {
+            val picked = withContext(Dispatchers.IO) { pickOpenFile(tr("Выберите файл M3U / JSON / CSV / TXT")) }
+            if (picked == null) {
+                Toaster.show(tr("Файл не выбран"))
+            } else {
+                destCallback = { target ->
+                    scope.launch {
+                        importing = true
+                        error = null
+                        try {
+                            val imported = withContext(Dispatchers.IO) {
+                                CollectionImporter.importText(picked.readText(), picked.name)
+                            }
+                            if (imported.isEmpty()) {
+                                error = tr("В файле не найдено треков")
+                                Toaster.show(error ?: "")
+                            }
+                            results = imported
+                            importTarget = target
+                            importKeys = imported.map { it.url }.toSet()
+                            importedPlaylist = emptyList()
+                            nextPage = null
+                            searchedQuery = ""
+                            openSearch()
+                            importDialog = false
+                        } catch (e: Exception) {
+                            AppLog.error("Failed to import collection from ${picked.name}", e)
+                            error = e.message ?: e.toString()
+                            Toaster.show(error ?: "")
+                        } finally { importing = false }
+                    }
                 }
             }
         }

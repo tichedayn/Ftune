@@ -80,7 +80,9 @@ internal abstract class ScreenStateDownloads(
                                 item.track?.artist ?: item.found?.artist ?: ""
                             ).filter { it.isNotBlank() && !it.startsWith("http") }.joinToString(" ")
                             val keys = listOfNotNull(item.key, item.found?.url)
-                            val saved = downloadCore(target, item.track, keys, q.ifBlank { null })
+                            // Подмена другим треком при ошибке скачивания — только для импортированных плейлистов.
+                            // Если человек сам выбрал трек в поиске, качаем именно его, а при ошибке показываем её.
+                            val saved = downloadCore(target, item.track, keys, if (item.track != null) q.ifBlank { null } else null)
                             item.playlist?.let { pl ->
                                 store.addToGroup(pl, listOf(saved.nameWithoutExtension))
                             }

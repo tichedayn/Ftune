@@ -40,7 +40,7 @@ internal abstract class ScreenStatePlayback(
 
     // то, что реально показано в библиотеке: поиск + сортировка (по ним же строится очередь воспроизведения)
     val shownTracks by derivedStateOf {
-        visibleLibraryTracks(tracks, groups, activeGroup, libQuery, libSort, history)
+        visibleLibraryTracks(tracks, groups, activeGroup, libQuery, libSort, history, pinned)
     
     }
 

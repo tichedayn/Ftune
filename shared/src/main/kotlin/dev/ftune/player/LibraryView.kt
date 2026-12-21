@@ -78,5 +78,12 @@ fun visibleLibraryTracks(
     activeGroup: String?,
     query: String,
     sort: LibSort,
-    history: List<HistoryEntry>
-): List<Track> = sortTracks(filterTracks(tracksInGroup(tracks, groups, activeGroup), query), sort, history)
+    history: List<HistoryEntry>,
+    pinned: Set<String> = emptySet()
+): List<Track> {
+    val sorted = sortTracks(filterTracks(tracksInGroup(tracks, groups, activeGroup), query), sort, history)
+    if (pinned.isEmpty()) return sorted
+    // закреплённые всегда сверху (внутри каждой части сохраняется выбранная сортировка)
+    val (top, rest) = sorted.partition { it.file.nameWithoutExtension in pinned }
+    return top + rest
+}

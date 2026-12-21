@@ -34,7 +34,7 @@ internal fun ColumnScope.ScreenHomeTab(s: ScreenState) {
                         // без scaleIn: масштабирование всего живого экрана на каждом кадре и давало лаги при открытии
                         fadeIn(tween(260, delayMillis = 40)) togetherWith fadeOut(tween(160))
                     } else {
-                        fadeIn(tween(260)) togetherWith fadeOut(tween(200))
+                        fadeIn(tween(90)) togetherWith fadeOut(tween(60))
                     }
                     spec using null
                 },

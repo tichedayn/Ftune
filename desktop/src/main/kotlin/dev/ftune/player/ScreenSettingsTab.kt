@@ -74,7 +74,7 @@ internal fun ColumnScope.ScreenSettingsTab(s: ScreenState) {
             exportMessage = exportMsg,
             onExport = launchExport,
             onImportZip = pickZipImport,
-            onImportCollection = { importDialog = true },
+            onImportFile = pickImportFile,
             importMessage = importMsg,
             onClearMarks = {
                 store.clearMarks()

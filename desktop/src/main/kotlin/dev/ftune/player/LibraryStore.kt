@@ -49,6 +49,8 @@ class LibraryStore(private val file: File) {
     private var xfadeOnV = false
     private var xfadeSecV = AudioFx.DEFAULT_FADE_SEC
     private var librarySortV = 0
+    private var searchHistoryV = ArrayList<String>()
+    private val pinnedV = LinkedHashSet<String>()
     private var hotkeysV = JSONObject()
     private var lastTrackV: String? = null
     private var lastPosV = 0L
@@ -158,6 +160,32 @@ class LibraryStore(private val file: File) {
         get() = librarySortV
         set(value) { librarySortV = value; save() }
 
+    /** Закреплённые треки (имена файлов без расширения): в библиотеке они всегда сверху. */
+    @Synchronized
+    fun pinned(): Set<String> = LinkedHashSet(pinnedV)
+
+    @Synchronized
+    fun setPinned(bases: Collection<String>, pin: Boolean) {
+        val changed = if (pin) pinnedV.addAll(bases) else pinnedV.removeAll(bases.toSet())
+        if (changed) save()
+    }
+
+    /** Последние запросы поиска, свежие первыми (не больше [SearchHistory.MAX]). */
+    fun searchHistory(): List<String> = searchHistoryV.toList()
+
+    fun addSearchHistory(query: String) {
+        val next = SearchHistory.add(searchHistoryV, query)
+        if (next == searchHistoryV) return
+        searchHistoryV = ArrayList(next)
+        save()
+    }
+
+    fun clearSearchHistory() {
+        if (searchHistoryV.isEmpty()) return
+        searchHistoryV = ArrayList()
+        save()
+    }
+
     /** Экспериментально: своя прозрачная верхняя полоса вместо системного заголовка (Windows, нужен перезапуск). */
     var customFrame: Boolean
         get() = customFrameV
@@ -208,6 +236,12 @@ class LibraryStore(private val file: File) {
             if (themeV == "dynamic") { themeV = "classic"; dynamicV = true } // прежняя тема «Динамичная» стала переключателем
             customFrameV = root.optBoolean("custom_frame", false)
             librarySortV = root.optInt("library_sort", 0)
+            root.optJSONArray("pinned")?.let { arr ->
+                for (i in 0 until arr.length()) arr.optString(i).takeIf { it.isNotBlank() }?.let { pinnedV += it }
+            }
+            root.optJSONArray("search_history")?.let { arr ->
+                searchHistoryV = ArrayList((0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() }.take(SearchHistory.MAX))
+            }
             root.optJSONObject("hotkeys")?.let { hotkeysV = it }
             lastTrackV = root.optString("last_track", "").ifEmpty { null }
             lastPosV = root.optLong("last_pos", 0L).coerceAtLeast(0L)
@@ -269,6 +303,8 @@ class LibraryStore(private val file: File) {
             root.put("language", languageV)
             root.put("custom_frame", customFrameV)
             root.put("library_sort", librarySortV)
+            root.put("search_history", JSONArray(searchHistoryV))
+            root.put("pinned", JSONArray(pinnedV.toList()))
             root.put("hotkeys", hotkeysV)
             lastTrackV?.let { root.put("last_track", it) }
             root.put("last_pos", lastPosV)
@@ -318,6 +354,7 @@ class LibraryStore(private val file: File) {
         var changed = false
         for (b in gone) if (sources.remove(b) != null) changed = true
         if (history.removeAll { it.track in gone }) changed = true
+        if (pinnedV.removeAll(gone)) changed = true
         for (name in groups.keys.toList()) {
             val list = groups[name] ?: continue
             val kept = list.filter { it !in gone }
@@ -338,6 +375,7 @@ class LibraryStore(private val file: File) {
     fun remove(base: String) {
         var changed = sources.remove(base) != null
         if (history.removeAll { it.track == base }) changed = true
+        if (pinnedV.remove(base)) changed = true
         for (name in groups.keys.toList()) {
             val list = groups[name] ?: continue
             if (base in list) {
@@ -398,6 +436,7 @@ class LibraryStore(private val file: File) {
         if (old == new) return
         if (lastTrackV == old) lastTrackV = new
         sources.remove(old)?.let { sources[new] = it }
+        if (pinnedV.remove(old)) pinnedV.add(new)
         for (name in groups.keys.toList()) {
             val list = groups[name] ?: continue
             if (old in list) groups[name] = list.map { if (it == old) new else it }.distinct()

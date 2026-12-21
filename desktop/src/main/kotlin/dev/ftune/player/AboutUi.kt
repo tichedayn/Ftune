@@ -2,6 +2,9 @@ package dev.ftune.player
 
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.loadImageBitmap
+import androidx.compose.ui.res.useResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -83,6 +86,15 @@ private fun AboutBlock(title: String, content: @Composable () -> Unit) {
 fun AboutDialog(onDismiss: () -> Unit) {
     val uri = LocalUriHandler.current
     var copied by remember { mutableStateOf(false) }
+    // нет значка в ресурсах — показываем запасной, окно не должно падать
+    val appIcon = remember {
+        try {
+            useResource("icon.png", ::loadImageBitmap)
+        } catch (e: Throwable) {
+            AppLog.error("AboutDialog.appIcon", e)
+            null
+        }
+    }
     val details = remember {
         "${AppInfo.NAME} ${AppInfo.VERSION}\n" +
             "${System.getProperty("os.name")} ${System.getProperty("os.version")} (${System.getProperty("os.arch")})\n" +
@@ -94,12 +106,20 @@ fun AboutDialog(onDismiss: () -> Unit) {
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier.size(56.dp).clip(RoundedCornerShape(16.dp))
-                            .background(MaterialTheme.colorScheme.primaryContainer),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Rounded.MusicNote, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp))
+                    if (appIcon != null) {
+                        Image(
+                            bitmap = appIcon,
+                            contentDescription = null,
+                            modifier = Modifier.size(56.dp).clip(RoundedCornerShape(14.dp))
+                        )
+                    } else {
+                        Box(
+                            Modifier.size(56.dp).clip(RoundedCornerShape(16.dp))
+                                .background(MaterialTheme.colorScheme.primaryContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Rounded.MusicNote, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp))
+                        }
                     }
                     Spacer(Modifier.width(14.dp))
                     Column {
@@ -137,16 +157,13 @@ fun AboutDialog(onDismiss: () -> Unit) {
                     TextButton(onClick = {
                         try {
                             val log = AppLog.readAll().ifBlank { tr("Журнал ошибок пуст") }
-                            Toolkit.getDefaultToolkit().systemClipboard.setContents(
-                                StringSelection("$details\n\n${tr("Журнал ошибок")}\n$log"),
-                                null
-                            )
-                            copied = true
+                            val report = java.io.File(AppPaths.dataDir, "ftune-log.txt")
+                            report.writeText("$details\n\n${tr("Журнал ошибок")}\n$log", Charsets.UTF_8)
+                            java.awt.Desktop.getDesktop().open(report)
                         } catch (e: Exception) {
-                            AppLog.error("Failed to copy application log", e)
-                            copied = false
+                            AppLog.error("Failed to open application log", e)
                         }
-                    }) { Text(tr("Скопировать лог")) }
+                    }) { Text(tr("Открыть лог")) }
                     }
                 }
                 AboutBlock(tr("Данные")) {

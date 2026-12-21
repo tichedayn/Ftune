@@ -49,7 +49,7 @@ internal fun ScreenEffects(s: ScreenState) {
         LaunchedEffect(homeOpen) {
             if (!homeOpen) {
                 // сброс — только когда анимация возврата уже закончилась, иначе список под ней перестраивается
-                delay(700)
+                delay(250)
                 if (!homeOpen && tab == 0) { activeGroup = null; libSel = emptySet() }
             }
         }

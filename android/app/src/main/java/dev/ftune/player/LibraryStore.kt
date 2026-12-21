@@ -63,6 +63,36 @@ class LibraryStore(ctx: Context) {
         get() = prefs.getInt("library_sort", 0)
         set(value) { prefs.edit().putInt("library_sort", value).apply() }
 
+    /** Закреплённые треки (имена файлов без расширения): в библиотеке они всегда сверху. */
+    @Synchronized
+    fun pinned(): Set<String> = runCatching {
+        val arr = JSONArray(prefs.getString("pinned", "[]"))
+        (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() }.toCollection(LinkedHashSet())
+    }.getOrDefault(linkedSetOf())
+
+    @Synchronized
+    fun setPinned(bases: Collection<String>, pin: Boolean) {
+        val cur = pinned()
+        val next = if (pin) cur + bases else cur - bases.toSet()
+        if (next != cur) prefs.edit().putString("pinned", JSONArray(next.toList()).toString()).apply()
+    }
+
+    /** Последние запросы поиска, свежие первыми (не больше [SearchHistory.MAX]). */
+    fun searchHistory(): List<String> = runCatching {
+        val arr = org.json.JSONArray(prefs.getString("search_history", "[]"))
+        (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() }.take(SearchHistory.MAX)
+    }.getOrDefault(emptyList())
+
+    fun addSearchHistory(query: String) {
+        val cur = searchHistory()
+        val next = SearchHistory.add(cur, query)
+        if (next != cur) prefs.edit().putString("search_history", org.json.JSONArray(next).toString()).apply()
+    }
+
+    fun clearSearchHistory() {
+        prefs.edit().remove("search_history").apply()
+    }
+
     /** null — ещё не выбирали (берём тему системы). */
     var dark: Boolean?
         get() = if (prefs.contains("dark")) prefs.getBoolean("dark", false) else null
@@ -129,6 +159,8 @@ class LibraryStore(ctx: Context) {
         var changed = false
         for (b in gone) if (o.has(b)) { o.remove(b); changed = true }
         if (changed) save(o)
+        val pinNow = pinned()
+        if (pinNow.any { it in gone }) setPinned(pinNow.filter { it in gone }, false)
         val g = loadGroups()
         var gChanged = false
         for (name in g.keys().asSequence().toList()) {
@@ -148,6 +180,7 @@ class LibraryStore(ctx: Context) {
             o.remove(base)
             save(o)
         }
+        if (base in pinned()) setPinned(listOf(base), false)
         val g = loadGroups()
         var changed = false
         for (name in g.keys().asSequence().toList()) {
@@ -233,6 +266,7 @@ class LibraryStore(ctx: Context) {
     @Synchronized
     fun renameTrack(old: String, new: String) {
         if (old == new) return
+        if (old in pinned()) { setPinned(listOf(old), false); setPinned(listOf(new), true) }
         val o = load()
         val src = o.optJSONObject(old)
         if (src != null) {

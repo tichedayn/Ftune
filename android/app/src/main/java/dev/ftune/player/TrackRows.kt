@@ -42,6 +42,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material.icons.rounded.DarkMode
@@ -208,7 +209,9 @@ fun TrackRow(
     onPlayNext: () -> Unit,
     onAddToGroup: () -> Unit,
     onEdit: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    pinned: Boolean = false,
+    onTogglePin: (() -> Unit)? = null
 ) {
     var menu by remember { mutableStateOf(false) }
     // Играющий трек обведён мягкой рамкой со скруглением; цвет плавно перетекает при смене трека
@@ -310,14 +313,20 @@ fun TrackRow(
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(
-                    track.title,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
-                    color = if (isCurrent) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.onSurface
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (pinned) {
+                        Icon(Icons.Rounded.PushPin, tr("Закреплён"), Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(4.dp))
+                    }
+                    Text(
+                        track.title,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
+                        color = if (isCurrent) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurface
+                    )
+                }
                 if (track.artist.isNotEmpty()) {
                     Text(
                         track.artist,
@@ -343,20 +352,30 @@ fun TrackRow(
                                 }
                             )
                             DropdownMenuItem(
+                                text = { Text(tr("В плейлист…")) },
+                                leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, null) },
+                                onClick = {
+                                    menu = false
+                                    onAddToGroup()
+                                }
+                            )
+                            if (onTogglePin != null) {
+                                DropdownMenuItem(
+                                    text = { Text(if (pinned) tr("Открепить") else tr("Закрепить")) },
+                                    leadingIcon = { Icon(Icons.Rounded.PushPin, null) },
+                                    onClick = {
+                                        menu = false
+                                        onTogglePin()
+                                    }
+                                )
+                            }
+                            DropdownMenuItem(
                                 text = { Text(tr("Копировать название")) },
                                 leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) },
                                 onClick = {
                                     menu = false
                                     val name = listOf(track.artist, track.title).filter { it.isNotEmpty() }.joinToString(" — ")
                                     clipboard.setText(androidx.compose.ui.text.AnnotatedString(name))
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(tr("В плейлист…")) },
-                                leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, null) },
-                                onClick = {
-                                    menu = false
-                                    onAddToGroup()
                                 }
                             )
                             DropdownMenuItem(

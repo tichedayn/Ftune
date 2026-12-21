@@ -50,7 +50,23 @@ enum class AppTheme(val id: String, private val titleKey: String, private val de
     PLUM("plum", "Слива", "Сочный пурпур и ягодный розовый"),
     CYBER("cyber", "Киберпанк", "Жёлтый, циан и маджента на чёрном"),
     GALAXY("galaxy", "Галактика", "Космос: индиго, пурпур и звёзды"),
-    SAGE("sage", "Шалфей", "Спокойный серо-зелёный");
+    SAGE("sage", "Шалфей", "Спокойный серо-зелёный"),
+    INDIGO("indigo", "Индиго", "Глубокий индиго и лазурь"),
+    TEAL("teal", "Бирюза", "Морская бирюза и коралл"),
+    AMBER("amber", "Янтарь", "Тёплый янтарь и дым"),
+    SMOKE("smoke", "Дым", "Тёплый серый и мягкий белый"),
+    PEACH("peach", "Персик", "Персик, абрикос и сливки"),
+    LAVENDER("lavender", "Лаванда", "Лавандовое поле и серебро"),
+    EMBER("ember", "Угли", "Чёрный уголь и тлеющий оранжевый"),
+    GLACIER("glacier", "Ледник", "Голубой лёд и белоснежный"),
+    TOKYO("tokyo", "Токио", "Ночной город: синий, розовый и янтарь"),
+    EMERALD("emerald", "Изумруд", "Глубокий изумруд и золото"),
+    SAPPHIRE("sapphire", "Сапфир", "Насыщенный синий и серебро"),
+    BLUSH("blush", "Румянец", "Пыльная роза и беж"),
+    CITRUS("citrus", "Цитрус", "Лимон, грейпфрут и свежий лист"),
+    CHOCOLATE("chocolate", "Шоколад", "Тёмный шоколад и карамель"),
+    DAWN("dawn", "Рассвет", "Розовое золото и небо на заре"),
+    BERRY("berry", "Ягоды", "Малина, черника и ежевика");
 
     /** Название и описание на текущем языке: переводятся при показе, а не один раз при запуске. */
     val title: String get() = tr(titleKey)
@@ -187,12 +203,77 @@ fun appColorScheme(theme: AppTheme, dark: Boolean): ColorScheme = when (theme) {
         palette(true, 0xFF141A16, 0xFFE4EBE2, 0xFFA5C4A0, 0xFFB7B49A, 0xFF8FB8B0)
     else
         palette(false, 0xFFEFF3EC, 0xFF1B241C, 0xFF4F7A4A, 0xFF7A7650, 0xFF3F7A70)
+    AppTheme.INDIGO -> if (dark)
+        palette(true, 0xFF0F1230, 0xFFE8EAFF, 0xFF8C9EFF, 0xFF5CC8FF, 0xFFC3B1FF)
+    else
+        palette(false, 0xFFEFF0FF, 0xFF14173A, 0xFF3A44C4, 0xFF0B7FB0, 0xFF7B5BC9)
+    AppTheme.TEAL -> if (dark)
+        palette(true, 0xFF071C1E, 0xFFDDF4F2, 0xFF2FD4C4, 0xFFFF8A75, 0xFFF2D27A)
+    else
+        palette(false, 0xFFE8F6F5, 0xFF0A2427, 0xFF0A8A82, 0xFFC4503A, 0xFF9A7A12)
+    AppTheme.AMBER -> if (dark)
+        palette(true, 0xFF1C1408, 0xFFFFEFD0, 0xFFFFB300, 0xFFD9A066, 0xFFFF7043)
+    else
+        palette(false, 0xFFFFF4DC, 0xFF2B1D05, 0xFF9A6A00, 0xFF7C5A33, 0xFFC24A1A)
+    AppTheme.SMOKE -> if (dark)
+        palette(true, 0xFF161616, 0xFFEDEBE8, 0xFFC9C4BC, 0xFF9A958E, 0xFFE0B98A)
+    else
+        palette(false, 0xFFF3F1EE, 0xFF1E1D1B, 0xFF5E5A54, 0xFF7A756D, 0xFF9A6B2E)
+    AppTheme.PEACH -> if (dark)
+        palette(true, 0xFF241512, 0xFFFFEDE3, 0xFFFFA68A, 0xFFFFCB8A, 0xFFF28CA8)
+    else
+        palette(false, 0xFFFFF1EA, 0xFF33180F, 0xFFC4492A, 0xFF9A6020, 0xFFB03A60)
+    AppTheme.LAVENDER -> if (dark)
+        palette(true, 0xFF1A1626, 0xFFF1ECFA, 0xFFB9A3F0, 0xFF9FB4E8, 0xFFE6B8E0)
+    else
+        palette(false, 0xFFF4F0FB, 0xFF221B33, 0xFF6B52B8, 0xFF4A6AA8, 0xFFA24A92)
+    AppTheme.EMBER -> if (dark)
+        palette(true, 0xFF0E0B0A, 0xFFF0E4DC, 0xFFFF7A33, 0xFFE0503A, 0xFFFFB04D)
+    else
+        palette(false, 0xFFF5EEEA, 0xFF1F1411, 0xFFC24A0A, 0xFFB03020, 0xFF9A6410)
+    AppTheme.GLACIER -> if (dark)
+        palette(true, 0xFF0B1820, 0xFFEAF6FB, 0xFF9FE3FF, 0xFF7FB8D6, 0xFFB8F0E6)
+    else
+        palette(false, 0xFFF2FAFD, 0xFF0E2430, 0xFF0F7FA8, 0xFF3F7490, 0xFF2A9A86)
+    AppTheme.TOKYO -> if (dark)
+        palette(true, 0xFF0D1024, 0xFFEDEBFA, 0xFFFF6FA5, 0xFF5AB8FF, 0xFFFFC857)
+    else
+        palette(false, 0xFFF3F2FC, 0xFF151833, 0xFFC22A6C, 0xFF1B72B8, 0xFF9A6C00)
+    AppTheme.EMERALD -> if (dark)
+        palette(true, 0xFF08190F, 0xFFE0F4E6, 0xFF2ECC71, 0xFFD4B24C, 0xFF7FD8B0)
+    else
+        palette(false, 0xFFEAF6EE, 0xFF0C2214, 0xFF0E7A3E, 0xFF8A6D10, 0xFF2A8A68)
+    AppTheme.SAPPHIRE -> if (dark)
+        palette(true, 0xFF08142E, 0xFFE6EEFF, 0xFF5B8CFF, 0xFFB4C4E0, 0xFF4DD0E1)
+    else
+        palette(false, 0xFFEBF1FF, 0xFF0B1A3D, 0xFF1E4FD0, 0xFF55698C, 0xFF0E8A9A)
+    AppTheme.BLUSH -> if (dark)
+        palette(true, 0xFF221618, 0xFFF8E8E6, 0xFFE8A0A8, 0xFFD9B8A0, 0xFFB8C8A8)
+    else
+        palette(false, 0xFFFAEFEC, 0xFF2E1A1C, 0xFFA84856, 0xFF8A6A52, 0xFF5E7A4A)
+    AppTheme.CITRUS -> if (dark)
+        palette(true, 0xFF17180A, 0xFFF7F5D2, 0xFFFFD93D, 0xFFFF8A4C, 0xFF8FD14F)
+    else
+        palette(false, 0xFFFBF9DE, 0xFF232408, 0xFF8A7400, 0xFFC2551A, 0xFF4A8A12)
+    AppTheme.CHOCOLATE -> if (dark)
+        palette(true, 0xFF1A100C, 0xFFF2E2D6, 0xFFD28B52, 0xFFA8765C, 0xFFE6B87A)
+    else
+        palette(false, 0xFFF3E8DF, 0xFF2A1810, 0xFF8A4A1E, 0xFF6E4A3A, 0xFFA8741E)
+    AppTheme.DAWN -> if (dark)
+        palette(true, 0xFF1E1426, 0xFFFFEEF0, 0xFFFFA5A5, 0xFFFFD08A, 0xFF9CC8FF)
+    else
+        palette(false, 0xFFFFF2F0, 0xFF2D1A33, 0xFFC24A5A, 0xFF9A6A18, 0xFF2F6EB8)
+    AppTheme.BERRY -> if (dark)
+        palette(true, 0xFF1A0E22, 0xFFF6E6F7, 0xFFE0489F, 0xFF7B7BFF, 0xFFB06AD9)
+    else
+        palette(false, 0xFFF9EDFA, 0xFF2A1233, 0xFFB0186E, 0xFF4545C9, 0xFF8A3FB0)
     AppTheme.DYNAMIC -> appColorScheme(dynamicCycle[0], dark)
 }
 
 /** Мягко скруглённые панели у «нежных» тем, у остальных — стандартные формы. */
 fun appShapes(theme: AppTheme): Shapes = when (theme) {
-    AppTheme.PASTEL, AppTheme.SAKURA, AppTheme.VIOLET -> Shapes(
+    AppTheme.PASTEL, AppTheme.SAKURA, AppTheme.VIOLET,
+    AppTheme.PEACH, AppTheme.BLUSH, AppTheme.LAVENDER, AppTheme.DAWN -> Shapes(
         extraSmall = RoundedCornerShape(8.dp),
         small = RoundedCornerShape(12.dp),
         medium = RoundedCornerShape(16.dp),

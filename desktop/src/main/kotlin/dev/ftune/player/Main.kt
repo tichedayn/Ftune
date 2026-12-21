@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
@@ -54,6 +56,8 @@ import javax.swing.SwingUtilities
 import kotlin.system.exitProcess
 
 fun main(args: Array<String>) {
+    // Системный прокси (VPN в режиме прокси, корпоративный прокси). Нужно задать до первого сетевого запроса.
+    System.setProperty("java.net.useSystemProxies", "true")
     AppLog.initialize(AppPaths.dataDir)
     // Отрисовка: на Windows пробуем OpenGL (DirectX у Skia оставляет белые/чёрные полосы при растягивании окна).
     // Если прошлый запуск с OpenGL не дошёл до окна (остался файл render_try), берём систему по умолчанию.
@@ -128,22 +132,27 @@ fun main(args: Array<String>) {
         var miniVisible by remember { mutableStateOf(false) }
         var miniHiddenAt by remember { mutableLongStateOf(0L) }
         val openMain: () -> Unit = { windowVisible = true; windowState.isMinimized = false; showTick++ }
+        // двойной левый клик по значку: окно открыто — прячем в трей, спрятано или свёрнуто — открываем
+        val toggleMain: () -> Unit = {
+            if (windowVisible && !windowState.isMinimized) windowVisible = false else openMain()
+        }
         val hideMini: () -> Unit = {
             if (miniVisible) { miniVisible = false; miniHiddenAt = System.currentTimeMillis() }
         }
         if (trayOk) {
             val trayImage = remember { useResource("icon.png") { javax.imageio.ImageIO.read(it) } }
             val onQuit by rememberUpdatedState(quit)
+            val onToggleMain by rememberUpdatedState(toggleMain)
             DisposableEffect(Unit) {
                 val icon = java.awt.TrayIcon(trayImage, AppPaths.APP_NAME)
                 icon.isImageAutoSize = true
-                // двойной клик по значку открывает окно приложения
-                icon.addActionListener { SwingUtilities.invokeLater { hideMini(); openMain() } }
+                // двойной левый клик по значку: открыть / закрыть (убрать в трей) окно приложения
+                icon.addActionListener { SwingUtilities.invokeLater { hideMini(); onToggleMain() } }
                 icon.addMouseListener(object : java.awt.event.MouseAdapter() {
                     override fun mouseReleased(e: java.awt.event.MouseEvent) {
                         val px = e.xOnScreen
                         val py = e.yOnScreen
-                        // левый клик ничего не делает: окно открывает только двойной (см. addActionListener ниже)
+                        // левый клик ничего не делает: окно открывает/закрывает только двойной (см. addActionListener выше)
                         val right = e.button == java.awt.event.MouseEvent.BUTTON3 || e.isPopupTrigger
                         if (!right) return
                         SwingUtilities.invokeLater {
@@ -182,8 +191,13 @@ fun main(args: Array<String>) {
             )
         }
 
+        val closeScope = rememberCoroutineScope()
         val requestClose: () -> Unit = {
-            if (trayOk && store.trayOnClose) windowVisible = false else quit()
+            if (trayOk && store.trayOnClose) {
+                // сначала обычная системная анимация сворачивания, потом окно прячется — как при обычном закрытии
+                windowState.isMinimized = true
+                closeScope.launch { kotlinx.coroutines.delay(260); windowVisible = false }
+            } else quit()
         }
 
         Window(

@@ -49,10 +49,6 @@ internal fun ScreenRoot(s: ScreenState) {
                     )
                 }
 
-                if (current != null) {
-                    MiniPlayer(player, current, isPlaying, onOpen = { expanded = true })
-                }
-
                 ScreenBottomNavigation(
                     tab = tab,
                     searchSheet = searchSheet,
@@ -61,6 +57,11 @@ internal fun ScreenRoot(s: ScreenState) {
                     onSelectTab = { selectedTab ->
                         tab = selectedTab
                         if (selectedTab == 0) homeOpen = false
+                    },
+                    above = {
+                        if (current != null) {
+                            MiniPlayer(player, current, isPlaying, onOpen = { expanded = true })
+                        }
                     }
                 )
             }

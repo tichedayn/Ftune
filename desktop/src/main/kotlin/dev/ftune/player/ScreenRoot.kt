@@ -90,7 +90,7 @@ internal fun ScreenRoot(s: ScreenState) {
             // Animatable создаётся заново прямо при смене вкладки (с нуля), иначе новое содержимое на кадр
             // мелькало полностью видимым, а потом «проигрывалось» второй раз
             val tabAnim = remember(tab) { Animatable(0f) }
-            LaunchedEffect(tab) { tabAnim.animateTo(1f, tween(220, easing = FastOutSlowInEasing)) }
+            LaunchedEffect(tab) { tabAnim.animateTo(1f, tween(320, easing = FastOutSlowInEasing)) }
             // Область контента — отдельная «карточка»: своё скругление, цвет и тонкая рамка; рейка, заголовок
             // окна и плеер остаются на цвете рамки интерфейса.
             val cardShape = RoundedCornerShape(18.dp)
@@ -104,8 +104,12 @@ internal fun ScreenRoot(s: ScreenState) {
             ) {
             Column(
                 Modifier.fillMaxSize().graphicsLayer {
-                    alpha = tabAnim.value
-                    translationY = (1f - tabAnim.value) * 8.dp.toPx()
+                    // вкладка разворачивается: проявляется, поднимается снизу и чуть увеличивается
+                    val v = tabAnim.value
+                    alpha = v
+                    translationY = (1f - v) * 16.dp.toPx()
+                    scaleX = 0.97f + 0.03f * v
+                    scaleY = 0.97f + 0.03f * v
                 }
             ) {
                 ScreenHeader(s)

@@ -2,56 +2,89 @@ package dev.ftune.player
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PlaylistRemove
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 
-/** Панель действий для выбранных треков библиотеки. */
+/** Панель действий для выбранных треков библиотеки: «квадратик» выделения, удалить и меню «⋮». */
 @Composable
 internal fun LibrarySelectionToolbar(
     selectedCount: Int,
+    allSelected: Boolean,
+    allPinned: Boolean,
     activePlaylist: String?,
-    onClear: () -> Unit,
-    onSelectAll: () -> Unit,
+    onToggleAll: () -> Unit,
+    onTogglePin: () -> Unit,
     onAddToPlaylist: () -> Unit,
     onRemoveFromPlaylist: (String) -> Unit,
     onDelete: () -> Unit
 ) {
     if (selectedCount == 0) return
+    var menu by remember { mutableStateOf(false) }
 
     Surface(tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = onClear) {
-                Icon(Icons.Rounded.Close, tr("Отмена"))
-            }
+            // выбраны все — галочка, часть — чёрточка; нажатие выбирает все или снимает выделение
+            TriStateCheckbox(
+                state = if (allSelected) ToggleableState.On else ToggleableState.Indeterminate,
+                onClick = onToggleAll
+            )
             Text(
                 tr("Выбрано: {0}", selectedCount),
                 Modifier.weight(1f),
                 style = MaterialTheme.typography.titleMedium
             )
-            IconButton(onClick = onSelectAll) {
-                Icon(Icons.Rounded.SelectAll, tr("Выбрать все"))
-            }
-            IconButton(onClick = onAddToPlaylist) {
-                Icon(Icons.Rounded.CreateNewFolder, tr("В плейлист"))
-            }
-            activePlaylist?.let { playlist ->
-                TextButton(onClick = { onRemoveFromPlaylist(playlist) }) {
-                    Text(tr("Из плейлиста"))
-                }
-            }
             IconButton(onClick = onDelete) {
                 Icon(Icons.Rounded.Delete, tr("Удалить"))
+            }
+            Box {
+                IconButton(onClick = { menu = true }) {
+                    Icon(Icons.Rounded.MoreVert, tr("Ещё"))
+                }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(
+                        text = { Text(if (allPinned) tr("Открепить") else tr("Закрепить")) },
+                        leadingIcon = { Icon(Icons.Rounded.PushPin, null) },
+                        onClick = {
+                            menu = false
+                            onTogglePin()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text(tr("В плейлист…")) },
+                        leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, null) },
+                        onClick = {
+                            menu = false
+                            onAddToPlaylist()
+                        }
+                    )
+                    activePlaylist?.let { playlist ->
+                        DropdownMenuItem(
+                            text = { Text(tr("Из плейлиста")) },
+                            leadingIcon = { Icon(Icons.Rounded.PlaylistRemove, null) },
+                            onClick = {
+                                menu = false
+                                onRemoveFromPlaylist(playlist)
+                            }
+                        )
+                    }
+                }
             }
         }
     }

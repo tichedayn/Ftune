@@ -7,6 +7,9 @@ import android.content.Context
 import android.os.Build
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
+import androidx.core.graphics.drawable.toBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -80,6 +83,16 @@ fun AboutDialog(onDismiss: () -> Unit) {
     val ctx = LocalContext.current
     val uri = LocalUriHandler.current
     val version = remember { installedVersion(ctx) }
+    // painterResource(R.mipmap.ic_launcher) падает на адаптивной иконке (Android 8+), поэтому рисуем значок приложения через PackageManager;
+    // если не вышло — запасной значок, а не вылет окна
+    val appIcon = remember {
+        try {
+            ctx.packageManager.getApplicationIcon(ctx.packageName).toBitmap(192, 192).asImageBitmap()
+        } catch (e: Throwable) {
+            AppLog.error("AboutDialog.appIcon", e)
+            null
+        }
+    }
     val details = remember(version) {
         "${AppInfo.NAME} $version\n" +
             "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})\n" +
@@ -91,12 +104,20 @@ fun AboutDialog(onDismiss: () -> Unit) {
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier.size(56.dp).clip(RoundedCornerShape(16.dp))
-                            .background(MaterialTheme.colorScheme.primaryContainer),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Rounded.MusicNote, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp))
+                    if (appIcon != null) {
+                        Image(
+                            bitmap = appIcon,
+                            contentDescription = null,
+                            modifier = Modifier.size(56.dp).clip(RoundedCornerShape(14.dp))
+                        )
+                    } else {
+                        Box(
+                            Modifier.size(56.dp).clip(RoundedCornerShape(16.dp))
+                                .background(MaterialTheme.colorScheme.primaryContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Rounded.MusicNote, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp))
+                        }
                     }
                     Spacer(Modifier.width(14.dp))
                     Column {

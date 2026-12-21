@@ -45,7 +45,7 @@ internal fun BoxScope.ScreenTitleBar(s: ScreenState) {
             titleBar(expanded) {
               Row(verticalAlignment = Alignment.CenterVertically) {
                 if (tab != 2) {
-                Spacer(Modifier.width(36.dp)) // зеркало кнопки загрузок: поиск остаётся ровно по центру
+                Spacer(Modifier.width(DL_SLOT)) // зеркало кнопки загрузок: поиск остаётся ровно по центру
                 TitleSearch(
                     modifier = Modifier.onGloballyPositioned { searchBounds = it.boundsInRoot() },
                     query = url,
