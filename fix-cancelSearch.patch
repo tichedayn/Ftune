@@ -1,0 +1,30 @@
+diff --git a/android/app/src/main/java/dev/ftune/player/ScreenStateLibrary.kt b/android/app/src/main/java/dev/ftune/player/ScreenStateLibrary.kt
+index c2e0f5e..81f0037 100644
+--- a/android/app/src/main/java/dev/ftune/player/ScreenStateLibrary.kt
++++ b/android/app/src/main/java/dev/ftune/player/ScreenStateLibrary.kt
+@@ -69,8 +69,11 @@ internal abstract class ScreenStateLibrary(
+     }
+ 
+     // Закрыли выдвижной поиск — он сбрасывается целиком: запрос, результаты, подсказки, выбор
++    // Прерывание идущего поиска; подставляется в ScreenStateSearch (он ниже по цепочке наследования)
++    var cancelSearchHook: () -> Unit = {}
++
+     val resetSearch: () -> Unit = {
+-        cancelSearch()
++        cancelSearchHook()
+         closeImportResult()
+         selected = selected - results.map { it.url }.toSet()
+         url = ""
+diff --git a/android/app/src/main/java/dev/ftune/player/ScreenStateSearch.kt b/android/app/src/main/java/dev/ftune/player/ScreenStateSearch.kt
+index bf71993..67a01f1 100644
+--- a/android/app/src/main/java/dev/ftune/player/ScreenStateSearch.kt
++++ b/android/app/src/main/java/dev/ftune/player/ScreenStateSearch.kt
+@@ -43,6 +43,8 @@ internal abstract class ScreenStateSearch(
+         loadingMore = false
+     }
+ 
++    init { cancelSearchHook = cancelSearch }
++
+     val runSearch: (String, SearchKind) -> Unit = { q, k ->
+         launchSearch(main = true) {
+             searching = true

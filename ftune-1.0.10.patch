@@ -163,19 +163,23 @@ index 980e664..0b95360 100644
  
                  Column(Modifier.weight(1f).fillMaxWidth()) {
 diff --git a/android/app/src/main/java/dev/ftune/player/ScreenStateLibrary.kt b/android/app/src/main/java/dev/ftune/player/ScreenStateLibrary.kt
-index 0205f55..c2e0f5e 100644
+index 0205f55..81f0037 100644
 --- a/android/app/src/main/java/dev/ftune/player/ScreenStateLibrary.kt
 +++ b/android/app/src/main/java/dev/ftune/player/ScreenStateLibrary.kt
-@@ -70,6 +70,7 @@ internal abstract class ScreenStateLibrary(
+@@ -69,7 +69,11 @@ internal abstract class ScreenStateLibrary(
+     }
  
      // Закрыли выдвижной поиск — он сбрасывается целиком: запрос, результаты, подсказки, выбор
++    // Прерывание идущего поиска; подставляется в ScreenStateSearch (он ниже по цепочке наследования)
++    var cancelSearchHook: () -> Unit = {}
++
      val resetSearch: () -> Unit = {
-+        cancelSearch()
++        cancelSearchHook()
          closeImportResult()
          selected = selected - results.map { it.url }.toSet()
          url = ""
 diff --git a/android/app/src/main/java/dev/ftune/player/ScreenStateSearch.kt b/android/app/src/main/java/dev/ftune/player/ScreenStateSearch.kt
-index 2e19a5c..bf71993 100644
+index 2e19a5c..67a01f1 100644
 --- a/android/app/src/main/java/dev/ftune/player/ScreenStateSearch.kt
 +++ b/android/app/src/main/java/dev/ftune/player/ScreenStateSearch.kt
 @@ -8,7 +8,10 @@ import androidx.compose.material.icons.rounded.Search
@@ -189,7 +193,7 @@ index 2e19a5c..bf71993 100644
  import kotlinx.coroutines.launch
  import kotlinx.coroutines.withContext
  import java.io.File
-@@ -17,8 +20,31 @@ import dev.ftune.player.importer.PlaylistExtractor
+@@ -17,8 +20,33 @@ import dev.ftune.player.importer.PlaylistExtractor
  internal abstract class ScreenStateSearch(
      c: android.content.Context, d: File, st: LibraryStore, pl: Player, sc: kotlinx.coroutines.CoroutineScope, sv: ScreenSaved
  ) : ScreenStateDownloads(c, d, st, pl, sc, sv) {
@@ -216,13 +220,15 @@ index 2e19a5c..bf71993 100644
 +        loadingMore = false
 +    }
 +
++    init { cancelSearchHook = cancelSearch }
++
      val runSearch: (String, SearchKind) -> Unit = { q, k ->
 -        scope.launch {
 +        launchSearch(main = true) {
              searching = true
              searchEmpty = false
              error = null
-@@ -40,6 +66,8 @@ internal abstract class ScreenStateSearch(
+@@ -40,6 +68,8 @@ internal abstract class ScreenStateSearch(
                  importKeys = emptySet()
                  importTarget = null
                  searchEmpty = results.isEmpty()
@@ -231,7 +237,7 @@ index 2e19a5c..bf71993 100644
              } catch (e: Exception) {
                  AppLog.error("Search failed for \"$q\"", e)
                  error = e.message ?: e.toString()
-@@ -71,7 +99,7 @@ internal abstract class ScreenStateSearch(
+@@ -71,7 +101,7 @@ internal abstract class ScreenStateSearch(
      val loadMore: () -> Unit = {
          val page = nextPage
          if (page != null && !loadingMore && !searching && searchedQuery.isNotEmpty()) {
@@ -240,7 +246,7 @@ index 2e19a5c..bf71993 100644
                  loadingMore = true
                  try {
                      val more = withContext(Dispatchers.IO) {
-@@ -79,6 +107,8 @@ internal abstract class ScreenStateSearch(
+@@ -79,6 +109,8 @@ internal abstract class ScreenStateSearch(
                      }
                      results = (results + more.items).distinctBy { it.url }
                      nextPage = more.next
@@ -249,7 +255,7 @@ index 2e19a5c..bf71993 100644
                  } catch (e: Exception) {
                      AppLog.error("Loading more search results failed for \"$searchedQuery\"", e)
                      error = e.message ?: e.toString()
-@@ -92,7 +122,7 @@ internal abstract class ScreenStateSearch(
+@@ -92,7 +124,7 @@ internal abstract class ScreenStateSearch(
      val importPlaylistRun: (String?) -> Unit = { target ->
          val playlistUrl = url.trim()
  
@@ -258,7 +264,7 @@ index 2e19a5c..bf71993 100644
              searching = true
              error = null
  
-@@ -115,6 +145,10 @@ internal abstract class ScreenStateSearch(
+@@ -115,6 +147,10 @@ internal abstract class ScreenStateSearch(
                      }
                  }
  
@@ -269,7 +275,7 @@ index 2e19a5c..bf71993 100644
              } catch (e: Exception) {
                  error = e.message ?: tr("Ошибка импорта")
              }
-@@ -132,7 +166,7 @@ internal abstract class ScreenStateSearch(
+@@ -132,7 +168,7 @@ internal abstract class ScreenStateSearch(
          val track = importedPlaylist.getOrNull(index)
  
          if (track != null) {
@@ -278,7 +284,7 @@ index 2e19a5c..bf71993 100644
                  searching = true
                  error = null
  
-@@ -147,6 +181,10 @@ internal abstract class ScreenStateSearch(
+@@ -147,6 +183,10 @@ internal abstract class ScreenStateSearch(
                          error = tr("Аудио не найдено")
                      }
  

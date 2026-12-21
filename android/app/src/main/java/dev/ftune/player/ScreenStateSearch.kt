@@ -43,6 +43,8 @@ internal abstract class ScreenStateSearch(
         loadingMore = false
     }
 
+    init { cancelSearchHook = cancelSearch }
+
     val runSearch: (String, SearchKind) -> Unit = { q, k ->
         launchSearch(main = true) {
             searching = true
