@@ -14,6 +14,10 @@ try { Wait-Process -Id $ProcId -Timeout 30 } catch { }
 & taskkill.exe /F /T /IM Ftune.exe 2>$null | Out-Null
 Start-Sleep -Milliseconds 700
 
+# Safety: /MIR deletes files, so never mirror into a folder that is not a Ftune install
+#         (a path cut at a space once turned "C:\Program Files\Ftune" into "C:\Program").
+if ($args.Count -gt 0 -or -not (Test-Path (Join-Path $Dst 'Ftune.exe'))) { exit 1 }
+
 # 2. mirror the new version over the old one.
 #    The installer's uninstaller (unins*) is kept, so "Uninstall" in Windows keeps working.
 $done = $false

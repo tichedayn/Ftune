@@ -7,6 +7,7 @@
 
 ## [1.0.9] — December 20
 
+- Fix: in-app update on PC failed when Ftune was installed in a path with a space (Program Files).
 - Fix: YouTube track downloads should no longer fail with HTTP 403.
 - Fix: on Android the library search field no longer moves off screen while typing.
 - Fix: YouTube Music search reads the response a second way when the main parser finds no tracks.

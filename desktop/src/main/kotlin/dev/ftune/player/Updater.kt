@@ -88,6 +88,10 @@ object Updater {
         return c == r || c.path.startsWith(r.path + File.separator)
     }
 
+    /** Формат параметра -EncodedCommand: Base64 от UTF-16LE. */
+    fun encodePowerShell(command: String): String =
+        java.util.Base64.getEncoder().encodeToString(command.toByteArray(Charsets.UTF_16LE))
+
     fun isNewer(latest: String, current: String): Boolean {
         fun parts(v: String) = v.removePrefix("v").split('.').map { it.toIntOrNull() ?: 0 }
         val a = parts(latest)
@@ -300,9 +304,11 @@ object Updater {
         } else {
             // Program Files: один запрос UAC, но без окон установщика
             val inner = psArgs.replace("'", "''")
+            val command = "try { Start-Process -FilePath powershell -ArgumentList '$inner' -Verb RunAs -WindowStyle Hidden -ErrorAction Stop } catch { exit 1 }"
+            // Только -EncodedCommand: в обычном -Command кавычки вокруг путей терялись, «C:\Program Files\Ftune»
+            // превращался в «C:\Program», и обновление копировалось не туда.
             val ps = ProcessBuilder(
-                "powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command",
-                "try { Start-Process -FilePath powershell -ArgumentList '$inner' -Verb RunAs -WindowStyle Hidden -ErrorAction Stop } catch { exit 1 }"
+                "powershell", "-NoProfile", "-WindowStyle", "Hidden", "-EncodedCommand", encodePowerShell(command)
             ).redirectErrorStream(true).start()
             val code = withContext(Dispatchers.IO) { ps.waitFor() }
             if (code != 0) {
