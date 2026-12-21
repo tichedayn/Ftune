@@ -107,12 +107,12 @@ fun TrayMiniPlayer(
     var dialogVisible by remember { mutableStateOf(false) }
     var shown by remember { mutableStateOf(false) }
     var expanding by remember { mutableStateOf(false) }
+    // Окно показывается сразу, а сама анимация появления запускается позже — когда окно уже на экране и рисует кадры
+    // (см. LaunchedEffect в окне ниже): иначе она проигрывалась за невидимым ещё окном, и пользователь видел «просто появилось».
     LaunchedEffect(visible) {
         if (visible) {
             expanding = false
             dialogVisible = true
-            delay(40)
-            shown = true
         } else {
             shown = false
             delay(260)
@@ -142,7 +142,10 @@ fun TrayMiniPlayer(
         }
         LaunchedEffect(visible) {
             if (visible) {
-                delay(40)
+                // ждём, пока окно реально показано и отрисовало несколько кадров, и только потом запускаем появление
+                while (!win.isShowing) delay(8)
+                repeat(3) { withFrameNanos { } }
+                shown = true
                 win.toFront()
                 win.requestFocus()
             }
@@ -157,10 +160,11 @@ fun TrayMiniPlayer(
         val shownTheme = if (dynamic) pick else baseTheme
         AppMaterialTheme(colorScheme = appColorScheme(shownTheme, dark), shapes = appShapes(baseTheme)) {
             val origin = TransformOrigin(0.8f, 1f)
+            // Появление — зеркало закрытия: те же длительности, масштаб, сдвиг и точка привязки
             AnimatedVisibility(
                 visible = shown,
-                enter = fadeIn(tween(200)) + scaleIn(tween(260), initialScale = 0.86f, transformOrigin = origin) +
-                    slideInVertically(tween(260)) { it / 8 },
+                enter = fadeIn(tween(160)) + scaleIn(tween(200), initialScale = 0.9f, transformOrigin = origin) +
+                    slideInVertically(tween(200)) { it / 10 },
                 exit = if (expanding)
                     fadeOut(tween(220)) + scaleOut(tween(240), targetScale = 1.18f, transformOrigin = TransformOrigin.Center)
                 else

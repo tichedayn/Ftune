@@ -23,7 +23,9 @@ internal fun ScreenRoot(s: ScreenState) {
                     visible = !searchSheet,
                     importing = importing,
                     info = info,
-                    error = error
+                    error = error,
+                    onDismissInfo = { info = null },
+                    onDismissError = { error = null }
                 )
 
                 Column(Modifier.weight(1f).fillMaxWidth()) {

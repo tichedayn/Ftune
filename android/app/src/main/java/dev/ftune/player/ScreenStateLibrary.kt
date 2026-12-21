@@ -70,6 +70,7 @@ internal abstract class ScreenStateLibrary(
 
     // Закрыли выдвижной поиск — он сбрасывается целиком: запрос, результаты, подсказки, выбор
     val resetSearch: () -> Unit = {
+        cancelSearch()
         closeImportResult()
         selected = selected - results.map { it.url }.toSet()
         url = ""

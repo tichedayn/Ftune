@@ -180,6 +180,7 @@ internal fun ScreenEffects(s: ScreenState) {
         LaunchedEffect(tab, searchSheet) {
             if (tab != 2 && !searchSheet) {
                 searchGen++
+                cancelSearch()
                 url = ""
                 results = emptyList()
                 nextPage = null

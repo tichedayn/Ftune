@@ -25,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Box
@@ -79,11 +80,16 @@ fun ScreenBottomNavigation(
         Box(Modifier.zIndex(1f).graphicsLayer { translationY = if (reserve) slide * barHeight else 0f }) { above() }
         Column(Modifier.background(barBg).navigationBarsPadding()) {
             if (reserve) {
+                // Фон панели рисует обёртка выше (barBg, он меняет цвет на месте), а сама панель прозрачная:
+                // иначе при открытии плейлиста её собственный прямоугольник уплывал вниз отдельным «квадратом».
+                // Вниз уезжают только кнопки и подписи.
                 NavigationBar(
                     modifier = Modifier.onSizeChanged { barHeight = it.height }.graphicsLayer {
                         translationY = slide * (size.height + 48.dp.toPx())
                         alpha = 1f - 0.6f * slide
                     },
+                    containerColor = Color.Transparent,
+                    tonalElevation = 0.dp,
                     windowInsets = WindowInsets(0.dp)
                 ) {
                     NavigationBarItem(

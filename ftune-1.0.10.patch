@@ -1,0 +1,604 @@
+diff --git a/.github/workflows/desktop-release.yml b/.github/workflows/desktop-release.yml
+index aeb3093..ab1e2c6 100644
+--- a/.github/workflows/desktop-release.yml
++++ b/.github/workflows/desktop-release.yml
+@@ -1,6 +1,6 @@
+ name: Desktop release
+ 
+-# Запуск: git tag v1.0.9 && git push origin v1.0.9
++# Запуск: git tag v1.0.10 && git push origin v1.0.10
+ on:
+   push:
+     tags: ['v*']
+diff --git a/GLOBALCHANGES.md b/GLOBALCHANGES.md
+index eafffa6..b5cf732 100644
+--- a/GLOBALCHANGES.md
++++ b/GLOBALCHANGES.md
+@@ -5,8 +5,16 @@
+ 
+ 
+ 
++## [1.0.10] — December 21
++
++- Fix: search error and hint lines (PC and Android) now have a close button and disappear on their own after a few seconds instead of hanging on screen.
++- Fix: if a search has already started, closing search (the sheet, the tab, or leaving the tab) cancels it: a late reply no longer shows up, the progress indicator stops and no error pops up.
++- Visual: the tray mini-player on PC now appears as smoothly as it closes (the opening animation used to be invisible).
++- Visual: on Android opening a playlist no longer leaves a "square" drifting down from the bottom bar: only the buttons slide away, the background changes colour in place.
++
+ ## [1.0.9] — December 20
+ 
++- Fix: the Windows installer no longer asks for a restart ("previous installation was not completed"); it clears Ftune's pending Windows file operations itself.
+ - Fix: in-app update on PC failed when Ftune was installed in a path with a space (Program Files).
+ - Fix: YouTube track downloads should no longer fail with HTTP 403.
+ - Fix: on Android the library search field no longer moves off screen while typing.
+diff --git a/GLOBALCHANGES_RU.md b/GLOBALCHANGES_RU.md
+index 50a0418..65f961c 100644
+--- a/GLOBALCHANGES_RU.md
++++ b/GLOBALCHANGES_RU.md
+@@ -4,6 +4,13 @@
+ 
+ 
+ 
++## [1.0.10] — 21 декабря
++
++- Исправление: строки ошибок и подсказок поиска (ПК и Android) теперь с крестиком и сами исчезают через несколько секунд, а не висят на экране.
++- Исправление: если поиск уже начался, закрытие поиска (шторки, вкладки или уход с вкладки) прерывает его: поздний ответ больше не появляется, индикатор загрузки гаснет, ошибка не всплывает.
++- Визуально: мини-плеер в трее на ПК появляется так же плавно, как закрывается (раньше анимация появления была не видна).
++- Визуально: на Android при открытии плейлиста нижняя панель больше не оставляет «квадрат», уплывающий вниз: уезжают только кнопки, фон меняет цвет на месте.
++
+ ## [1.0.9] — 20 декабря
+ 
+ - Исправление: установщик на ПК больше не требует перезагрузку («установка предыдущей программы не завершена») — отложенные операции Windows для файлов Ftune он убирает сам.
+diff --git a/android/app/build.gradle.kts b/android/app/build.gradle.kts
+index faf5d05..9889839 100644
+--- a/android/app/build.gradle.kts
++++ b/android/app/build.gradle.kts
+@@ -26,8 +26,8 @@ android {
+         applicationId = "dev.ftune.player"
+         minSdk = 24
+         targetSdk = 37
+-        versionCode = 109
+-        versionName = "1.0.9"
++        versionCode = 110
++        versionName = "1.0.10"
+         buildConfigField("String", "WHATS_NEW_RU", whatsNew("GLOBALCHANGES_RU.md", versionName!!))
+         buildConfigField("String", "WHATS_NEW_EN", whatsNew("GLOBALCHANGES.md", versionName!!))
+ 
+diff --git a/android/app/src/main/java/dev/ftune/player/LibrarySelectionToolbar.kt b/android/app/src/main/java/dev/ftune/player/LibrarySelectionToolbar.kt
+index 76bed91..53fe48e 100644
+--- a/android/app/src/main/java/dev/ftune/player/LibrarySelectionToolbar.kt
++++ b/android/app/src/main/java/dev/ftune/player/LibrarySelectionToolbar.kt
+@@ -90,28 +90,22 @@ internal fun LibrarySelectionToolbar(
+     }
+ }
+ 
+-/** Короткие сообщения и ошибки над содержимым экрана. */
++/** Короткие сообщения и ошибки над содержимым экрана: с крестиком, сами исчезают через несколько секунд. */
+ @Composable
+ internal fun ScreenStatusMessage(
+     visible: Boolean,
+     importing: Boolean,
+     info: String?,
+-    error: String?
++    error: String?,
++    onDismissInfo: () -> Unit,
++    onDismissError: () -> Unit
+ ) {
+     if (!visible || (!importing && info == null && error == null)) return
+ 
+     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)) {
+         if (importing) LinearProgressIndicator(Modifier.fillMaxWidth())
+-        info?.let {
+-            androidx.compose.foundation.text.selection.SelectionContainer {
+-                Text(it, color = MaterialTheme.colorScheme.primary, fontSize = 13.sp)
+-            }
+-        }
+-        error?.let {
+-            androidx.compose.foundation.text.selection.SelectionContainer {
+-                Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
+-            }
+-        }
++        info?.let { DismissibleMessage(it, MaterialTheme.colorScheme.primary, onDismissInfo) }
++        error?.let { DismissibleMessage(it, MaterialTheme.colorScheme.error, onDismissError) }
+     }
+ }
+ 
+diff --git a/android/app/src/main/java/dev/ftune/player/ScreenBottomNavigation.kt b/android/app/src/main/java/dev/ftune/player/ScreenBottomNavigation.kt
+index f93f5d3..b52bb12 100644
+--- a/android/app/src/main/java/dev/ftune/player/ScreenBottomNavigation.kt
++++ b/android/app/src/main/java/dev/ftune/player/ScreenBottomNavigation.kt
+@@ -25,6 +25,7 @@ import androidx.compose.material3.Text
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.getValue
+ import androidx.compose.ui.Modifier
++import androidx.compose.ui.graphics.Color
+ import androidx.compose.ui.graphics.graphicsLayer
+ import androidx.compose.ui.unit.dp
+ import androidx.compose.foundation.layout.Box
+@@ -79,11 +80,16 @@ fun ScreenBottomNavigation(
+         Box(Modifier.zIndex(1f).graphicsLayer { translationY = if (reserve) slide * barHeight else 0f }) { above() }
+         Column(Modifier.background(barBg).navigationBarsPadding()) {
+             if (reserve) {
++                // Фон панели рисует обёртка выше (barBg, он меняет цвет на месте), а сама панель прозрачная:
++                // иначе при открытии плейлиста её собственный прямоугольник уплывал вниз отдельным «квадратом».
++                // Вниз уезжают только кнопки и подписи.
+                 NavigationBar(
+                     modifier = Modifier.onSizeChanged { barHeight = it.height }.graphicsLayer {
+                         translationY = slide * (size.height + 48.dp.toPx())
+                         alpha = 1f - 0.6f * slide
+                     },
++                    containerColor = Color.Transparent,
++                    tonalElevation = 0.dp,
+                     windowInsets = WindowInsets(0.dp)
+                 ) {
+                     NavigationBarItem(
+diff --git a/android/app/src/main/java/dev/ftune/player/ScreenDialogs.kt b/android/app/src/main/java/dev/ftune/player/ScreenDialogs.kt
+index 7c5fbf2..6af9d8a 100644
+--- a/android/app/src/main/java/dev/ftune/player/ScreenDialogs.kt
++++ b/android/app/src/main/java/dev/ftune/player/ScreenDialogs.kt
+@@ -42,8 +42,8 @@ internal fun ScreenDialogs(s: ScreenState) {
+                 if (importing || info != null || error != null) {
+                     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 2.dp)) {
+                         if (importing) LinearProgressIndicator(Modifier.fillMaxWidth())
+-                        info?.let { Text(it, color = MaterialTheme.colorScheme.primary, fontSize = 13.sp) }
+-                        error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
++                        info?.let { DismissibleMessage(it, MaterialTheme.colorScheme.primary, { info = null }) }
++                        error?.let { DismissibleMessage(it, MaterialTheme.colorScheme.error, { error = null }) }
+                     }
+                 }
+                 ScreenSearchPane(s, Modifier.weight(1f))
+diff --git a/android/app/src/main/java/dev/ftune/player/ScreenRoot.kt b/android/app/src/main/java/dev/ftune/player/ScreenRoot.kt
+index 980e664..0b95360 100644
+--- a/android/app/src/main/java/dev/ftune/player/ScreenRoot.kt
++++ b/android/app/src/main/java/dev/ftune/player/ScreenRoot.kt
+@@ -23,7 +23,9 @@ internal fun ScreenRoot(s: ScreenState) {
+                     visible = !searchSheet,
+                     importing = importing,
+                     info = info,
+-                    error = error
++                    error = error,
++                    onDismissInfo = { info = null },
++                    onDismissError = { error = null }
+                 )
+ 
+                 Column(Modifier.weight(1f).fillMaxWidth()) {
+diff --git a/android/app/src/main/java/dev/ftune/player/ScreenStateLibrary.kt b/android/app/src/main/java/dev/ftune/player/ScreenStateLibrary.kt
+index 0205f55..c2e0f5e 100644
+--- a/android/app/src/main/java/dev/ftune/player/ScreenStateLibrary.kt
++++ b/android/app/src/main/java/dev/ftune/player/ScreenStateLibrary.kt
+@@ -70,6 +70,7 @@ internal abstract class ScreenStateLibrary(
+ 
+     // Закрыли выдвижной поиск — он сбрасывается целиком: запрос, результаты, подсказки, выбор
+     val resetSearch: () -> Unit = {
++        cancelSearch()
+         closeImportResult()
+         selected = selected - results.map { it.url }.toSet()
+         url = ""
+diff --git a/android/app/src/main/java/dev/ftune/player/ScreenStateSearch.kt b/android/app/src/main/java/dev/ftune/player/ScreenStateSearch.kt
+index 2e19a5c..bf71993 100644
+--- a/android/app/src/main/java/dev/ftune/player/ScreenStateSearch.kt
++++ b/android/app/src/main/java/dev/ftune/player/ScreenStateSearch.kt
+@@ -8,7 +8,10 @@ import androidx.compose.material.icons.rounded.Search
+ import androidx.compose.material3.*
+ import androidx.compose.runtime.*
+ import androidx.media3.common.Player
++import kotlinx.coroutines.CancellationException
++import kotlinx.coroutines.CoroutineScope
+ import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.Job
+ import kotlinx.coroutines.launch
+ import kotlinx.coroutines.withContext
+ import java.io.File
+@@ -17,8 +20,31 @@ import dev.ftune.player.importer.PlaylistExtractor
+ internal abstract class ScreenStateSearch(
+     c: android.content.Context, d: File, st: LibraryStore, pl: Player, sc: kotlinx.coroutines.CoroutineScope, sv: ScreenSaved
+ ) : ScreenStateDownloads(c, d, st, pl, sc, sv) {
++    // Все запросы поиска (поиск, «ещё», импорт плейлиста, подбор аудио) живут здесь:
++    // закрыли поиск — всё, что ещё идёт, отменяется, а не доделывается в фоне.
++    private val searchJobs = mutableSetOf<Job>()
++    private var mainSearchJob: Job? = null
++
++    private fun launchSearch(main: Boolean = false, block: suspend CoroutineScope.() -> Unit): Job {
++        if (main) mainSearchJob?.cancel()
++        val job = scope.launch(block = block)
++        searchJobs += job
++        if (main) mainSearchJob = job
++        job.invokeOnCompletion { searchJobs -= job }
++        return job
++    }
++
++    /** Прервать всё, что идёт в поиске; поздние ответы отбрасываются, индикаторы гаснут. */
++    val cancelSearch: () -> Unit = {
++        mainSearchJob = null
++        searchJobs.toList().forEach { it.cancel() }
++        searchJobs.clear()
++        searching = false
++        loadingMore = false
++    }
++
+     val runSearch: (String, SearchKind) -> Unit = { q, k ->
+-        scope.launch {
++        launchSearch(main = true) {
+             searching = true
+             searchEmpty = false
+             error = null
+@@ -40,6 +66,8 @@ internal abstract class ScreenStateSearch(
+                 importKeys = emptySet()
+                 importTarget = null
+                 searchEmpty = results.isEmpty()
++            } catch (e: CancellationException) {
++                throw e
+             } catch (e: Exception) {
+                 AppLog.error("Search failed for \"$q\"", e)
+                 error = e.message ?: e.toString()
+@@ -71,7 +99,7 @@ internal abstract class ScreenStateSearch(
+     val loadMore: () -> Unit = {
+         val page = nextPage
+         if (page != null && !loadingMore && !searching && searchedQuery.isNotEmpty()) {
+-            scope.launch {
++            launchSearch {
+                 loadingMore = true
+                 try {
+                     val more = withContext(Dispatchers.IO) {
+@@ -79,6 +107,8 @@ internal abstract class ScreenStateSearch(
+                     }
+                     results = (results + more.items).distinctBy { it.url }
+                     nextPage = more.next
++                } catch (e: CancellationException) {
++                    throw e
+                 } catch (e: Exception) {
+                     AppLog.error("Loading more search results failed for \"$searchedQuery\"", e)
+                     error = e.message ?: e.toString()
+@@ -92,7 +122,7 @@ internal abstract class ScreenStateSearch(
+     val importPlaylistRun: (String?) -> Unit = { target ->
+         val playlistUrl = url.trim()
+ 
+-        scope.launch {
++        launchSearch(main = true) {
+             searching = true
+             error = null
+ 
+@@ -115,6 +145,10 @@ internal abstract class ScreenStateSearch(
+                     }
+                 }
+ 
++            } catch (e: CancellationException) {
++
++                throw e
++
+             } catch (e: Exception) {
+                 error = e.message ?: tr("Ошибка импорта")
+             }
+@@ -132,7 +166,7 @@ internal abstract class ScreenStateSearch(
+         val track = importedPlaylist.getOrNull(index)
+ 
+         if (track != null) {
+-            scope.launch {
++            launchSearch {
+                 searching = true
+                 error = null
+ 
+@@ -147,6 +181,10 @@ internal abstract class ScreenStateSearch(
+                         error = tr("Аудио не найдено")
+                     }
+ 
++                } catch (e: CancellationException) {
++
++                    throw e
++
+                 } catch (e: Exception) {
+                     error = e.message ?: tr("Ошибка поиска")
+                 }
+diff --git a/desktop/packaging/ftune.iss b/desktop/packaging/ftune.iss
+index f395b14..6a1bebc 100644
+--- a/desktop/packaging/ftune.iss
++++ b/desktop/packaging/ftune.iss
+@@ -1,5 +1,5 @@
+ ; Установщик Ftune для Windows (Inno Setup 6.6+, тёмная тема).
+-; Сборка: iscc /DAppVersion=1.0.9 /DSourceDir=<папка app-image> /DOutDir=<куда> ftune.iss
++; Сборка: iscc /DAppVersion=1.0.10 /DSourceDir=<папка app-image> /DOutDir=<куда> ftune.iss
+ ; app-image даёт Gradle: ./gradlew createDistributable (build/compose/binaries/main/app/Ftune)
+ 
+ #ifndef AppVersion
+diff --git a/desktop/src/main/kotlin/dev/ftune/player/LibrarySelectionToolbar.kt b/desktop/src/main/kotlin/dev/ftune/player/LibrarySelectionToolbar.kt
+index 76bed91..53fe48e 100644
+--- a/desktop/src/main/kotlin/dev/ftune/player/LibrarySelectionToolbar.kt
++++ b/desktop/src/main/kotlin/dev/ftune/player/LibrarySelectionToolbar.kt
+@@ -90,28 +90,22 @@ internal fun LibrarySelectionToolbar(
+     }
+ }
+ 
+-/** Короткие сообщения и ошибки над содержимым экрана. */
++/** Короткие сообщения и ошибки над содержимым экрана: с крестиком, сами исчезают через несколько секунд. */
+ @Composable
+ internal fun ScreenStatusMessage(
+     visible: Boolean,
+     importing: Boolean,
+     info: String?,
+-    error: String?
++    error: String?,
++    onDismissInfo: () -> Unit,
++    onDismissError: () -> Unit
+ ) {
+     if (!visible || (!importing && info == null && error == null)) return
+ 
+     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)) {
+         if (importing) LinearProgressIndicator(Modifier.fillMaxWidth())
+-        info?.let {
+-            androidx.compose.foundation.text.selection.SelectionContainer {
+-                Text(it, color = MaterialTheme.colorScheme.primary, fontSize = 13.sp)
+-            }
+-        }
+-        error?.let {
+-            androidx.compose.foundation.text.selection.SelectionContainer {
+-                Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
+-            }
+-        }
++        info?.let { DismissibleMessage(it, MaterialTheme.colorScheme.primary, onDismissInfo) }
++        error?.let { DismissibleMessage(it, MaterialTheme.colorScheme.error, onDismissError) }
+     }
+ }
+ 
+diff --git a/desktop/src/main/kotlin/dev/ftune/player/ScreenEffects.kt b/desktop/src/main/kotlin/dev/ftune/player/ScreenEffects.kt
+index e60cd35..761135a 100644
+--- a/desktop/src/main/kotlin/dev/ftune/player/ScreenEffects.kt
++++ b/desktop/src/main/kotlin/dev/ftune/player/ScreenEffects.kt
+@@ -180,6 +180,7 @@ internal fun ScreenEffects(s: ScreenState) {
+         LaunchedEffect(tab, searchSheet) {
+             if (tab != 2 && !searchSheet) {
+                 searchGen++
++                cancelSearch()
+                 url = ""
+                 results = emptyList()
+                 nextPage = null
+diff --git a/desktop/src/main/kotlin/dev/ftune/player/ScreenRoot.kt b/desktop/src/main/kotlin/dev/ftune/player/ScreenRoot.kt
+index b0d2c7d..bc4e244 100644
+--- a/desktop/src/main/kotlin/dev/ftune/player/ScreenRoot.kt
++++ b/desktop/src/main/kotlin/dev/ftune/player/ScreenRoot.kt
+@@ -118,7 +118,9 @@ internal fun ScreenRoot(s: ScreenState) {
+                     visible = !searchSheet,
+                     importing = importing,
+                     info = info,
+-                    error = error
++                    error = error,
++                    onDismissInfo = { info = null },
++                    onDismissError = { error = null }
+                 )
+ 
+                 if (tab == 0) {
+diff --git a/desktop/src/main/kotlin/dev/ftune/player/ScreenSearchSheet.kt b/desktop/src/main/kotlin/dev/ftune/player/ScreenSearchSheet.kt
+index f09b506..b0d5d4d 100644
+--- a/desktop/src/main/kotlin/dev/ftune/player/ScreenSearchSheet.kt
++++ b/desktop/src/main/kotlin/dev/ftune/player/ScreenSearchSheet.kt
+@@ -55,8 +55,8 @@ internal fun BoxScope.ScreenSearchSheet(s: ScreenState) {
+             if (importing || info != null || error != null) {
+                 Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 2.dp)) {
+                     if (importing) LinearProgressIndicator(Modifier.fillMaxWidth())
+-                    info?.let { Text(it, color = MaterialTheme.colorScheme.primary, fontSize = 13.sp) }
+-                    error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
++                    info?.let { DismissibleMessage(it, MaterialTheme.colorScheme.primary, { info = null }) }
++                    error?.let { DismissibleMessage(it, MaterialTheme.colorScheme.error, { error = null }) }
+                 }
+             }
+             ScreenSearchPane(s, Modifier.weight(1f))
+diff --git a/desktop/src/main/kotlin/dev/ftune/player/ScreenStateSearch.kt b/desktop/src/main/kotlin/dev/ftune/player/ScreenStateSearch.kt
+index 6415651..84df767 100644
+--- a/desktop/src/main/kotlin/dev/ftune/player/ScreenStateSearch.kt
++++ b/desktop/src/main/kotlin/dev/ftune/player/ScreenStateSearch.kt
+@@ -14,7 +14,10 @@ import androidx.compose.material3.*
+ import androidx.compose.runtime.*
+ import androidx.compose.ui.input.key.key
+ import dev.ftune.player.importer.PlaylistExtractor
++import kotlinx.coroutines.CancellationException
++import kotlinx.coroutines.CoroutineScope
+ import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.Job
+ import kotlinx.coroutines.launch
+ import kotlinx.coroutines.withContext
+ import androidx.compose.ui.ExperimentalComposeUiApi
+@@ -23,9 +26,32 @@ import java.io.File
+ internal abstract class ScreenStateSearch(
+     d: File, st: LibraryStore, pl: Player, sc: kotlinx.coroutines.CoroutineScope
+ ) : ScreenStateDownloads(d, st, pl, sc) {
++    // Все запросы поиска (поиск, «ещё», импорт плейлиста, подбор аудио) живут здесь:
++    // закрыли поиск — всё, что ещё идёт, отменяется, а не доделывается в фоне.
++    private val searchJobs = mutableSetOf<Job>()
++    private var mainSearchJob: Job? = null
++
++    private fun launchSearch(main: Boolean = false, block: suspend CoroutineScope.() -> Unit): Job {
++        if (main) mainSearchJob?.cancel()
++        val job = scope.launch(block = block)
++        searchJobs += job
++        if (main) mainSearchJob = job
++        job.invokeOnCompletion { searchJobs -= job }
++        return job
++    }
++
++    /** Прервать всё, что идёт в поиске; поздние ответы отбрасываются, индикаторы гаснут. */
++    val cancelSearch: () -> Unit = {
++        mainSearchJob = null
++        searchJobs.toList().forEach { it.cancel() }
++        searchJobs.clear()
++        searching = false
++        loadingMore = false
++    }
++
+     val runSearch: (String, SearchKind) -> Unit = { q, k ->
+         val gen = searchGen
+-        scope.launch {
++        launchSearch(main = true) {
+             searching = true
+             error = null
+             info = null
+@@ -36,7 +62,7 @@ internal abstract class ScreenStateSearch(
+             }
+             try {
+                 val page = withContext(Dispatchers.IO) { searchYouTube(q, k) }
+-                if (gen != searchGen) { searching = false; return@launch }
++                if (gen != searchGen) { searching = false; return@launchSearch }
+                 results = page.items
+                 nextPage = page.next
+                 searchedQuery = q
+@@ -47,6 +73,8 @@ internal abstract class ScreenStateSearch(
+                 importKeys = emptySet()
+                 importTarget = null
+                 if (results.isEmpty()) error = tr("Ничего не найдено")
++            } catch (e: CancellationException) {
++                throw e
+             } catch (e: Exception) {
+                 AppLog.error("Search failed for \"$q\"", e)
+                 error = e.message ?: e.toString()
+@@ -79,7 +107,7 @@ internal abstract class ScreenStateSearch(
+         val page = nextPage
+         if (page != null && !loadingMore && !searching && searchedQuery.isNotEmpty()) {
+             val gen = searchGen
+-            scope.launch {
++            launchSearch {
+                 loadingMore = true
+                 try {
+                     val more = withContext(Dispatchers.IO) {
+@@ -89,6 +117,8 @@ internal abstract class ScreenStateSearch(
+                         results = (results + more.items).distinctBy { it.url }
+                         nextPage = more.next
+                     }
++                } catch (e: CancellationException) {
++                    throw e
+                 } catch (e: Exception) {
+                     AppLog.error("Loading more search results failed for \"$searchedQuery\"", e)
+                     error = e.message ?: e.toString()
+@@ -102,7 +132,7 @@ internal abstract class ScreenStateSearch(
+     val importPlaylistRun: (String?) -> Unit = { target ->
+         val playlistUrl = url.trim()
+ 
+-        scope.launch {
++        launchSearch(main = true) {
+             searching = true
+             error = null
+ 
+@@ -125,6 +155,10 @@ internal abstract class ScreenStateSearch(
+                     }
+                 }
+ 
++            } catch (e: CancellationException) {
++
++                throw e
++
+             } catch (e: Exception) {
+                 error = e.message ?: tr("Ошибка импорта")
+             }
+@@ -142,7 +176,7 @@ internal abstract class ScreenStateSearch(
+         val track = importedPlaylist.getOrNull(index)
+ 
+         if (track != null) {
+-            scope.launch {
++            launchSearch {
+                 searching = true
+                 error = null
+ 
+@@ -157,6 +191,10 @@ internal abstract class ScreenStateSearch(
+                         error = tr("Аудио не найдено")
+                     }
+ 
++                } catch (e: CancellationException) {
++
++                    throw e
++
+                 } catch (e: Exception) {
+                     error = e.message ?: tr("Ошибка поиска")
+                 }
+diff --git a/desktop/src/main/kotlin/dev/ftune/player/TrayMini.kt b/desktop/src/main/kotlin/dev/ftune/player/TrayMini.kt
+index 4521536..7d4edf6 100644
+--- a/desktop/src/main/kotlin/dev/ftune/player/TrayMini.kt
++++ b/desktop/src/main/kotlin/dev/ftune/player/TrayMini.kt
+@@ -107,12 +107,12 @@ fun TrayMiniPlayer(
+     var dialogVisible by remember { mutableStateOf(false) }
+     var shown by remember { mutableStateOf(false) }
+     var expanding by remember { mutableStateOf(false) }
++    // Окно показывается сразу, а сама анимация появления запускается позже — когда окно уже на экране и рисует кадры
++    // (см. LaunchedEffect в окне ниже): иначе она проигрывалась за невидимым ещё окном, и пользователь видел «просто появилось».
+     LaunchedEffect(visible) {
+         if (visible) {
+             expanding = false
+             dialogVisible = true
+-            delay(40)
+-            shown = true
+         } else {
+             shown = false
+             delay(260)
+@@ -142,7 +142,10 @@ fun TrayMiniPlayer(
+         }
+         LaunchedEffect(visible) {
+             if (visible) {
+-                delay(40)
++                // ждём, пока окно реально показано и отрисовало несколько кадров, и только потом запускаем появление
++                while (!win.isShowing) delay(8)
++                repeat(3) { withFrameNanos { } }
++                shown = true
+                 win.toFront()
+                 win.requestFocus()
+             }
+@@ -157,10 +160,11 @@ fun TrayMiniPlayer(
+         val shownTheme = if (dynamic) pick else baseTheme
+         AppMaterialTheme(colorScheme = appColorScheme(shownTheme, dark), shapes = appShapes(baseTheme)) {
+             val origin = TransformOrigin(0.8f, 1f)
++            // Появление — зеркало закрытия: те же длительности, масштаб, сдвиг и точка привязки
+             AnimatedVisibility(
+                 visible = shown,
+-                enter = fadeIn(tween(200)) + scaleIn(tween(260), initialScale = 0.86f, transformOrigin = origin) +
+-                    slideInVertically(tween(260)) { it / 8 },
++                enter = fadeIn(tween(160)) + scaleIn(tween(200), initialScale = 0.9f, transformOrigin = origin) +
++                    slideInVertically(tween(200)) { it / 10 },
+                 exit = if (expanding)
+                     fadeOut(tween(220)) + scaleOut(tween(240), targetScale = 1.18f, transformOrigin = TransformOrigin.Center)
+                 else
+diff --git a/shared/src/main/kotlin/dev/ftune/player/DismissibleMessage.kt b/shared/src/main/kotlin/dev/ftune/player/DismissibleMessage.kt
+new file mode 100644
+index 0000000..4c4cc12
+--- /dev/null
++++ b/shared/src/main/kotlin/dev/ftune/player/DismissibleMessage.kt
+@@ -0,0 +1,45 @@
++package dev.ftune.player
++
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.size
++import androidx.compose.foundation.text.selection.SelectionContainer
++import androidx.compose.material.icons.Icons
++import androidx.compose.material.icons.rounded.Close
++import androidx.compose.material3.Icon
++import androidx.compose.material3.IconButton
++import androidx.compose.material3.Text
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.LaunchedEffect
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.unit.dp
++import androidx.compose.ui.unit.sp
++import kotlinx.coroutines.delay
++
++/**
++ * Строка сообщения (ошибка или подсказка поиска) с крестиком. Сама исчезает через [autoHideMs],
++ * поэтому не висит на экране вечно; при новом тексте таймер запускается заново.
++ */
++@Composable
++fun DismissibleMessage(
++    text: String,
++    color: Color,
++    onDismiss: () -> Unit,
++    modifier: Modifier = Modifier,
++    autoHideMs: Long = 8000L
++) {
++    LaunchedEffect(text) {
++        delay(autoHideMs)
++        onDismiss()
++    }
++    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
++        SelectionContainer(Modifier.weight(1f)) {
++            Text(text, color = color, fontSize = 13.sp)
++        }
++        IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
++            Icon(Icons.Rounded.Close, tr("Закрыть"), tint = color, modifier = Modifier.size(16.dp))
++        }
++    }
++}

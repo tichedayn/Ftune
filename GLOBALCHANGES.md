@@ -5,8 +5,16 @@
 
 
 
+## [1.0.10] — December 21
+
+- Fix: search error and hint lines (PC and Android) now have a close button and disappear on their own after a few seconds instead of hanging on screen.
+- Fix: if a search has already started, closing search (the sheet, the tab, or leaving the tab) cancels it: a late reply no longer shows up, the progress indicator stops and no error pops up.
+- Visual: the tray mini-player on PC now appears as smoothly as it closes (the opening animation used to be invisible).
+- Visual: on Android opening a playlist no longer leaves a "square" drifting down from the bottom bar: only the buttons slide away, the background changes colour in place.
+
 ## [1.0.9] — December 20
 
+- Fix: the Windows installer no longer asks for a restart ("previous installation was not completed"); it clears Ftune's pending Windows file operations itself.
 - Fix: in-app update on PC failed when Ftune was installed in a path with a space (Program Files).
 - Fix: YouTube track downloads should no longer fail with HTTP 403.
 - Fix: on Android the library search field no longer moves off screen while typing.

@@ -90,28 +90,22 @@ internal fun LibrarySelectionToolbar(
     }
 }
 
-/** Короткие сообщения и ошибки над содержимым экрана. */
+/** Короткие сообщения и ошибки над содержимым экрана: с крестиком, сами исчезают через несколько секунд. */
 @Composable
 internal fun ScreenStatusMessage(
     visible: Boolean,
     importing: Boolean,
     info: String?,
-    error: String?
+    error: String?,
+    onDismissInfo: () -> Unit,
+    onDismissError: () -> Unit
 ) {
     if (!visible || (!importing && info == null && error == null)) return
 
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)) {
         if (importing) LinearProgressIndicator(Modifier.fillMaxWidth())
-        info?.let {
-            androidx.compose.foundation.text.selection.SelectionContainer {
-                Text(it, color = MaterialTheme.colorScheme.primary, fontSize = 13.sp)
-            }
-        }
-        error?.let {
-            androidx.compose.foundation.text.selection.SelectionContainer {
-                Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
-            }
-        }
+        info?.let { DismissibleMessage(it, MaterialTheme.colorScheme.primary, onDismissInfo) }
+        error?.let { DismissibleMessage(it, MaterialTheme.colorScheme.error, onDismissError) }
     }
 }
 

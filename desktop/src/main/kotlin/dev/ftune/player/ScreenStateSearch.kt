@@ -14,7 +14,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.input.key.key
 import dev.ftune.player.importer.PlaylistExtractor
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -23,9 +26,32 @@ import java.io.File
 internal abstract class ScreenStateSearch(
     d: File, st: LibraryStore, pl: Player, sc: kotlinx.coroutines.CoroutineScope
 ) : ScreenStateDownloads(d, st, pl, sc) {
+    // Все запросы поиска (поиск, «ещё», импорт плейлиста, подбор аудио) живут здесь:
+    // закрыли поиск — всё, что ещё идёт, отменяется, а не доделывается в фоне.
+    private val searchJobs = mutableSetOf<Job>()
+    private var mainSearchJob: Job? = null
+
+    private fun launchSearch(main: Boolean = false, block: suspend CoroutineScope.() -> Unit): Job {
+        if (main) mainSearchJob?.cancel()
+        val job = scope.launch(block = block)
+        searchJobs += job
+        if (main) mainSearchJob = job
+        job.invokeOnCompletion { searchJobs -= job }
+        return job
+    }
+
+    /** Прервать всё, что идёт в поиске; поздние ответы отбрасываются, индикаторы гаснут. */
+    val cancelSearch: () -> Unit = {
+        mainSearchJob = null
+        searchJobs.toList().forEach { it.cancel() }
+        searchJobs.clear()
+        searching = false
+        loadingMore = false
+    }
+
     val runSearch: (String, SearchKind) -> Unit = { q, k ->
         val gen = searchGen
-        scope.launch {
+        launchSearch(main = true) {
             searching = true
             error = null
             info = null
@@ -36,7 +62,7 @@ internal abstract class ScreenStateSearch(
             }
             try {
                 val page = withContext(Dispatchers.IO) { searchYouTube(q, k) }
-                if (gen != searchGen) { searching = false; return@launch }
+                if (gen != searchGen) { searching = false; return@launchSearch }
                 results = page.items
                 nextPage = page.next
                 searchedQuery = q
@@ -47,6 +73,8 @@ internal abstract class ScreenStateSearch(
                 importKeys = emptySet()
                 importTarget = null
                 if (results.isEmpty()) error = tr("Ничего не найдено")
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 AppLog.error("Search failed for \"$q\"", e)
                 error = e.message ?: e.toString()
@@ -79,7 +107,7 @@ internal abstract class ScreenStateSearch(
         val page = nextPage
         if (page != null && !loadingMore && !searching && searchedQuery.isNotEmpty()) {
             val gen = searchGen
-            scope.launch {
+            launchSearch {
                 loadingMore = true
                 try {
                     val more = withContext(Dispatchers.IO) {
@@ -89,6 +117,8 @@ internal abstract class ScreenStateSearch(
                         results = (results + more.items).distinctBy { it.url }
                         nextPage = more.next
                     }
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     AppLog.error("Loading more search results failed for \"$searchedQuery\"", e)
                     error = e.message ?: e.toString()
@@ -102,7 +132,7 @@ internal abstract class ScreenStateSearch(
     val importPlaylistRun: (String?) -> Unit = { target ->
         val playlistUrl = url.trim()
 
-        scope.launch {
+        launchSearch(main = true) {
             searching = true
             error = null
 
@@ -125,6 +155,10 @@ internal abstract class ScreenStateSearch(
                     }
                 }
 
+            } catch (e: CancellationException) {
+
+                throw e
+
             } catch (e: Exception) {
                 error = e.message ?: tr("Ошибка импорта")
             }
@@ -142,7 +176,7 @@ internal abstract class ScreenStateSearch(
         val track = importedPlaylist.getOrNull(index)
 
         if (track != null) {
-            scope.launch {
+            launchSearch {
                 searching = true
                 error = null
 
@@ -156,6 +190,10 @@ internal abstract class ScreenStateSearch(
                     if (found.isEmpty()) {
                         error = tr("Аудио не найдено")
                     }
+
+                } catch (e: CancellationException) {
+
+                    throw e
 
                 } catch (e: Exception) {
                     error = e.message ?: tr("Ошибка поиска")

@@ -55,8 +55,8 @@ internal fun BoxScope.ScreenSearchSheet(s: ScreenState) {
             if (importing || info != null || error != null) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 2.dp)) {
                     if (importing) LinearProgressIndicator(Modifier.fillMaxWidth())
-                    info?.let { Text(it, color = MaterialTheme.colorScheme.primary, fontSize = 13.sp) }
-                    error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
+                    info?.let { DismissibleMessage(it, MaterialTheme.colorScheme.primary, { info = null }) }
+                    error?.let { DismissibleMessage(it, MaterialTheme.colorScheme.error, { error = null }) }
                 }
             }
             ScreenSearchPane(s, Modifier.weight(1f))
