@@ -53,6 +53,9 @@ DisableFinishedPage=no
 ; Restart Manager не используется: Ftune закрываем сами (taskkill ниже), поэтому перезагрузки ПК нет совсем
 CloseApplications=no
 RestartApplications=no
+; Никаких перезагрузок ПК: ни по итогам [Run], ни из-за отложенных операций
+RestartIfNeededByRun=no
+AlwaysRestart=no
 
 [Languages]
 Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
@@ -62,6 +65,8 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 
 [Files]
+; Скрипт очистки «отложенных операций до перезагрузки» (нужен только во время установки)
+Source: "clear-pending-restart.ps1"; Flags: dontcopy
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
@@ -72,7 +77,7 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 ; Галочка «Запустить Ftune» на последней странице мастера
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
 ; Тихая установка (если запущена с /SILENT): запускаем Ftune сами
-Filename: "{app}\{#AppExe}"; Flags: nowait; Check: WizardSilent
+Filename: "{app}\{#AppExe}"; Flags: nowait runasoriginaluser; Check: WizardSilent
 
 [Code]
 // Прежние версии ставились через MSI. Чтобы не получить две копии рядом, старая удаляется
@@ -97,6 +102,29 @@ begin
   end;
 end;
 
+// Windows хранит «заменить/удалить файл при следующей перезагрузке» (PendingFileRenameOperations).
+// Если там висят файлы Ftune (их оставляет, например, удаление старого MSI), Inno Setup отказывается
+// ставить и требует перезагрузку. Убираем такие записи сами — перезагрузка не нужна.
+procedure ClearPendingRestart();
+var
+  ResultCode: Integer;
+begin
+  try
+    ExtractTemporaryFile('clear-pending-restart.ps1');
+    Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+      '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + ExpandConstant('{tmp}\clear-pending-restart.ps1') + '"',
+      '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  except
+  end;
+end;
+
+// Выполняется до проверки «предыдущая установка не завершена»
+function InitializeSetup(): Boolean;
+begin
+  ClearPendingRestart();
+  Result := True;
+end;
+
 // Гарантированно закрываем Ftune (вместе с дочерними процессами), чтобы ни один файл не был занят.
 procedure KillApp();
 var
@@ -118,5 +146,7 @@ begin
   begin
     KillApp();
     RemoveOldMsi();
+    // удаление старого MSI могло снова отложить удаление файлов до перезагрузки — это снесло бы новые файлы
+    ClearPendingRestart();
   end;
 end;
