@@ -58,7 +58,6 @@ import kotlin.math.exp
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 
 private object FullSpeedMotion : androidx.compose.ui.MotionDurationScale {
@@ -83,10 +82,13 @@ fun PlayPauseIcon(
         }
     }
     androidx.compose.foundation.Canvas(
-        Modifier.size(size).then(
-            Modifier.semantics { contentDescription = if (isPlaying) tr("Пауза") else tr("Играть") }
-        )
-    ) {
+    Modifier
+        .size(size)
+        .semantics {
+            this[androidx.compose.ui.semantics.SemanticsProperties.ContentDescription] =
+                listOf(if (isPlaying) tr("Пауза") else tr("Играть"))
+        }
+) {
         val t = morph.value
         val unit = this.size.minDimension / 24f
         val play = floatArrayOf(

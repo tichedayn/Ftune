@@ -3,6 +3,13 @@
 [Русская версия](GLOBALCHANGES_RU.md)
 
 
+## [1.0.13]
+
+- Lyrics search: queries containing «ё» are retried with «е»
+- Downloads: up to three retries on HTTP 403 before looking for a replacement
+- Lyrics: Lyprio support (needs URL and key in LyprioConfig.kt)
+- Fallback YouTube Music search no longer depends on NewPipeExtractor
+
 ## [1.0.12]
 
 - Fixed the custom theme: no longer transparent, light and dark modes switch correctly

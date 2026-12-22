@@ -78,6 +78,28 @@ fun resolveFound(found: Found): String? =
         listOf(found.title, found.artist).filter { it.isNotBlank() }.joinToString(" "), 1
     ).firstOrNull()?.url
 
+/** Паузы перед повторами после HTTP 403. */
+private val RETRY_403_DELAYS_MS = longArrayOf(1_000, 3_000, 6_000)
+
+/**
+ * HTTP 403 от googlevideo обычно временный: повторяем ту же ссылку, и downloadAudio заново получает
+ * свежие адреса потоков. Замену ищем только после всех повторов. Остальные ошибки не повторяются.
+ */
+private fun downloadRetrying403(url: String, dir: File, onProgress: (Float) -> Unit): File {
+    var attempt = 0
+    while (true) {
+        try {
+            return downloadAudio(url, dir, onProgress)
+        } catch (error: Exception) {
+            val forbidden = generateSequence<Throwable>(error) { it.cause }.take(5)
+                .any { it.message?.contains("HTTP 403") == true }
+            if (!forbidden || attempt >= RETRY_403_DELAYS_MS.size) throw error
+            AppLog.error("HTTP 403, retry ${attempt + 1} for $url", error)
+            Thread.sleep(RETRY_403_DELAYS_MS[attempt++])
+        }
+    }
+}
+
 /**
  * Качает ссылку; если видео недоступно, ищет на YouTube Music / YouTube по названию и исполнителю.
  * Вызывается на Dispatchers.IO.
@@ -89,7 +111,7 @@ fun downloadWithFallback(
     onProgress: (Float) -> Unit
 ): Pair<File, String> {
     try {
-        return downloadAudio(url, dir, onProgress) to url
+        return downloadRetrying403(url, dir, onProgress) to url
     } catch (first: Exception) {
         if (first is kotlinx.coroutines.CancellationException || query.isNullOrBlank()) throw first
         AppLog.error("Initial audio download failed for $url", first)
@@ -101,7 +123,7 @@ fun downloadWithFallback(
         }.filter { it.url != url }
         for (alternative in alternatives) {
             try {
-                return downloadAudio(alternative.url, dir, onProgress) to alternative.url
+                return downloadRetrying403(alternative.url, dir, onProgress) to alternative.url
             } catch (error: Exception) {
                 if (error is kotlinx.coroutines.CancellationException) throw error
                 AppLog.error("Replacement audio download failed for ${alternative.url}", error)

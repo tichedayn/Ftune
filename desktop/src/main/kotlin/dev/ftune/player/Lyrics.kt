@@ -64,7 +64,7 @@ private fun get(url: String): String {
     val c = URL(url).openConnection()
     c.connectTimeout = 8000
     c.readTimeout = 8000
-    c.setRequestProperty("User-Agent", "FTune/1.0.12")
+    c.setRequestProperty("User-Agent", "FTune/1.0.13")
     return c.getInputStream().bufferedReader().use { it.readText() }
 }
 
@@ -119,6 +119,18 @@ private fun ttml(xml: String): List<LyricLine> = Regex("""<p\b[^>]*?\bbegin="([^
         LyricLine((seconds * 1000).toLong(), words.trim().ifEmpty { "♪" })
     }.toList()
 
+private fun lyprio(name: String, who: String, length: Long, id: String): List<LyricsHit> =
+    lyprioSearch(name, who, length / 1000, id).mapNotNull { found ->
+        val lines = when (found.format) {
+            "ttml" -> ttmlWords(found.lyrics)
+            "lrc" -> parse(found.lyrics)
+            "plain" -> plainLines(found.lyrics)
+            else -> return@mapNotNull null
+        }
+        // своих названия и автора сервис не возвращает, поэтому echo
+        LyricsHit(lines, 1000, source = "Lyprio", title = name, artist = who, echo = true)
+    }
+
 private fun unison(name: String, who: String, length: Long): List<LyricsHit> {
     val url = "https://unison.betterlyrics.org/lyrics?song=" + enc(name) + "&artist=" + enc(who) + "&duration=" + length / 1000
     val answer = JSONObject(get(url))
@@ -144,7 +156,7 @@ private fun clean(s: String) = norm(s.replace(noise, "").replace(feat, ""))
 private val latin = "абвгдежзийклмнопрстуфхцчшщъыьэюя".toList().zip(
     "a,b,v,g,d,e,zh,z,i,y,k,l,m,n,o,p,r,s,t,u,f,h,ts,ch,sh,sch,,y,,e,yu,ya".split(",")).toMap()
 
-private fun translit(s: String) = s.map { latin[it] ?: it.toString() }.joinToString("")
+private fun translit(s: String) = s.replace('ё', 'е').map { latin[it] ?: it.toString() }.joinToString("")
 
 /** Доля совпадающих символов (расстояние Левенштейна). */
 private fun ratio(a: String, b: String): Double {
@@ -481,6 +493,7 @@ private suspend fun searchOnce(
     val sources = listOf<() -> List<LyricsHit>>(
         { unisonById(id) },
         // основные
+        { lyprio(name, who, length, id) },
         { lrclib(name, who, length, album) },
         { karalyr(name, who, length) },
         // резервные
@@ -515,7 +528,11 @@ private suspend fun searchOnce(
 private suspend fun search(meta: TrackMeta, length: Long, preferWordSynced: Boolean, onBetter: (LyricsSet) -> Unit): LyricsSet? {
     val who = meta.artist
     val name = meta.title
+    // сервисы по-разному относятся к «ё»: пробуем запрос как есть и сразу следом с «е»
+    fun plainE(s: String) = s.replace('ё', 'е').replace('Ё', 'Е')
     val variants = lyricsQueryVariants(who, name)
+        .flatMap { listOf(it, plainE(it.first) to plainE(it.second)) }
+        .distinct()
     val pool = mutableListOf<LyricsHit>()
     var best = emptyList<LyricsHit>()
     var answered = false
@@ -529,7 +546,7 @@ private suspend fun search(meta: TrackMeta, length: Long, preferWordSynced: Bool
         }
         answered = answered || ok
     }
-    for ((i, v) in variants.take(4).withIndex()) {
+    for ((i, v) in variants.take(6).withIndex()) {
         round(v.first, v.second, if (i == 0) meta.videoId else "", false)
         if (synced()) break
     }
