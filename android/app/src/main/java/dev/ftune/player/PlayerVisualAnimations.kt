@@ -58,6 +58,8 @@ import kotlin.math.exp
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 
 private object FullSpeedMotion : androidx.compose.ui.MotionDurationScale {
     override val scaleFactor: Float get() = 1f
