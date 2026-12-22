@@ -26,8 +26,8 @@ android {
         applicationId = "dev.ftune.player"
         minSdk = 24
         targetSdk = 37
-        versionCode = 111
-        versionName = "1.0.11"
+        versionCode = 112
+        versionName = "1.0.12"
         buildConfigField("String", "WHATS_NEW_RU", whatsNew("GLOBALCHANGES_RU.md", versionName!!))
         buildConfigField("String", "WHATS_NEW_EN", whatsNew("GLOBALCHANGES.md", versionName!!))
 

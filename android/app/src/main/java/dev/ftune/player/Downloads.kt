@@ -203,7 +203,8 @@ fun fetchChunked(url: String, out: File, onProgress: (Float) -> Unit) {
 }
 
 // Обложка (jpg) и автор (txt) рядом с файлом
-fun saveExtras(info: StreamInfo, dir: File, base: String) {
+fun saveExtras(info: StreamInfo, dir: File, base: String, parsed: ParsedName? = null) {
+    writeSourceInfo(dir, base, info.url, info.name, info.uploaderName)
     try {
         val thumb = info.thumbnails.maxByOrNull { it.height }?.url
         if (thumb != null) {
@@ -216,7 +217,12 @@ fun saveExtras(info: StreamInfo, dir: File, base: String) {
         e.printStackTrace()
     }
     try {
-        val artist = (info.uploaderName ?: "").removeSuffix(" - Topic")
+        val channel = (info.uploaderName ?: "").removeSuffix(" - Topic")
+        // с очисткой названия исполнитель берётся из заголовка («Артист - Название»), а канал — запасной
+        val artist = if (parsed != null) {
+            val who = parsed.artist.ifBlank { channel }
+            verifiedArtist(if (parsed.artist.isNotBlank()) parsed.artist + " - " + parsed.title else parsed.title, who)
+        } else verifiedArtist(info.name, channel)
         File(dir, "$base.txt").writeText(artist)
     } catch (e: Exception) {
         e.printStackTrace()
@@ -314,8 +320,15 @@ fun downloadAudio(videoUrl: String, dir: File, onProgress: (Float) -> Unit): Fil
         )
     }
 
-    val safe = info.name.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().take(100)
-        .ifEmpty { "track" }
+    // название и исполнитель из заголовка ролика; выключается в настройках
+    val parsed = if (AutoNames.enabled) cleanTrackName(info.name, info.uploaderName) else null
+    val safe = if (parsed == null) info.name.replace(Regex("[\\/:*?\"<>|]"), "_").trim().take(100).ifEmpty { "track" }
+        else freeTrackBase(
+            dir,
+            cleanBase(parsed.title).ifEmpty { "track" },
+            parsed.artist.takeIf { it.isNotBlank() }?.let { cleanBase(it + " - " + parsed.title) },
+            info.url, AUDIO_EXT
+        )
     val candidates = progressive.map { it to false } + hls.map { it to true }
     var last: Exception? = null
     for ((s, isHls) in candidates) {
@@ -332,7 +345,7 @@ fun downloadAudio(videoUrl: String, dir: File, onProgress: (Float) -> Unit): Fil
             tmp.renameTo(out)
             // у HLS-файлов в заголовке длительность первого фрагмента (~10 с): исправляем
             Mp4Duration.repair(out)
-            saveExtras(info, dir, safe)
+            saveExtras(info, dir, safe, parsed)
             return out
         } catch (e: Exception) {
             tmp.delete()
@@ -347,7 +360,14 @@ fun applyPlaylistMetadata(
     dir: File
 ): File {
 
-    val safeName = track.title
+    // Убираем имя исполнителя/автора из начала заголовка, чтобы оно не дублировалось в имени файла.
+    // На SoundCloud трек часто заливает не сам исполнитель: тогда автор берётся из «Автор - Название»
+    // и убирается из названия, а не подменяется именем загрузившего.
+    val thirdParty = track.source.equals("SoundCloud", ignoreCase = true)
+    val parsedName = cleanTrackName(track.title, uploader = track.artist, knownArtist = track.artist.takeUnless { thirdParty })
+    val cleanTitle = parsedName.title
+    val artistName = if (thirdParty) parsedName.artist.ifBlank { track.artist } else track.artist
+    val safeName = cleanTitle
         .replace(Regex("""[\\/:*?"<>|]"""), "_")
         .trim()
         .take(100)
@@ -374,8 +394,11 @@ fun applyPlaylistMetadata(
     File(dir, "$oldBase.jpg").delete()
 
     val newBase = target.nameWithoutExtension
+    val oldInfo = File(dir, "$oldBase.info")
+    if (oldInfo.exists()) oldInfo.renameTo(File(dir, "$newBase.info"))
+    writeImportSourceInfo(dir, newBase, track)
 
-    File(dir, "$newBase.txt").writeText(track.artist)
+    File(dir, "$newBase.txt").writeText(artistName)
 
     track.artworkUrl?.let { imageUrl ->
         try {

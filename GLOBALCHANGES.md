@@ -3,6 +3,33 @@
 [Русская версия](GLOBALCHANGES_RU.md)
 
 
+## [1.0.12]
+
+- Fixed the custom theme: no longer transparent, light and dark modes switch correctly
+- New Telegram icon
+- Android: the play button morph is back
+- Downloads are listed top to bottom in the order added
+- ZIP and JSON export keep track source links
+- SoundCloud: the artist is no longer repeated in titles on playlist import
+- Tapping the cover moves it smoothly up above the lyrics and back down
+- Scrolling lyrics by hand shows a “Back to current line” button; it hides after 4 seconds without touch
+- Softer lyric line highlight that follows the width of the text
+- Lyrics: offset and source picker moved to the three-dot menu, added a 1-second step
+- Larger lyrics with more room, the current line stands out, smoother word highlighting
+- “About track” sits above “Show file location” in the player menu; icon on the Telegram link
+- New lyrics sources: Musixmatch, Better Lyrics, Kugou
+- Lyrics timing auto-adjusts to vocal entries
+- Lyrics compared across services, version picker, word highlighting and cache
+- No highlight when tapping the cover; the library opens at the top
+- Queue: “Add to queue” on right-click and selection
+- Clicking a search result plays the whole list
+- Lyrics button in the player
+- Vocal pulse reacts faster
+- Grouped themes and a three-color custom theme with a color wheel
+- Lyrics search finds more tracks: several query variants (clean title, first artist, swapped order), exact LRCLIB lookup, a second pass with a wider duration tolerance, and line-synced lyrics are preferred
+- New tracks get clean names automatically (“Artist - Title (Official Video)” becomes title + artist); can be turned off in Settings
+- Icons in dialog titles and in the About section
+
 ## [1.0.11] — December 21
 
 - New: the PC pulse can also react to vocals; ZIP export keeps covers in a separate folder and no longer adds text files (old archives still import); missing English strings added.

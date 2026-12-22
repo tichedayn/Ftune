@@ -147,6 +147,7 @@ fun TrackRow(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     onPlayNext: () -> Unit,
+    onQueue: (() -> Unit)? = null,
     onAddToGroup: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
@@ -178,6 +179,13 @@ fun TrackRow(
                 onPlayNext()
             }
         )
+        onQueue?.let { add ->
+            DropdownMenuItem(
+                text = { Text(tr("В очередь")) },
+                leadingIcon = { Icon(Icons.Rounded.AddToQueue, null) },
+                onClick = { close(); add() }
+            )
+        }
         DropdownMenuItem(
             text = { Text(tr("В плейлист…")) },
             leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, null) },
@@ -206,6 +214,7 @@ fun TrackRow(
             }
         )
         location()
+        TrackInfoItem(track.file)
         DropdownMenuItem(
             text = { Text(tr("Изменить…")) },
             leadingIcon = { Icon(Icons.Rounded.Edit, null) },

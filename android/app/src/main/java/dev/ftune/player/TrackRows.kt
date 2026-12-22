@@ -1,5 +1,6 @@
 package dev.ftune.player
 
+import androidx.compose.material.icons.rounded.AddToQueue
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.animation.core.animateFloat
@@ -207,6 +208,7 @@ fun TrackRow(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     onPlayNext: () -> Unit,
+    onQueue: (() -> Unit)? = null,
     onAddToGroup: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
@@ -343,6 +345,10 @@ fun TrackRow(
                     IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, tr("Меню")) }
                     if (menu) {
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            onQueue?.let { add ->
+                                DropdownMenuItem(text = { Text(tr("В очередь")) }, leadingIcon = { Icon(Icons.Rounded.AddToQueue, null) },
+                                    onClick = { menu = false; add() })
+                            }
                             DropdownMenuItem(
                                 text = { Text(tr("Играть следующим")) },
                                 leadingIcon = { Icon(Icons.Rounded.SkipNext, null) },
@@ -378,6 +384,7 @@ fun TrackRow(
                                     clipboard.setText(androidx.compose.ui.text.AnnotatedString(name))
                                 }
                             )
+                            TrackInfoItem(track.file)
                             DropdownMenuItem(
                                 text = { Text(tr("Изменить…")) },
                                 leadingIcon = { Icon(Icons.Rounded.Edit, null) },

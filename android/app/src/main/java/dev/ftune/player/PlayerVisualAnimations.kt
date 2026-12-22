@@ -45,6 +45,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -57,6 +58,56 @@ import kotlin.math.exp
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+private object FullSpeedMotion : androidx.compose.ui.MotionDurationScale {
+    override val scaleFactor: Float get() = 1f
+}
+
+/** Треугольник «играть» плавно превращается в две полоски «пауза». */
+@Composable
+fun PlayPauseIcon(
+    isPlaying: Boolean,
+    size: androidx.compose.ui.unit.Dp,
+    tint: androidx.compose.ui.graphics.Color = androidx.compose.material3.LocalContentColor.current
+) {
+    val morph = remember { Animatable(if (isPlaying) 1f else 0f) }
+    LaunchedEffect(isPlaying) {
+        // Морфинг идёт и при отключённых в системе анимациях (энергосбережение, «удалить анимации»).
+        withContext(FullSpeedMotion) {
+            morph.animateTo(
+                if (isPlaying) 1f else 0f,
+                tween(320, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+            )
+        }
+    }
+    androidx.compose.foundation.Canvas(
+        Modifier.size(size).then(
+            Modifier.semantics { contentDescription = if (isPlaying) tr("Пауза") else tr("Играть") }
+        )
+    ) {
+        val t = morph.value
+        val unit = this.size.minDimension / 24f
+        val play = floatArrayOf(
+            8f, 5f, 14.2f, 8.95f, 14.2f, 15.05f, 8f, 19f,
+            13f, 8.18f, 19f, 12f, 19f, 12f, 13f, 15.82f
+        )
+        val pause = floatArrayOf(
+            6f, 5f, 10f, 5f, 10f, 19f, 6f, 19f,
+            14f, 5f, 18f, 5f, 18f, 19f, 14f, 19f
+        )
+        val path = androidx.compose.ui.graphics.Path()
+        for (half in 0 until 2) {
+            for (i in 0 until 4) {
+                val k = (half * 4 + i) * 2
+                val x = (play[k] + (pause[k] - play[k]) * t) * unit
+                val y = (play[k + 1] + (pause[k + 1] - play[k + 1]) * t) * unit
+                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            path.close()
+        }
+        drawPath(path, tint)
+    }
+}
 
 @Composable
 fun PlayingRing(playing: Boolean, corner: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {

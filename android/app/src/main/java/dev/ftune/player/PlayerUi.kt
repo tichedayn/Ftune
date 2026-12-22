@@ -1,9 +1,11 @@
 package dev.ftune.player
 
+import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
 import android.graphics.BitmapFactory
 import android.os.Build
 import androidx.compose.foundation.Image
@@ -32,6 +34,7 @@ import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -201,10 +204,7 @@ fun MiniPlayer(player: Player, track: Track, isPlaying: Boolean, onOpen: () -> U
                     Icon(Icons.Rounded.SkipPrevious, tr("Предыдущий трек"), Modifier.size(28.dp))
                 }
                 IconButton(onClick = { if (player.isPlaying) player.pause() else player.play() }) {
-                    Icon(
-                        if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        null, Modifier.size(30.dp)
-                    )
+                    PlayPauseIcon(isPlaying, 30.dp)
                 }
                 IconButton(onClick = { player.seekToNextMediaItem() }) {
                     Icon(Icons.Rounded.SkipNext, tr("Следующий трек"), Modifier.size(28.dp))
@@ -236,6 +236,8 @@ fun FullPlayer(
     onOpenLocation: () -> Unit,
     onClose: () -> Unit
 ) {
+    var lyricsOpen by remember { mutableStateOf(false) }
+    var lyricsTools by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var eqOpen by remember { mutableStateOf(false) }
     if (eqOpen) {
@@ -244,7 +246,7 @@ fun FullPlayer(
             onDismissRequest = { eqOpen = false },
             modifier = Modifier.fillMaxWidth(0.95f),
             properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
-            title = { Text(tr("Эквалайзер")) },
+            title = { DialogTitle(Icons.Rounded.Equalizer, tr("Эквалайзер")) },
             text = { EqualizerContent() },
             confirmButton = { androidx.compose.material3.TextButton(onClick = { eqOpen = false }) { Text(tr("Готово")) } }
         )
@@ -298,6 +300,15 @@ fun FullPlayer(
                             }
                         )
                         DropdownMenuItem(
+                            text = { Text(tr("Тексты песен")) },
+                            leadingIcon = { Icon(Icons.Rounded.Lyrics, null) },
+                            onClick = {
+                                menu = false
+                                lyricsOpen = true
+                                lyricsTools = true
+                            }
+                        )
+                        DropdownMenuItem(
                             text = { Text(tr("В плейлист…")) },
                             leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, null) },
                             onClick = {
@@ -313,6 +324,7 @@ fun FullPlayer(
                                 onEdit()
                             }
                         )
+                        track?.file?.let { TrackInfoItem(it) }
                         DropdownMenuItem(
                             text = { Text(tr("Открыть расположение")) },
                             leadingIcon = { Icon(Icons.Rounded.FolderOpen, null) },
@@ -333,20 +345,31 @@ fun FullPlayer(
                 }
             }
 
-            Spacer(Modifier.weight(1f))
+            // тексту отдаётся вся высота между шапкой и названием трека
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            val big = minOf(maxWidth * 0.85f, maxHeight)
+            val up by animateFloatAsState(if (lyricsOpen) 1f else 0f, tween(380, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+            if (lyricsOpen || up > 0f) LyricsView(track?.title, track?.artist, { player.duration }, { player.currentPosition }, { player.seekTo(it) }, rememberVoice(track?.file).let { v -> { v(player.currentPosition) } }, Modifier.fillMaxSize().padding(top = 56.dp).graphicsLayer { alpha = up }, track?.file, lyricsTools, { lyricsTools = it })
             Cover(
                 track?.cover,
-                Modifier.fillMaxWidth(0.85f).aspectRatio(1f).swipeGestures(
-                    onLeft = { player.seekToNextMediaItem() },
-                    onRight = { player.seekToPreviousMediaItem() },
-                    onDown = onClose,
-                    followX = true
-                ),
-                corner = 24.dp,
+                Modifier.align(Alignment.TopCenter)
+                .offset(y = androidx.compose.ui.unit.lerp((maxHeight - big) / 2, 0.dp, up))
+                .size(androidx.compose.ui.unit.lerp(big, 56.dp, up))
+                    .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { lyricsOpen = !lyricsOpen }
+                    .then(
+                        if (lyricsOpen) Modifier else Modifier.swipeGestures(
+                            onLeft = { player.seekToNextMediaItem() },
+                            onRight = { player.seekToPreviousMediaItem() },
+                            onDown = onClose,
+                            followX = true
+                        )
+                    ),
+                corner = androidx.compose.ui.unit.lerp(24.dp, 12.dp, up),
                 maxSide = 1024,
-                iconSize = 96.dp
+                iconSize = androidx.compose.ui.unit.lerp(96.dp, 28.dp, up)
             )
-            Spacer(Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(8.dp))
 
             Text(
                 track?.title ?: tr("Ничего не играет"),
@@ -408,10 +431,7 @@ fun FullPlayer(
                     onClick = { if (player.isPlaying) player.pause() else player.play() },
                     modifier = Modifier.size(72.dp)
                 ) {
-                    Icon(
-                        if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        tr("Пуск/пауза"), Modifier.size(40.dp)
-                    )
+                    PlayPauseIcon(isPlaying, 40.dp, tint = MaterialTheme.colorScheme.onPrimary)
                 }
                 IconButton(onClick = { player.seekToNextMediaItem() }) {
                     Icon(Icons.Rounded.SkipNext, tr("Вперёд"), Modifier.size(36.dp))

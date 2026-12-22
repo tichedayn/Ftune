@@ -1,5 +1,6 @@
 package dev.ftune.player
 
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -160,6 +161,8 @@ fun SettingsTab(
     onClearHistory: () -> Unit,
     onResetAll: (wipeTracks: Boolean) -> Unit
 ) {
+    var preferWordSynced by remember { mutableStateOf(LyricsOptions.preferWordSynced()) }
+    var autoSyncLyrics by remember { mutableStateOf(LyricsOptions.autoSync()) }
     var pulseOpen by remember { mutableStateOf(false) }
     var resetDialog by remember { mutableStateOf(false) }
     var historyDialog by remember { mutableStateOf(false) }
@@ -179,6 +182,7 @@ fun SettingsTab(
             0 -> {
             SettingsGroup(tr("Язык")) {
                 ListItem(
+                    leadingContent = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Language, null) },
                     headlineContent = { Text(tr("Язык приложения")) },
                     supportingContent = { Text(tr(when (language) { "ru" -> "Русский"; "en" -> "Английский"; else -> "Как в системе" })) },
                     modifier = Modifier.clickable { languageOpen = true }
@@ -186,7 +190,7 @@ fun SettingsTab(
                 if (languageOpen) {
                     AlertDialog(
                         onDismissRequest = { languageOpen = false },
-                        title = { Text(tr("Язык приложения")) },
+                        title = { DialogTitle(Icons.Rounded.Language, tr("Язык приложения")) },
                         text = {
                             Column {
                                 listOf("system" to tr("Как в системе"), "ru" to "Русский", "en" to "English").forEach { (id, label) ->
@@ -202,10 +206,12 @@ fun SettingsTab(
             }
             SettingsGroup(tr("Оформление")) {
                 ListItem(
+                    leadingContent = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.DarkMode, null) },
                     headlineContent = { Text(tr("Тёмная тема")) },
                     trailingContent = { SmallSwitch(checked = dark, onCheckedChange = { onToggleTheme() }) }
                 )
                 ListItem(
+                    leadingContent = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.AutoAwesome, null) },
                     headlineContent = { Text(tr("Динамичные темы")) },
                     supportingContent = { Text(tr("Палитры плавно сменяют друг друга, примерно раз в 45 секунд")) },
                     trailingContent = { SmallSwitch(checked = dynamicThemes, onCheckedChange = onSetDynamicThemes) }
@@ -223,13 +229,16 @@ fun SettingsTab(
                 if (themesOpen) {
                     AlertDialog(
                         onDismissRequest = { themesOpen = false },
-                        title = { Text(tr("Тема оформления")) },
+                        title = { DialogTitle(Icons.Rounded.Palette, tr("Тема оформления")) },
                         text = {
                             Column(
                                 Modifier.verticalScroll(rememberScrollState()),
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                AppTheme.values().filter { it != AppTheme.DYNAMIC }.chunked(3).forEach { rowThemes ->
+                                if (theme == AppTheme.CUSTOM.id) CustomThemeEditor()
+                                themeGroups.forEach { (group, ids) ->
+                                Text(tr(group), style = MaterialTheme.typography.titleSmall)
+                                ids.split(" ").map { AppTheme.byId(it) }.chunked(3).forEach { rowThemes ->
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                         rowThemes.forEach { t ->
                                             ThemeCard(t, selected = AppTheme.byId(theme) == t, dark = dark, modifier = Modifier.weight(1f)) {
@@ -239,13 +248,14 @@ fun SettingsTab(
                                         repeat(3 - rowThemes.size) { Spacer(Modifier.weight(1f)) }
                                     }
                                 }
+                                }
                             }
                         },
                         confirmButton = { TextButton(onClick = { themesOpen = false }) { Text(tr("Готово")) } }
                     )
                 }
                 if (WinFrame.isWindows) {
-                    ListItem(
+                    ListItem(leadingContent = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Opacity, null) }, 
                         headlineContent = { Text(tr("Прозрачный верх окна (экспериментально)")) },
                         supportingContent = {
                             Text(tr("Своя верхняя полоса: в большом плеере фон трека идёт под ней. Окно двигает и растягивает сама Windows. Нужен перезапуск"))
@@ -257,12 +267,12 @@ fun SettingsTab(
             }
             1 -> {
             SettingsGroup(tr("Окно и клавиши")) {
-                ListItem(
+                ListItem(leadingContent = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.MoveToInbox, null) }, 
                     headlineContent = { Text(tr("Закрытие в трей")) },
                     supportingContent = { Text(tr("Крестик прячет окно, музыка играет. Выход — в трее")) },
                     trailingContent = { SmallSwitch(checked = trayOnClose, onCheckedChange = onTrayOnClose) }
                 )
-                ListItem(
+                ListItem(leadingContent = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Favorite, null) }, 
                     headlineContent = { Text(tr("Пульс")) },
                     supportingContent = { Text(if (pulseEnabled) tr("Включено") else tr("Выключено")) },
                     modifier = Modifier.clickable { pulseOpen = true }
@@ -270,22 +280,22 @@ fun SettingsTab(
                 if (pulseOpen) {
                     AlertDialog(
                         onDismissRequest = { pulseOpen = false },
-                        title = { Text(tr("Пульс")) },
+                        title = { DialogTitle(Icons.Rounded.GraphicEq, tr("Пульс")) },
                         text = {
                             Column(Modifier.verticalScroll(rememberScrollState())) {
-                                ListItem(
+                                ListItem(leadingContent = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Waves, null) }, 
                                     headlineContent = { Text(tr("Пульс фона под музыку")) },
                                     supportingContent = { Text(tr("Фон большого плеера бьётся в такт басу. Выключите, если мешает или нагружает систему")) },
                                     trailingContent = { SmallSwitch(checked = pulseEnabled, onCheckedChange = onPulseEnabled) }
                                 )
                                 if (pulseEnabled) {
-                                    ListItem(
+                                    ListItem(leadingContent = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Bolt, null) }, 
                                         headlineContent = { Text(tr("Сила пульса: {0}%", (pulseStrength * 100).toInt())) },
                                         supportingContent = {
                                             MiniSlider(pulseStrength, onPulseStrength, 0.25f..2f, onValueChangeFinished = onPulseStrengthDone)
                                         }
                                     )
-                                    ListItem(
+                                    ListItem(leadingContent = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Tune, null) }, 
                                         headlineContent = { Text(tr("Чувствительность: {0}%", Math.round(pulseSensitivity * 100))) },
                                         supportingContent = {
                                             // шкала степенная: середина ползунка — обычные 100%, края — 50% и 200%
@@ -297,12 +307,12 @@ fun SettingsTab(
                                             )
                                         }
                                     )
-                                    ListItem(
+                                    ListItem(leadingContent = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Mic, null) }, 
                                         headlineContent = { Text(tr("Реагировать на вокал")) },
                                         supportingContent = { Text(tr("Мягкое светлое свечение в такт голосу, поверх басового пульса")) },
                                         trailingContent = { SmallSwitch(checked = pulseVocal, onCheckedChange = onPulseVocal) }
                                     )
-                                    ListItem(
+                                    ListItem(leadingContent = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Album, null) }, 
                                         headlineContent = { Text(tr("Обложка подпрыгивает в бит")) },
                                         trailingContent = { SmallSwitch(checked = coverBounce, onCheckedChange = onCoverBounce) }
                                     )
@@ -312,7 +322,7 @@ fun SettingsTab(
                         confirmButton = { TextButton(onClick = { pulseOpen = false }) { Text(tr("Готово")) } }
                     )
                 }
-                ListItem(
+                ListItem(leadingContent = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Keyboard, null) }, 
                     headlineContent = { Text(tr("Горячие клавиши")) },
                     supportingContent = { Text(if (globalHotkeys) tr("Включены") else tr("Выключены. Включите, чтобы сочетания заработали")) },
                     trailingContent = { SmallSwitch(checked = globalHotkeys, onCheckedChange = onGlobalHotkeys) }
@@ -329,15 +339,39 @@ fun SettingsTab(
                 SoundSection(switch = { c, f -> SmallSwitch(checked = c, onCheckedChange = f) }, crossfadeLimited = true)
             }
             SettingsGroup(tr("Музыка")) {
-                ListItem(
+                ListItem(leadingContent = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.LibraryAdd, null) }, 
                     headlineContent = { Text(tr("Добавить треки")) },
                     supportingContent = { Text(tr("mp3, m4a, flac, ogg, wav… Обложка и автор — из тегов")) },
                     modifier = Modifier.clickable(onClick = onAddTracks)
                 )
-                ListItem(
+                ListItem(leadingContent = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.FolderCopy, null) }, 
                     headlineContent = { Text(tr("Копия в «Музыка»")) },
                     supportingContent = { Text(tr("Каждый трек копируется в «Музыка/Ftune»")) },
                     trailingContent = { SmallSwitch(checked = copyToMusic, onCheckedChange = onCopyToMusic) }
+                )
+                ListItem(
+                    leadingContent = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.AutoFixHigh, null) },
+                    headlineContent = { Text(tr("Чистить названия новых треков")) },
+                    supportingContent = { Text(tr("Убирает «Official Video», «[Lyrics]» и т. п. и берёт исполнителя из «Артист - Название»")) },
+                    trailingContent = { SmallSwitch(checked = AutoNames.enabled, onCheckedChange = { AutoNames.set(it) }) }
+                )
+                ListItem(
+                    leadingContent = { androidx.compose.material3.Icon(Icons.Rounded.Lyrics, null) },
+                    headlineContent = { Text(tr("Предпочитать пословную синхронизацию")) },
+                    supportingContent = { Text(tr("Если выключено, тип синхронизации не влияет на выбор текста")) },
+                    trailingContent = { SmallSwitch(checked = preferWordSynced, onCheckedChange = {
+                        preferWordSynced = it
+                        LyricsOptions.setPreferWordSynced(it)
+                    }) }
+                )
+                ListItem(
+                    leadingContent = { androidx.compose.material3.Icon(Icons.Rounded.Tune, null) },
+                    headlineContent = { Text(tr("Автоматически подгонять текст")) },
+                    supportingContent = { Text(tr("Коррекция по вокалу работает только для YouTube-видео")) },
+                    trailingContent = { SmallSwitch(checked = autoSyncLyrics, onCheckedChange = {
+                        autoSyncLyrics = it
+                        LyricsOptions.setAutoSync(it)
+                    }) }
                 )
                 SleepTimerItem()
             }
@@ -414,12 +448,23 @@ fun SettingsTab(
                 }
             }
             SettingsGroup(tr("Сброс")) {
+                val lyricsDir = java.io.File(System.getProperty("user.home"), ".ftune/lyrics4")
+                var lyricsCount by remember { mutableStateOf(lyricsDir.listFiles()?.count { it.isFile && (it.extension == "json" || it.name.endsWith(".json.sync")) } ?: 0) }
+                ListItem(leadingContent = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.CleaningServices, null) }, 
+                    headlineContent = { Text(tr("Очистить кеш текстов")) },
+                    supportingContent = { Text(tr("Сохранено треков: {0}", lyricsCount)) },
+                    modifier = Modifier.clickable(enabled = lyricsCount > 0) {
+                        lyricsDir.deleteRecursively()
+                        lyricsCount = 0
+                    }
+                )
                 ListItem(
+                    leadingContent = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.DeleteSweep, null) },
                     headlineContent = { Text(tr("Очистить историю")) },
                     supportingContent = { Text(tr("Будет удалён список прослушиваний. Сами треки останутся.")) },
                     modifier = Modifier.clickable(enabled = historyCount > 0) { historyDialog = true }
                 )
-                ListItem(
+                ListItem(leadingContent = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.CheckCircle, null) }, 
                     headlineContent = { Text(tr("Отметки: {0}", markedCount)) },
                     supportingContent = { Text(tr("Сбрасываются только галочки, файлы целы")) },
                     trailingContent = {
@@ -427,6 +472,7 @@ fun SettingsTab(
                     }
                 )
                 ListItem(
+                    leadingContent = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.RestartAlt, null) },
                     headlineContent = { Text(tr("Сбросить всё…"), color = MaterialTheme.colorScheme.error) },
                     supportingContent = { Text(tr("Настройки, плейлисты, история, отметки и запомненный трек. Потребуется подтверждение")) },
                     modifier = Modifier.clickable { resetDialog = true }
@@ -437,11 +483,13 @@ fun SettingsTab(
             SettingsGroup(tr("Версия и связь")) {
                 UpdateRow()
                 ListItem(
+                    leadingContent = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Info, null) },
                     headlineContent = { Text("${AppInfo.NAME} ${AppInfo.VERSION}") },
                     supportingContent = { Text(tr("Что нового, сведения, компоненты и лицензии")) },
                     modifier = Modifier.clickable { aboutOpen = true }
                 )
                 ListItem(
+                    leadingContent = { TelegramPlaneIcon() },
                     headlineContent = { Text("Telegram: @${AppInfo.TELEGRAM_HANDLE}") },
                     supportingContent = { Text(tr("Вопросы, ошибки и предложения")) },
                     modifier = Modifier.clickable { uriHandler.openUri(AppInfo.TELEGRAM_URL) }
@@ -456,7 +504,7 @@ fun SettingsTab(
     if (historyDialog) {
         AlertDialog(
             onDismissRequest = { historyDialog = false },
-            title = { Text(tr("Очистить историю?")) },
+            title = { DialogTitle(Icons.Rounded.History, tr("Очистить историю?")) },
             text = { Text(tr("Будет удалён список прослушиваний. Сами треки останутся.")) },
             confirmButton = {
                 TextButton(onClick = {
@@ -474,7 +522,7 @@ fun SettingsTab(
         val word = tr("СБРОС")
         AlertDialog(
             onDismissRequest = { resetDialog = false },
-            title = { Text(tr("Сбросить всё?")) },
+            title = { DialogTitle(Icons.Rounded.RestartAlt, tr("Сбросить всё?")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(tr("Вернутся настройки по умолчанию, пропадут плейлисты, история, отметки «скачано», горячие клавиши и запомненный трек. Это нельзя отменить."))

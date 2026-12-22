@@ -1,5 +1,6 @@
 package dev.ftune.player
 
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -62,23 +63,23 @@ fun LibraryInfoPane(
             if (onRename != null && onDelete != null) {
                 Box {
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        DropdownMenuItem(
+                        DropdownMenuItem(leadingIcon = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Edit, null) }, 
                             text = { Text(tr("Переименовать")) },
                             onClick = { menu = false; onRename() }
                         )
                         if (onChangeCover != null) {
-                            DropdownMenuItem(
+                            DropdownMenuItem(leadingIcon = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Image, null) }, 
                                 text = { Text(tr("Сменить обложку…")) },
                                 onClick = { menu = false; onChangeCover() }
                             )
                         }
                         if (onResetCover != null && customCover != null) {
-                            DropdownMenuItem(
+                            DropdownMenuItem(leadingIcon = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.HideImage, null) }, 
                                 text = { Text(tr("Сбросить обложку")) },
                                 onClick = { menu = false; onResetCover() }
                             )
                         }
-                        DropdownMenuItem(
+                        DropdownMenuItem(leadingIcon = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Delete, null) }, 
                             text = { Text(tr("Удалить плейлист")) },
                             onClick = { menu = false; onDelete() }
                         )

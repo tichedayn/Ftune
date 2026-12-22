@@ -1,0 +1,951 @@
+package dev.ftune.player
+
+import androidx.compose.material.icons.rounded.Lyrics
+import androidx.compose.material.icons.Icons
+import org.json.JSONArray
+import org.json.JSONObject
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
+import java.io.File
+import java.net.URL
+import java.net.URLEncoder
+import kotlin.math.abs
+
+/** Строка текста; time < 0 — без тайминга. words: время слова и позиция его начала в строке. */
+private data class LyricLine(val time: Long, val text: String, val words: List<Pair<Long, Int>> = emptyList())
+
+private val noise = Regex("""[(\[][^)\]]*(official|video|audio|lyric|клип|премьера|текст)[^)\]]*[)\]]""", RegexOption.IGNORE_CASE)
+
+private fun norm(s: String) = s.lowercase().replace('ё', 'е').filter { it.isLetterOrDigit() }
+
+private fun get(url: String): String {
+    val c = URL(url).openConnection()
+    c.connectTimeout = 8000
+    c.readTimeout = 8000
+    c.setRequestProperty("User-Agent", "FTune/1.0.12")
+    return c.getInputStream().bufferedReader().use { it.readText() }
+}
+
+private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
+
+private val stamp = Regex("""\[(\d+):(\d+(?:\.\d+)?)\]""")
+
+private val wordStamp = Regex("""<(\d+):(\d+(?:\.\d+)?)>""")
+
+private fun millis(m: MatchResult) = m.groupValues[1].toLong() * 60000 + (m.groupValues[2].toDouble() * 1000).toLong()
+
+private fun parse(synced: String): List<LyricLine> = synced.lines().flatMap { row ->
+    val body = row.replace(stamp, "").trim()
+    val text = StringBuilder()
+    val words = mutableListOf<Pair<Long, Int>>()
+    var from = 0
+    for (m in wordStamp.findAll(body)) {
+        text.append(body, from, m.range.first)
+        words.add(millis(m) to text.length)
+        from = m.range.last + 1
+    }
+    text.append(body.substring(from))
+    val clear = text.toString().ifBlank { "♪" }
+    stamp.findAll(row).map { LyricLine(millis(it), clear, words) }.toList()
+}.sortedBy { it.time }
+
+/** За сколько до начала пения идёт отсчёт. */
+private const val COUNT_MS = 2000L
+
+/** Ширина мягкого края пословной заливки, в символах. */
+private const val SOFT = 4f
+
+private class LyricsHit(
+    val lines: List<LyricLine>, val diff: Long, val song: String = "", val author: String = "",
+    val source: String = "", val title: String = "", val artist: String = "",
+    val album: String = "",
+    /** Сервис не вернул свои название и автора — это копия запроса, доверять ей нельзя. */
+    val echo: Boolean = false
+) {
+    var score = 0
+    /** 3 — по словам, 2 — по строкам, 1 — только текст. */
+    val level get() = if (timed && byWords) 3 else if (timed) 2 else 1
+    val timed get() = lines.firstOrNull()?.let { it.time >= 0 } == true
+    val byWords get() = lines.any { it.words.isNotEmpty() }
+}
+
+private fun ttml(xml: String): List<LyricLine> = Regex("""<p\b[^>]*?\bbegin="([^"]+)"[^>]*>(.*?)</p>""", RegexOption.DOT_MATCHES_ALL)
+    .findAll(xml).map { m ->
+        val seconds = m.groupValues[1].split(":").fold(0.0) { sum, p -> sum * 60 + p.removeSuffix("s").toDouble() }
+        val words = m.groupValues[2].replace(Regex("<[^>]+>"), "").replace("&apos;", "'").replace("&#39;", "'")
+            .replace("&quot;", "\"").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
+        LyricLine((seconds * 1000).toLong(), words.trim().ifEmpty { "♪" })
+    }.toList()
+
+private fun unison(name: String, who: String, length: Long): List<LyricsHit> {
+    val url = "https://unison.betterlyrics.org/lyrics?song=" + enc(name) + "&artist=" + enc(who) + "&duration=" + length / 1000
+    val answer = JSONObject(get(url))
+    if (!answer.optBoolean("success")) return emptyList()
+    val d = answer.getJSONObject("data")
+    if (!similar(d.optString("song"), name) || !sameArtist(d.optString("artist"), who)) return emptyList()
+    val body = text(d, "lyrics")
+    val lines = when (d.optString("format")) {
+        "ttml" -> ttml(body)
+        "lrc" -> parse(body)
+        else -> plainLines(body)
+    }
+    val by = d.optJSONObject("submitter")
+    // автор и ссылка на Unison обязательны по правилам сервиса
+    return listOf(LyricsHit(lines, 1000, d.optString("videoId"), by?.optString("displayName").orEmpty(), "Unison", d.optString("song"), d.optString("artist")))
+}
+
+private val credit = Regex("""^\s*(作词|作曲|编曲|制作|lyrics by|composed by)""", RegexOption.IGNORE_CASE)
+private val feat = Regex("""[(\[]?\s*\b(feat|ft)\b\.?.*$""", RegexOption.IGNORE_CASE)
+
+private fun clean(s: String) = norm(s.replace(noise, "").replace(feat, ""))
+
+private val latin = "абвгдежзийклмнопрстуфхцчшщъыьэюя".toList().zip(
+    "a,b,v,g,d,e,zh,z,i,y,k,l,m,n,o,p,r,s,t,u,f,h,ts,ch,sh,sch,,y,,e,yu,ya".split(",")).toMap()
+
+private fun translit(s: String) = s.map { latin[it] ?: it.toString() }.joinToString("")
+
+/** Доля совпадающих символов (расстояние Левенштейна). */
+private fun ratio(a: String, b: String): Double {
+    var row = IntArray(b.length + 1) { it }
+    for (i in 1..a.length) {
+        val next = IntArray(b.length + 1)
+        next[0] = i
+        for (j in 1..b.length) next[j] = minOf(next[j - 1] + 1, row[j] + 1, row[j - 1] + if (a[i - 1] == b[j - 1]) 0 else 1)
+        row = next
+    }
+    return 1.0 - row[b.length].toDouble() / maxOf(a.length, b.length, 1)
+}
+
+/** Похожие названия: опечатки, транслит, другой порядок слов. */
+private fun similar(found: String, wanted: String): Boolean {
+    val a = translit(clean(found))
+    val b = translit(clean(wanted))
+    if (a.isEmpty() || b.isEmpty()) return false
+    if (ratio(a, b) >= 0.8) return true
+    fun words(s: String) = translit(s.lowercase().replace(noise, "").replace(feat, ""))
+        .split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }.sorted().joinToString("")
+    return ratio(words(found), words(wanted)) >= 0.85
+}
+
+private val artistSplit = Regex("""\s*(?:[,&;/+]|\s(?:x|х|and|и|vs\.?|feat\.?|ft\.?)\s)\s*""", RegexOption.IGNORE_CASE)
+
+/** Имена исполнителей по отдельности, без служебных приписок каналов. */
+private fun artistNames(s: String) = s.replace(Regex("[()\\[\\]]"), ",").split(artistSplit).map {
+    translit(norm(it)).removeSuffix("topic").removeSuffix("vevo").removeSuffix("official").removePrefix("the")
+}.filter { it.isNotEmpty() }
+
+/** Совпасть должно имя целиком: вхождение куска («Макс» в «Макс Корж») — это другой автор. */
+private fun sameArtist(found: String, wanted: String): Boolean {
+    val want = artistNames(wanted)
+    if (want.isEmpty()) return true // исполнитель неизвестен — ищем по названию и длительности
+    val have = artistNames(found)
+    return have.any { f -> want.any { w -> f == w || (minOf(f.length, w.length) >= 5 && ratio(f, w) >= 0.8) } }
+}
+
+private fun JSONArray.objects() = (0 until length()).map { getJSONObject(it) }
+
+private fun text(o: JSONObject, key: String) = if (o.isNull(key)) "" else o.optString(key)
+
+private fun plainLines(s: String) = if (s.isBlank()) emptyList() else s.trim().lines().map { LyricLine(-1, it.trim()) }
+
+private fun lrclib(name: String, who: String, length: Long, album: String): List<LyricsHit> {
+    val base = "https://lrclib.net/api/search?"
+    // точный запрос по названию, исполнителю и длительности; остальные ссылки — запасные поиски
+    val exact = "https://lrclib.net/api/get?track_name=" + enc(name) + "&artist_name=" + enc(who) + "&duration=" + length / 1000
+    val searches = listOf(base + "track_name=" + enc(name) + "&artist_name=" + enc(who), base + "q=" + enc("$who $name".trim()), base + "track_name=" + enc(name))
+    val exacts = listOfNotNull(if (album.isEmpty()) null else exact + "&album_name=" + enc(album), exact)
+    val answers = exacts.map { url -> runCatching { listOf(JSONObject(get(url))) }.recoverCatching { if (it is java.io.FileNotFoundException) emptyList() else throw it } } +
+        searches.map { url -> runCatching { JSONArray(get(url)).objects() } }
+    // одна упавшая ссылка не должна лишать остальные результатов
+    if (answers.all { it.isFailure }) throw answers.first().exceptionOrNull()!!
+    return answers.flatMap { it.getOrDefault(emptyList()) }
+        .filter { similar(text(it, "trackName"), name) && sameArtist(text(it, "artistName"), who) }
+        .flatMap { o ->
+            val diff = abs((o.optDouble("duration", 0.0) * 1000).toLong() - length)
+            listOf(parse(text(o, "syncedLyrics")), plainLines(text(o, "plainLyrics")))
+                .map { LyricsHit(it, diff, source = "LRCLIB", title = text(o, "trackName"), artist = text(o, "artistName"), album = text(o, "albumName")) }
+        }
+}
+
+private fun netease(name: String, who: String, length: Long, loose: Boolean): List<LyricsHit> {
+    val api = "https://music.163.com/api/"
+    val songs = JSONObject(get(api + "search/get?type=1&limit=15&s=" + enc("$who $name")))
+        .optJSONObject("result")?.optJSONArray("songs") ?: return emptyList()
+    return songs.objects().filter { o ->
+        similar(o.optString("name"), name) &&
+            o.optJSONArray("artists")?.objects().orEmpty().any { sameArtist(it.optString("name"), who) } &&
+            abs(o.optLong("duration") - length) <= tolerance(loose)
+    }.take(3).map { o ->
+        val lrc = JSONObject(get(api + "song/lyric?lv=1&id=" + o.getLong("id"))).optJSONObject("lrc")?.optString("lyric").orEmpty()
+        LyricsHit(parse(lrc).filterNot { credit.containsMatchIn(it.text) }, abs(o.optLong("duration") - length), source = "NetEase", album = o.optJSONObject("album")?.optString("name").orEmpty(),
+            title = o.optString("name"), artist = o.getJSONArray("artists").objects().joinToString { it.optString("name") })
+    }
+}
+
+/** Допуск по длительности: обычный и расширенный (второй круг, когда точных совпадений нет). */
+private fun tolerance(loose: Boolean) = if (loose) 9000L else 3000L
+
+private fun lyricsOvh(name: String, who: String): List<LyricsHit> {
+    fun path(s: String) = enc(s).replace("+", "%20")
+    val o = JSONObject(get("https://api.lyrics.ovh/v1/" + path(who) + "/" + path(name)))
+    return listOf(LyricsHit(plainLines(text(o, "lyrics")), 0, source = "lyrics.ovh", title = name, artist = who, echo = true))
+}
+
+private fun karalyr(name: String, who: String, length: Long): List<LyricsHit> {
+    val o = try {
+        JSONObject(get("https://www.karalyr.com/api/get?artist_name=" + enc(who) + "&track_name=" + enc(name) + "&duration=" + length / 1000))
+    } catch (e: java.io.FileNotFoundException) {
+        return emptyList() // 404: этого трека у них нет
+    }
+    val diff = abs((o.optDouble("duration", length / 1000.0) * 1000).toLong() - length)
+    return listOf(LyricsHit(parse(text(o, "syncedLyrics")), diff, source = "Karalyr", title = text(o, "trackName"), artist = text(o, "artistName")))
+}
+
+private val span = Regex("""<span\b[^>]*?\bbegin="([\d:.]+)s?"[^>]*>([^<]*)</span>(\s*)""")
+
+private fun seconds(s: String) = s.split(":").fold(0.0) { sum, p -> sum * 60 + p.removeSuffix("s").toDouble() }
+
+private fun unescape(s: String) = s.replace("&apos;", "'").replace("&#39;", "'").replace("&quot;", "\"")
+    .replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
+
+/** TTML: строки из <p>, пословное время из <span>. */
+private fun ttmlWords(xml: String): List<LyricLine> = Regex("""<p\b[^>]*?\bbegin="([^"]+)"[^>]*>(.*?)</p>""", RegexOption.DOT_MATCHES_ALL)
+    .findAll(xml).map { p ->
+        val text = StringBuilder()
+        val words = mutableListOf<Pair<Long, Int>>()
+        for (w in span.findAll(p.groupValues[2])) {
+            words.add((seconds(w.groupValues[1]) * 1000).toLong() to text.length)
+            text.append(unescape(w.groupValues[2]))
+            if (w.groupValues[3].isNotEmpty()) text.append(' ')
+        }
+        if (words.isEmpty()) text.append(unescape(p.groupValues[2].replace(Regex("<[^>]+>"), "")))
+        LyricLine((seconds(p.groupValues[1]) * 1000).toLong(), text.toString().trim().ifEmpty { "♪" }, words)
+    }.toList()
+
+private fun betterLyrics(name: String, who: String, length: Long, album: String, id: String): List<LyricsHit> {
+    val extra = (if (album.isEmpty()) "" else "&al=" + enc(album)) + (if (id.isEmpty()) "" else "&videoId=" + enc(id))
+    val body = try {
+        get("https://lyrics-api.boidu.dev/getLyrics?a=" + enc(who) + "&s=" + enc(name) + "&d=" + length / 1000 + extra)
+    } catch (e: java.io.IOException) {
+        return emptyList() // без ключа отдаёт только уже сохранённые у них треки
+    }
+    return listOf(LyricsHit(ttmlWords(text(JSONObject(body), "ttml")), 1000, source = "Better Lyrics", title = name, artist = who, echo = true))
+}
+
+private fun kugou(name: String, who: String): List<LyricsHit> {
+    val body = try {
+        get("https://lyrics-api.boidu.dev/kugou/getLyrics?a=" + enc(who) + "&s=" + enc(name))
+    } catch (e: java.io.IOException) {
+        return emptyList()
+    }
+    return listOf(LyricsHit(parse(text(JSONObject(body), "lyrics")).filterNot { credit.containsMatchIn(it.text) }, 1500, source = "Kugou", title = name, artist = who, echo = true))
+}
+
+/** BiniLyrics: тексты с lrc.red в TTML. */
+private fun lrcRed(name: String, who: String, length: Long, loose: Boolean): List<LyricsHit> {
+    val results = JSONObject(get("https://lyrics-api.binimum.org/?track=" + enc(name) + "&artist=" + enc(who)))
+        .optJSONArray("results")?.objects().orEmpty()
+    val o = results.firstOrNull {
+        similar(it.optString("track_name"), name) && sameArtist(it.optString("artist_name"), who) &&
+            abs((it.optDouble("duration", 0.0) * 1000).toLong() - length) <= tolerance(loose)
+    } ?: return emptyList()
+    val link = o.optString("lyricsUrl")
+    if (!link.startsWith("https://lrc.red/")) return emptyList()
+    return listOf(LyricsHit(ttmlWords(get(link)), abs((o.optDouble("duration", 0.0) * 1000).toLong() - length),
+        source = "lrc.red", title = o.optString("track_name"), artist = o.optString("artist_name")))
+}
+
+private var mxmToken = ""
+
+private fun mxm(action: String, query: String): JSONObject? {
+    val c = URL("https://apic-desktop.musixmatch.com/ws/1.1/$action?app_id=web-desktop-app-v1.0&t=" + System.currentTimeMillis() +
+        (if (mxmToken.isEmpty()) "" else "&usertoken=$mxmToken") + query).openConnection()
+    c.connectTimeout = 8000
+    c.readTimeout = 8000
+    c.setRequestProperty("Cookie", "x-mxm-token-guid=")
+    val message = JSONObject(c.getInputStream().bufferedReader().use { it.readText() }).getJSONObject("message")
+    // при ошибке body приходит пустым массивом
+    val body = message.optJSONObject("body")
+    if (body == null) mxmToken = ""
+    return body
+}
+
+private fun musixmatch(name: String, who: String, length: Long, loose: Boolean): List<LyricsHit> {
+    if (mxmToken.isEmpty()) mxmToken = mxm("token.get", "&user_language=en")?.optString("user_token").orEmpty()
+    if (mxmToken.isEmpty()) return emptyList()
+    val found = mxm("track.search", "&page_size=5&page=1&q_track=" + enc(name) + "&q_artist=" + enc(who))
+        ?.optJSONArray("track_list")?.objects().orEmpty().map { it.getJSONObject("track") }
+    val track = found.firstOrNull {
+        similar(it.optString("track_name"), name) && sameArtist(it.optString("artist_name"), who) &&
+            abs(it.optLong("track_length") * 1000 - length) <= tolerance(loose)
+    } ?: return emptyList()
+    val id = "&track_id=" + track.getLong("track_id")
+    fun hit(lines: List<LyricLine>) = LyricsHit(lines, abs(track.optLong("track_length") * 1000 - length),
+        source = "Musixmatch", title = track.optString("track_name"), artist = track.optString("artist_name"), album = track.optString("album_name"))
+    val rich = mxm("track.richsync.get", id)?.optJSONObject("richsync")?.optString("richsync_body").orEmpty()
+    if (rich.isNotEmpty()) {
+        val rows = JSONArray(rich).objects().map { row ->
+            val start = row.optDouble("ts", 0.0)
+            val text = StringBuilder()
+            val words = mutableListOf<Pair<Long, Int>>()
+            row.getJSONArray("l").objects().forEach {
+                val part = it.optString("c")
+                if (part.isNotBlank()) words.add(((start + it.optDouble("o", 0.0)) * 1000).toLong() to text.length)
+                text.append(part)
+            }
+            LyricLine((start * 1000).toLong(), text.toString(), words)
+        }
+        return listOf(hit(rows))
+    }
+    return listOf(hit(parse(mxm("track.subtitle.get", "&subtitle_format=lrc$id")?.optJSONObject("subtitle")?.optString("subtitle_body").orEmpty())))
+}
+
+/** Одинаковые строки двух вариантов расходятся по времени не больше чем на 0,6 с. */
+private fun agrees(a: LyricsHit, b: LyricsHit): Boolean {
+    val times = b.lines.groupBy { norm(it.text) }
+    val gaps = a.lines.filter { norm(it.text).length > 3 }
+        .mapNotNull { line -> times[norm(line.text)]?.minOf { abs(it.time - line.time) } }.sorted()
+    return gaps.size >= 4 && gaps[gaps.size / 2] <= 600
+}
+
+/** Сколько ДРУГИХ сервисов подтверждают тайминг: копии внутри одного сервиса не считаются. */
+private fun support(a: LyricsHit, all: List<LyricsHit>) =
+    all.filter { it.timed && a.timed && it.source != a.source && agrees(a, it) }.map { it.source }.distinct().size
+
+private fun score(h: LyricsHit, meta: TrackMeta): Int {
+    if (meta.videoId.isNotEmpty() && h.song == meta.videoId) return 100 // та же запись
+    val want = translit(clean(meta.title))
+    return lyricsScore(
+        if (h.echo || h.title.isEmpty()) null else ratio(translit(clean(h.title)), want),
+        if (h.echo || h.artist.isEmpty() || meta.artist.isEmpty()) null else sameArtist(h.artist, meta.artist),
+        if (h.echo) null else h.diff,
+        if (h.album.isEmpty() || meta.album.isEmpty()) null else similar(h.album, meta.album),
+        !h.echo && versionClash(meta, h.title)
+    )
+}
+
+/** Настройки поиска и автоматической синхронизации текста. */
+internal object LyricsOptions {
+    private const val FILE = "lyrics_options"
+    fun preferWordSynced(context: android.content.Context) =
+        context.getSharedPreferences(FILE, android.content.Context.MODE_PRIVATE).getBoolean("prefer_word_synced", true)
+    fun setPreferWordSynced(context: android.content.Context, value: Boolean) {
+        context.getSharedPreferences(FILE, android.content.Context.MODE_PRIVATE).edit().putBoolean("prefer_word_synced", value).apply()
+    }
+    fun autoSync(context: android.content.Context) =
+        context.getSharedPreferences(FILE, android.content.Context.MODE_PRIVATE).getBoolean("auto_sync", true)
+    fun setAutoSync(context: android.content.Context, value: Boolean) {
+        context.getSharedPreferences(FILE, android.content.Context.MODE_PRIVATE).edit().putBoolean("auto_sync", value).apply()
+    }
+}
+
+private fun rank(all: List<LyricsHit>, length: Long, loose: Boolean, meta: TrackMeta, preferWordSynced: Boolean): List<LyricsHit> {
+    // в расширенном круге последняя строка может быть раньше и позже: версии ролика бывают с вступлением и концовкой
+    val from = if (loose) length * 3 / 10 else length / 2
+    val to = length + if (loose) 12000 else 3000
+    val fit = all.filter { it.lines.size > 3 && (!it.timed || (it.diff <= tolerance(loose) && it.lines.last().time in from..to)) }
+    fun size(f: LyricsHit) = f.lines.sumOf { norm(it.text).length }
+    val full = fit.filter { !it.timed }.maxOfOrNull(::size) ?: 0
+    val agreed = fit.associateWith { support(it, fit) }
+    fit.forEach { it.score = score(it, meta) }
+    // сначала отсеиваем обрезанные и сомнительные; затем применяем выбранный приоритет типа синхронизации
+    return fit.sortedWith(
+        compareBy<LyricsHit> { if (it.timed && size(it) < full * 0.5) 1 else 0 }
+            .thenBy { if (it.score >= GOOD_MATCH && (!it.timed || it.echo || it.diff <= 2000)) 0 else 1 }
+            .thenByDescending { if (preferWordSynced) it.level else 0 }
+            .thenBy { if (preferWordSynced) 0 else all.indexOf(it) }
+            .thenByDescending { it.score / 5 }
+            .thenByDescending { agreed[it] }
+            .thenBy { it.diff }
+            .thenByDescending { it.lines.size }
+    ).distinctBy { it.source to it.lines.map { l -> l.time to l.text } }.take(12)
+}
+
+/** Результат по треку: варианты (первый — выбранный), теги и признак проверки. */
+private class LyricsSet(val hits: List<LyricsHit>, val artist: String, val title: String, val verified: Boolean)
+
+/** Своя база: кеш на диске, заполняется при первом открытии текста. */
+private fun save(file: File, f: LyricsSet) = runCatching {
+    val hits = JSONArray()
+    f.hits.forEach { h ->
+        val lines = JSONArray()
+        h.lines.forEach { l ->
+            lines.put(JSONArray().put(l.time).put(l.text).put(l.words.joinToString(";") { "${it.first},${it.second}" }))
+        }
+        hits.put(JSONObject().put("lines", lines).put("diff", h.diff).put("song", h.song).put("author", h.author)
+            .put("source", h.source).put("title", h.title).put("artist", h.artist)
+            .put("album", h.album).put("score", h.score))
+    }
+    file.parentFile?.mkdirs()
+    file.writeText(JSONObject().put("artist", f.artist).put("title", f.title).put("verified", f.verified).put("v", 3).put("hits", hits).toString())
+}
+
+private fun load(file: File): LyricsSet? = runCatching {
+    val o = JSONObject(file.readText())
+    require(o.optInt("v") == 3) // старый кеш выбран по прежним правилам — ищем заново
+    val hits = o.getJSONArray("hits").objects().map { h ->
+        val rows = h.getJSONArray("lines")
+        val lines = (0 until rows.length()).map { i ->
+            val r = rows.getJSONArray(i)
+            val words = r.getString(2).split(";").filter { it.isNotEmpty() }.map { it.substringBefore(',').toLong() to it.substringAfter(',').toInt() }
+            LyricLine(r.getLong(0), r.getString(1), words)
+        }
+        LyricsHit(lines, h.getLong("diff"), h.optString("song"), h.optString("author"), h.optString("source"), h.optString("title"), h.optString("artist"), h.optString("album"))
+            .also { it.score = h.optInt("score") }
+    }
+    LyricsSet(hits, o.getString("artist"), o.getString("title"), o.getBoolean("verified"))
+}.getOrNull()
+
+/** Теги из названия ролика: «Артист - Название (official video)». */
+private fun tags(title: String, artist: String): Pair<String, String> {
+    // если исполнитель известен, «X - Y» делится только когда одна из частей совпадает с ним
+    val p = cleanTrackName(title, artist, knownArtist = cleanArtistName(artist))
+    return p.artist to p.title
+}
+
+/** Аудиоверсия песни в YouTube Music: у неё верные имена и длительность без вставок из клипа. */
+private fun findSong(who: String, name: String, length: Long): Found? = runCatching {
+    searchMusicDirect("$who $name".trim()).items.firstOrNull {
+        it.durationSec > 0 && it.durationSec * 1000 <= length + 3000 &&
+            similar(it.title, name) && sameArtist(it.artist, who)
+    }
+}.getOrNull()
+
+/** null — ни один сервис не ответил. */
+/** Unison по ID видео: это та же самая запись, названия сравнивать не нужно. */
+private fun unisonById(id: String): List<LyricsHit> {
+    if (id.isEmpty()) return emptyList()
+    val d = try {
+        JSONObject(get("https://unison.betterlyrics.org/lyrics?v=$id")).optJSONObject("data")
+    } catch (e: java.io.IOException) {
+        null
+    } ?: return emptyList()
+    val body = text(d, "lyrics")
+    val lines = when (d.optString("format")) {
+        "ttml" -> ttmlWords(body)
+        "lrc" -> parse(body)
+        else -> plainLines(body)
+    }
+    val by = d.optJSONObject("submitter")?.optString("displayName").orEmpty()
+    return listOf(LyricsHit(lines, 0, id, by, "Unison", d.optString("song"), d.optString("artist")))
+}
+
+private fun resultOf(hits: List<LyricsHit>, who: String, name: String, sure: Boolean): LyricsSet {
+    val best = hits.firstOrNull()
+    return LyricsSet(hits, best?.artist?.ifBlank { null } ?: who, best?.title?.ifBlank { null } ?: name,
+        sure && best != null && (best.score >= 90 || support(best, hits) > 0))
+}
+
+/** Последовательно опрашивает сервисы в заданном порядке. false — ни один не ответил. */
+private suspend fun searchOnce(
+    who: String, name: String, length: Long, id: String, loose: Boolean, album: String,
+    onHits: suspend (List<LyricsHit>) -> Unit
+): Boolean = coroutineScope {
+    if (clean(name).isEmpty() || length <= 0) return@coroutineScope true
+    val sources = listOf<() -> List<LyricsHit>>(
+        { unisonById(id) },
+        // основные
+        { lrclib(name, who, length, album) },
+        { karalyr(name, who, length) },
+        // резервные
+        { betterLyrics(name, who, length, album, id) },
+        { musixmatch(name, who, length, loose) },
+        { lrcRed(name, who, length, loose) },
+        { kugou(name, who) },
+        { netease(name, who, length, loose) },
+        { unison(name, who, length) },
+        { lyricsOvh(name, who) }
+    )
+    // Порядок источников является приоритетом: следующий провайдер вызывается
+    // только после завершения предыдущего. Ошибка сети не равна отсутствию текста.
+    var answered = false
+    for (source in sources) {
+        val response = withContext(Dispatchers.IO) { runCatching { source() } }
+        response.onSuccess { hits ->
+            answered = true
+            if (hits.isNotEmpty()) onHits(hits)
+        }.onFailure { error ->
+            AppLog.error("Lyrics.provider", error)
+        }
+    }
+    answered
+}
+
+/**
+ * Ищет по нескольким вариантам запроса, пока не найдётся верный синхронный текст; находки копятся.
+ * Если синхронного нет — второй круг с допуском до 9 секунд. [onBetter] получает промежуточный лучший вариант.
+ * null — ни один сервис не ответил.
+ */
+private suspend fun search(meta: TrackMeta, length: Long, preferWordSynced: Boolean, onBetter: (LyricsSet) -> Unit): LyricsSet? {
+    val who = meta.artist
+    val name = meta.title
+    val variants = lyricsQueryVariants(who, name)
+    val pool = mutableListOf<LyricsHit>()
+    var best = emptyList<LyricsHit>()
+    var answered = false
+    var sure = true
+    fun synced() = best.firstOrNull()?.let { it.level >= (if (preferWordSynced) 3 else 2) && it.score >= GOOD_MATCH } == true
+    suspend fun round(w: String, n: String, id: String, loose: Boolean) {
+        val ok = searchOnce(w, n, length, id, loose, meta.album) { hits ->
+            pool.addAll(hits)
+            best = withContext(Dispatchers.Default) { rank(pool.toList(), length, loose, meta, preferWordSynced) }
+            if (best.isNotEmpty()) onBetter(resultOf(best, who, name, false))
+        }
+        answered = answered || ok
+    }
+    for ((i, v) in variants.take(4).withIndex()) {
+        round(v.first, v.second, if (i == 0) meta.videoId else "", false)
+        if (synced()) break
+    }
+    if (best.none { it.timed }) {
+        sure = best.isNotEmpty()
+        for ((w, n) in variants.take(2)) {
+            round(w, n, "", true)
+            if (synced()) break
+        }
+    }
+    return if (answered) resultOf(best, who, name, sure) else null
+}
+
+/**
+ * Определитель вокала: ловит вступления голоса после паузы и сравнивает их с началом фраз в тексте.
+ * Сдвиг меняется только после четырёх устойчивых совпадений; одиночное вступление не сдвигает текст.
+ */
+private class VoiceSync {
+    private val follower = VoiceFollower()
+    private val gaps = mutableListOf<Long>()
+    private var quietSince = -1L
+    private var last = -1L
+    var shift = 0L
+        private set
+    fun update(level: Float, position: Long, lines: List<LyricLine>) {
+        // перемотка: накопленную тишину забываем
+        if (last < 0 || position < last || position - last > 1000) quietSince = -1L
+        last = position
+        val v = follower.update(level, System.nanoTime())
+        if (v < 0.2f) {
+            if (quietSince < 0) quietSince = position
+        } else if (v > 0.45f) {
+            if (quietSince >= 0 && position - quietSince >= 350) onset(position, lines)
+            quietSince = -1L
+        }
+    }
+
+    private fun onset(position: Long, lines: List<LyricLine>) {
+        // только начала фраз: перед строкой пауза в тексте или долгая предыдущая строка
+        val starts = lines.filterIndexed { i, l -> l.text != "♪" && (i == 0 || lines[i - 1].text == "♪" || l.time - lines[i - 1].time >= 3500) }
+        val line = starts.minByOrNull { abs(position - it.time) } ?: return
+        val gap = position - line.time
+        if (abs(gap) > 2500) return
+        gaps.add(gap)
+        if (gaps.size > 12) gaps.removeAt(0)
+        if (gaps.size < 4) return
+        val median = gaps.sorted()[gaps.size / 2]
+        if (gaps.count { abs(it - median) <= 300 } >= gaps.size * 0.7) shift = if (abs(median) > 300) median else 0L
+    }
+}
+
+@Composable
+internal fun LyricsView(
+    title: String?,
+    artist: String?,
+    duration: () -> Long,
+    position: () -> Long,
+    onSeek: (Long) -> Unit,
+    voice: () -> Float,
+    modifier: Modifier,
+    track: File? = null,
+    tools: Boolean = false,
+    onTools: (Boolean) -> Unit = {},
+    beat: () -> Float = { 0f }
+) {
+    var state by remember(title, artist) { mutableStateOf<LyricsSet?>(null) }
+    var loading by remember(title, artist) { mutableStateOf(true) }
+    var query by remember(title, artist) { mutableStateOf(tags(title.orEmpty(), artist.orEmpty())) }
+    var reload by remember(title, artist) { mutableStateOf(0) }
+    var now by remember { mutableStateOf(0L) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val preferWordSynced = LyricsOptions.preferWordSynced(context)
+    val autoSync = LyricsOptions.autoSync(context)
+    val youtubeVideo = videoId(track?.let(::sourceInfo)?.optString("url").orEmpty()).isNotEmpty()
+    val dir = File(context.filesDir, "lyrics4")
+    val file = File(dir, "$artist|$title".hashCode().toString() + ".json")
+    // сдвиг, заданный вручную, и вставки клипа — отдельно для каждого трека
+    val syncFile = File(file.path + ".sync")
+    var manual by remember(title, artist) { mutableStateOf(0L) }
+    var cuts by remember(title, artist) { mutableStateOf(emptyList<Pair<Long, Long>>()) }
+    LaunchedEffect(title, artist, reload) {
+        loading = true
+        withContext(Dispatchers.IO) { loadClipSync(syncFile) }.let { manual = it.offset; cuts = it.cuts }
+        val saved = if (reload == 0) withContext(Dispatchers.IO) { load(file) } else null
+        if (saved != null) state = saved
+        else {
+            delay(700) // ждём, пока плеер узнает длительность нового трека
+            var tries = 0
+            while (duration() <= 0 && tries++ < 25) delay(200)
+            val info = track?.let(::sourceInfo)
+            val id = videoId(info?.optString("url").orEmpty())
+            val uploader = info?.optString("uploader").orEmpty()
+            val source = info?.optString("title").orEmpty()
+            val topic = uploader.endsWith(" - Topic")
+            val length = duration()
+            var wanted = query
+            // трек из «Песен» YouTube Music: канал и название уже точные (если трек не переименовали вручную)
+            if (reload == 0 && topic && norm(source).contains(norm(title.orEmpty()))) wanted = cleanArtistName(uploader) to source
+            var result: LyricsSet? = null
+            var found = emptyList<Pair<Long, Long>>()
+            var album = info?.optString("album").orEmpty()
+            // промежуточный текст показываем сразу; итоговый выбор зависит от настройки приоритета синхронизации
+            var shown = 0
+            val picked = state.takeIf { reload == 0 }
+            var last = picked
+            fun preview(set: LyricsSet) {
+                val level = if (preferWordSynced) set.hits.firstOrNull()?.level ?: 0 else if (set.hits.isNotEmpty()) 1 else 0
+                // выбор пользователя из списка не перебиваем
+                if (level > shown && state === last) {
+                    shown = level
+                    last = set
+                    state = set
+                    loading = false
+                }
+            }
+            if (reload > 0) last = state
+            suspend fun find(w: Pair<String, String>, len: Long, video: String) =
+                search(TrackMeta(w.second, w.first, album, video, source), len, preferWordSynced, ::preview)
+            // клип или обычное видео: ищем текст по аудиоверсии песни, а лишнее в клипе пропускаем
+            // аудиоверсия в YouTube Music даёт альбом, точные имена и ID записи
+            if (length > 0) {
+                val song = withContext(Dispatchers.IO) { findSong(wanted.first, wanted.second, length) }
+                if (song != null && album.isEmpty()) album = song.album
+                if (song != null && !topic && id.isNotEmpty()) {
+                    if (reload == 0) wanted = song.artist to song.title
+                    val songLength = song.durationSec * 1000
+                    if (abs(songLength - length) > 2000) {
+                        result = find(wanted, songLength, videoId(song.url))
+                        if (!result?.hits.isNullOrEmpty()) found = withContext(Dispatchers.IO) { skipSegments(id) }
+                    }
+                }
+            }
+            if (result?.hits.isNullOrEmpty()) result = find(wanted, length, id)
+            // ничего не нашлось — пробуем название и автора из источника скачивания
+            if (info != null && result?.hits.isNullOrEmpty()) {
+                val original = tags(source, uploader)
+                if (original != wanted) result = find(original, length, id) ?: result
+            }
+            cuts = found
+            if (result != null && result.hits.isNotEmpty()) withContext(Dispatchers.IO) { saveClipSync(syncFile, ClipSync(manual, found)) }
+            if (state === last) {
+                state = result
+                if (result != null && result.hits.isNotEmpty()) withContext(Dispatchers.IO) { save(file, result) }
+            }
+        }
+        loading = false
+    }
+    val sync = remember(title, artist, state?.hits?.firstOrNull()) { VoiceSync() }
+    var shift by remember(sync) { mutableStateOf(0L) }
+    fun choose(hit: LyricsHit) {
+        val old = state ?: return
+        val next = LyricsSet(listOf(hit) + old.hits.filter { it !== hit }, hit.artist.ifBlank { old.artist }, hit.title.ifBlank { old.title }, true)
+        state = next
+        save(file, next)
+        onTools(false)
+    }
+    LaunchedEffect(sync) {
+        var smooth = -1.0
+        while (true) {
+            val real = songTime(position(), cuts) - manual
+            val timed = state?.hits?.firstOrNull()?.takeIf { it.timed }
+            // уровень голоса 0 — пауза или движок его не отдаёт
+            if (timed != null && autoSync && youtubeVideo) {
+                sync.update(voice(), real, timed.lines)
+                shift = sync.shift
+            } else {
+                shift = 0L
+            }
+            // позиция движка приходит ступеньками — сглаживаем; перемотка применяется сразу
+            val target = (real - shift).toDouble()
+            smooth = if (abs(target - smooth) > 500) target else smooth + (target - smooth) * 0.35
+            now = smooth.toLong()
+            delay(16)
+        }
+    }
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+    BoxWithConstraints(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+        val best = state?.hits?.firstOrNull()
+        val found = best?.lines
+        if (loading) CircularProgressIndicator()
+        else if (found.isNullOrEmpty()) Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(tr(if (state == null) "Не удалось загрузить текст" else "Текст не найден"))
+            TextButton(onClick = { onTools(true) }) { Text(tr("Поиск текста")) }
+        }
+        else {
+            val current by remember(found) { derivedStateOf { found.indexOfLast { it.time >= 0 && it.time <= now + 150 } } }
+            val list = rememberLazyListState()
+            // пока пользователь листает сам, автопрокрутка не дёргает список; 4 с без касаний — снова следим за песней
+            var browsing by remember(found) { mutableStateOf(false) }
+            var touches by remember(found) { mutableStateOf(0) }
+            LaunchedEffect(found, touches) {
+                if (browsing) {
+                    delay(4000)
+                    browsing = false
+                }
+            }
+            LaunchedEffect(current, browsing) {
+                if (browsing) return@LaunchedEffect
+                // перемотали в начало или трек пошёл заново — возвращаемся к первой строке
+                if (current < 0) list.animateScrollToItem(0)
+                else {
+                    val item = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == current + 1 }
+                    if (item != null) list.animateScrollBy(item.offset.toFloat(), tween(450))
+                    else list.animateScrollToItem(current + 1)
+                }
+            }
+            val timed = found.first().time >= 0
+            LazyColumn(
+                state = list,
+                modifier = Modifier.fillMaxSize().edgeFade(list).pointerInput(found) {
+                    if (!timed) return@pointerInput
+                    awaitPointerEventScope {
+                        var startY = 0f
+                        var moved = false
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val change = event.changes.first()
+                            if (event.type == PointerEventType.Press) {
+                                startY = change.position.y
+                                moved = false
+                            }
+                            // обычный тап по строке (перемотка) прокруткой не считается
+                            if (change.pressed && abs(change.position.y - startY) > viewConfiguration.touchSlop) moved = true
+                            val wheel = event.type == PointerEventType.Scroll && change.scrollDelta.y != 0f
+                            if (wheel || (moved && change.pressed)) {
+                                browsing = true
+                                touches++
+                            } else if (browsing && (event.type == PointerEventType.Press || event.type == PointerEventType.Release)) touches++
+                        }
+                    }
+                },
+                contentPadding = PaddingValues(vertical = if (timed) maxHeight * 0.4f else 0.dp)
+            ) {
+                item(key = "credit") {
+                    val source = best
+                    if (source != null && source.song.isNotEmpty()) {
+                        // в самом начале списка бегущий текст её прокручивает, но она всегда доступна сверху
+                        val links = androidx.compose.ui.platform.LocalUriHandler.current
+                        TextButton(onClick = { links.openUri("https://unison.betterlyrics.org/song/" + source.song) }) {
+                            Text("Lyrics from Unison · " + source.author)
+                        }
+                    }
+                }
+                itemsIndexed(found) { i, line ->
+                    val active = i == current
+                    // 0 — обычная строка, 1 — текущая: цвет и размер меняются плавно
+                    val glow by animateFloatAsState(if (active) 1f else 0f, tween(350))
+                    // чем дальше строка от играющей, тем она прозрачнее
+                    val alpha by animateFloatAsState(
+                        if (!timed) 1f else when (abs(i - current)) { 0 -> 0.6f; 1 -> 0.38f; 2 -> 0.28f; else -> 0.2f },
+                        tween(350)
+                    )
+                    val gray = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha)
+                    val primary = MaterialTheme.colorScheme.primary
+                    val accent = lerp(gray, primary, glow)
+                    val words = active && line.words.isNotEmpty()
+                    // подсветка под курсором / пальцем — только вокруг самого текста
+                    val touch = remember { MutableInteractionSource() }
+                    val hovered by touch.collectIsHoveredAsState()
+                    val pressed by touch.collectIsPressedAsState()
+                    val shade by animateFloatAsState(if (!timed) 0f else if (pressed) 0.09f else if (hovered) 0.05f else 0f, tween(180))
+                    val shadeColor = MaterialTheme.colorScheme.onSurface
+                    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+                    Box(Modifier.fillMaxWidth().padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
+                    Text(
+                        buildAnnotatedString {
+                            if (!words) append(line.text)
+                            else {
+                                // заливка плавно бежит по буквам, с мягким краем в несколько символов
+                                val w = line.words.indexOfLast { it.first <= now }
+                                var edge = 0f
+                                if (w >= 0) {
+                                    val start = line.words[w].second.coerceIn(0, line.text.length)
+                                    val next = line.words.getOrNull(w + 1)
+                                    val end = (next?.second ?: line.text.length).coerceIn(start, line.text.length)
+                                    val from = line.words[w].first
+                                    val until = next?.first ?: found.getOrNull(i + 1)?.time?.coerceAtMost(from + 900) ?: (from + 900)
+                                    val part = ((now - from).toFloat() / (until - from).coerceIn(150L, 2000L)).coerceIn(0f, 1f)
+                                    // после последнего слова край уходит за конец строки
+                                    edge = start + (end - start + if (next == null) SOFT else 0f) * part
+                                }
+                                val solid = (edge - SOFT).toInt().coerceIn(0, line.text.length)
+                                withStyle(SpanStyle(color = primary)) { append(line.text.substring(0, solid)) }
+                                var k = solid
+                                while (k < line.text.length && k < edge) {
+                                    withStyle(SpanStyle(color = lerp(gray, primary, ((edge - k) / SOFT).coerceIn(0f, 1f)))) { append(line.text[k]) }
+                                    k++
+                                }
+                                append(line.text.substring(k))
+                            }
+                        },
+                        Modifier
+                            .graphicsLayer {
+                                val scale = if (timed) 0.86f + 0.14f * glow else 1f
+                                scaleX = scale
+                                scaleY = scale
+                            }
+                            .clickable(interactionSource = touch, indication = null, enabled = timed) {
+                                browsing = false
+                                onSeek(clipTime((line.time + shift + manual).coerceAtLeast(0), cuts))
+                            }
+                            .drawBehind {
+                                val text = layout
+                                if (shade > 0f && text != null) {
+                                    val left = (0 until text.lineCount).minOf { text.getLineLeft(it) }
+                                    val right = (0 until text.lineCount).maxOf { text.getLineRight(it) }
+                                    drawRoundRect(
+                                        shadeColor.copy(alpha = shade),
+                                        topLeft = Offset(left, 0f),
+                                        size = Size(right - left + 24.dp.toPx(), size.height),
+                                        cornerRadius = CornerRadius(14.dp.toPx())
+                                    )
+                                }
+                            }
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        onTextLayout = { layout = it },
+                        color = if (words) gray else accent,
+                        // размер шрифта не меняется, поэтому строки не переносятся заново и не прыгают
+                        fontSize = if (timed) 26.sp else 21.sp,
+                        lineHeight = if (timed) 33.sp else 28.sp,
+                        fontWeight = if (timed) FontWeight.Bold else FontWeight.Medium,
+                        textAlign = TextAlign.Center
+                    )
+                    }
+                }
+            }
+            // отсчёт 1-2-3 за 2 секунды до первой строки
+            val startAt = remember(found) { found.firstOrNull { it.time >= 0 && it.text != "♪" }?.time ?: -1L }
+            val count by remember(found) {
+                derivedStateOf {
+                    val left = startAt - now
+                    if (startAt < 1000 || left <= 0 || left > COUNT_MS) 0 else (((COUNT_MS - left) * 3 / COUNT_MS).toInt() + 1).coerceAtMost(3)
+                }
+            }
+            if (count > 0 && !browsing) Text(
+                count.toString(),
+                Modifier.align(Alignment.TopCenter).padding(top = maxHeight * 0.16f).graphicsLayer {
+                    // доля внутри текущей цифры: быстрый удар и спад, к «3» крупнее
+                    val part = ((COUNT_MS - (startAt - now)) * 3 % COUNT_MS).toFloat() / COUNT_MS
+                    val hit = if (part < 0.2f) part / 0.2f else 1f - (part - 0.2f) / 0.8f
+                    val k = 0.8f + 0.15f * count + 0.45f * hit + 0.25f * beat().coerceIn(0f, 1f)
+                    scaleX = k
+                    scaleY = k
+                    alpha = 0.4f + 0.6f * hit
+                },
+                color = MaterialTheme.colorScheme.primary,
+                fontSize = 40.sp,
+                fontWeight = FontWeight.Black
+            )
+            androidx.compose.animation.AnimatedVisibility(
+                browsing,
+                Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp),
+                enter = fadeIn() + slideInVertically { it / 2 },
+                exit = fadeOut() + slideOutVertically { it / 2 }
+            ) {
+                FilledTonalButton(onClick = { browsing = false }) { Text(tr("Вернуться к строке")) }
+            }
+        }
+    }
+    val result = state
+    fun move(by: Long) {
+        manual = if (by == 0L) 0L else manual + by
+        saveClipSync(syncFile, ClipSync(manual, cuts))
+    }
+    if (tools) AlertDialog(
+        onDismissRequest = { onTools(false) },
+        title = { DialogTitle(Icons.Rounded.Lyrics, tr("Тексты песен")) },
+        text = {
+            LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                item {
+                    if (!loading && result?.hits?.firstOrNull()?.timed == true) {
+                        Text(tr("Сдвиг текста"), fontWeight = FontWeight.SemiBold)
+                        // «+» — текст появляется позже, «−» — раньше
+                        Row(Modifier.fillMaxWidth()) {
+                            listOf(-5000L to "−5", -1000L to "−1", -500L to "−0.5", 500L to "+0.5", 1000L to "+1", 5000L to "+5").forEach { (by, label) ->
+                                TextButton(onClick = { move(by) }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(0.dp)) {
+                                    Text(label, fontSize = 13.sp, maxLines = 1)
+                                }
+                            }
+                        }
+                        TextButton(onClick = { move(0L) }) { Text((manual / 1000.0).toString() + " s · " + tr("Сбросить")) }
+                        // играющая строка — чтобы подгонять сдвиг, не закрывая окно
+                        Text(
+                            result.hits.first().lines.lastOrNull { it.time >= 0 && it.time <= now + 150 }?.text ?: "…",
+                            maxLines = 2, color = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(Modifier.height(16.dp))
+                    }
+                    Text(tr("Источник"), fontWeight = FontWeight.SemiBold)
+                    val chosen = result?.hits?.firstOrNull()
+                    if (result != null && chosen != null) Text(
+                        (if (result.verified) "✓ " else "? ") + result.artist + " — " + result.title + " · " + chosen.source,
+                        fontSize = 12.sp
+                    )
+                    OutlinedTextField(query.first, { query = it to query.second }, label = { Text(tr("Исполнитель")) }, singleLine = true)
+                    OutlinedTextField(query.second, { query = query.first to it }, label = { Text(tr("Название")) }, singleLine = true)
+                    TextButton(onClick = { reload++; onTools(false) }) { Text(tr("Найти заново")) }
+                }
+                itemsIndexed(result?.hits.orEmpty()) { i, hit ->
+                    val kind = if (hit.byWords) "по словам" else if (hit.timed) "по строкам" else "без тайминга"
+                    TextButton(onClick = { choose(hit) }, modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.fillMaxWidth()) {
+                            Text((if (i == 0) "● " else "") + hit.source + " · " + tr(kind) + " · " + hit.score + "% · Δ " + hit.diff / 1000 + " s")
+                            Text(hit.lines.take(2).joinToString(" / ") { it.text }, maxLines = 1, fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onTools(false) }) { Text(tr("Закрыть")) } }
+    )
+    }
+}

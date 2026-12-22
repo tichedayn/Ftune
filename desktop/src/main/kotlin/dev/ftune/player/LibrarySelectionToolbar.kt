@@ -1,5 +1,6 @@
 package dev.ftune.player
 
+import androidx.compose.material.icons.rounded.AddToQueue
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MoreVert
@@ -30,7 +31,8 @@ internal fun LibrarySelectionToolbar(
     onTogglePin: () -> Unit,
     onAddToPlaylist: () -> Unit,
     onRemoveFromPlaylist: (String) -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onQueue: () -> Unit
 ) {
     if (selectedCount == 0) return
     var menu by remember { mutableStateOf(false) }
@@ -50,6 +52,9 @@ internal fun LibrarySelectionToolbar(
                 Modifier.weight(1f),
                 style = MaterialTheme.typography.titleMedium
             )
+            IconButton(onClick = onQueue) {
+                Icon(Icons.Rounded.AddToQueue, tr("В очередь"))
+            }
             IconButton(onClick = onDelete) {
                 Icon(Icons.Rounded.Delete, tr("Удалить"))
             }

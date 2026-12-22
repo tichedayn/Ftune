@@ -1,5 +1,8 @@
 package dev.ftune.player
 
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
@@ -18,7 +21,7 @@ fun RenamePlaylistDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(tr("Переименовать плейлист")) },
+        title = { DialogTitle(Icons.Rounded.Edit, tr("Переименовать плейлист")) },
         text = {
             FtuneTextField(
                 value = name,
@@ -49,7 +52,7 @@ fun DeletePlaylistDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(tr("Удалить плейлист «{0}»?", name.orEmpty())) },
+        title = { DialogTitle(Icons.Rounded.Delete, tr("Удалить плейлист «{0}»?", name.orEmpty())) },
         text = { Text(tr("Сами треки останутся в библиотеке.")) },
         confirmButton = { TextButton(onClick = onDelete) { Text(tr("Удалить")) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Отмена")) } }

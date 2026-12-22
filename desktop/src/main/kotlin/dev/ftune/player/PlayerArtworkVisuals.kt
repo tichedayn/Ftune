@@ -206,6 +206,14 @@ fun BlurredCoverBackground(cover: File?, stamp: Long) {
         }
     }
     val surface = MaterialTheme.colorScheme.surface
+    // В светлой теме полупрозрачная подложка слишком сильно пропускает цвета обложки:
+    // тёмные и насыщенные обложки превращают весь экран в чужой по цвету фон.
+    // Сохраняем выразительный фон в тёмной теме, а в светлой почти полностью
+    // накрываем его цветом поверхности приложения.
+    val surfaceLuminance =
+        surface.red * 0.2126f + surface.green * 0.7152f + surface.blue * 0.0722f
+    val overlayTop = if (surfaceLuminance > 0.5f) 0.90f else 0.50f
+    val overlayBottom = if (surfaceLuminance > 0.5f) 0.96f else 0.80f
     Box(Modifier.fillMaxSize().clipToBounds()) {
         Crossfade(targetState = bmp, animationSpec = tween(250)) { b ->
             if (b != null) {
@@ -221,7 +229,9 @@ fun BlurredCoverBackground(cover: File?, stamp: Long) {
         }
         Box(
             Modifier.fillMaxSize().background(
-                Brush.verticalGradient(listOf(surface.copy(alpha = 0.50f), surface.copy(alpha = 0.80f)))
+                Brush.verticalGradient(
+                    listOf(surface.copy(alpha = overlayTop), surface.copy(alpha = overlayBottom))
+                )
             )
         )
     }

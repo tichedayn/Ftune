@@ -1,5 +1,6 @@
 package dev.ftune.player
 
+import androidx.compose.material.icons.rounded.*
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -50,7 +51,7 @@ object SleepTimer {
 fun SleepTimerItem() {
     var menu by remember { mutableStateOf(false) }
     Box {
-        ListItem(
+        ListItem(leadingContent = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Bedtime, null) }, 
             headlineContent = { Text(tr("Таймер сна")) },
             supportingContent = {
                 Text(SleepTimer.minutesLeft?.let { tr("Пауза через {0} мин", it) } ?: tr("Выключен"))
@@ -59,9 +60,9 @@ fun SleepTimerItem() {
         )
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             for (m in listOf(15, 30, 45, 60, 90)) {
-                DropdownMenuItem(text = { Text(tr("{0} минут", m)) }, onClick = { menu = false; SleepTimer.start(m) })
+                DropdownMenuItem(leadingIcon = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Timer, null) }, text = { Text(tr("{0} минут", m)) }, onClick = { menu = false; SleepTimer.start(m) })
             }
-            DropdownMenuItem(text = { Text(tr("Выключить")) }, onClick = { menu = false; SleepTimer.cancel() })
+            DropdownMenuItem(leadingIcon = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.TimerOff, null) }, text = { Text(tr("Выключить")) }, onClick = { menu = false; SleepTimer.cancel() })
         }
     }
 }

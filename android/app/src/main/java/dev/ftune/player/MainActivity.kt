@@ -143,6 +143,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         AppLog.initialize(filesDir)
+        getSharedPreferences("custom_theme", MODE_PRIVATE).let { p ->
+            CustomColors.bind(p.getString("colors", null)) { p.edit().putString("colors", it).apply() }
+        }
         // новый заход в приложение (не поворот экрана) — обложки плейлистов выбираются заново
         if (savedInstanceState == null) CoverPick.renew()
         val dir = getExternalFilesDir(Environment.DIRECTORY_MUSIC)!!

@@ -1,5 +1,6 @@
 package dev.ftune.player
 
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.foundation.background
@@ -100,6 +101,9 @@ fun SettingsTab(
     onClearHistory: () -> Unit,
     onResetAll: (wipeTracks: Boolean) -> Unit = {}
 ) {
+    val lyricsOptionsContext = androidx.compose.ui.platform.LocalContext.current
+    var preferWordSynced by remember { mutableStateOf(LyricsOptions.preferWordSynced(lyricsOptionsContext)) }
+    var autoSyncLyrics by remember { mutableStateOf(LyricsOptions.autoSync(lyricsOptionsContext)) }
     var resetDialog by remember { mutableStateOf(false) }
     var historyDialog by remember { mutableStateOf(false) }
     var aboutOpen by remember { mutableStateOf(false) }
@@ -120,6 +124,7 @@ fun SettingsTab(
             0 -> {
                 SettingsGroup(tr("Язык")) {
                     ListItem(
+                        leadingContent = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Language, null) },
                         headlineContent = { Text(tr("Язык приложения")) },
                         supportingContent = { Text(tr(when (language) { "ru" -> "Русский"; "en" -> "Английский"; else -> "Как в системе" })) },
                         modifier = Modifier.clickable { languageOpen = true }
@@ -127,7 +132,7 @@ fun SettingsTab(
                     if (languageOpen) {
                         AlertDialog(
                             onDismissRequest = { languageOpen = false },
-                            title = { Text(tr("Язык приложения")) },
+                            title = { DialogTitle(Icons.Rounded.Language, tr("Язык приложения")) },
                             text = {
                                 Column {
                                     listOf("system" to tr("Как в системе"), "ru" to "Русский", "en" to "English").forEach { (id, label) ->
@@ -143,10 +148,12 @@ fun SettingsTab(
                 }
                 SettingsGroup(tr("Оформление")) {
                     ListItem(
+                        leadingContent = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.DarkMode, null) },
                         headlineContent = { Text(tr("Тёмная тема")) },
                         trailingContent = { Switch(checked = dark, onCheckedChange = { onToggleTheme() }) }
                     )
                     ListItem(
+                        leadingContent = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.AutoAwesome, null) },
                         headlineContent = { Text(tr("Динамичные темы")) },
                         supportingContent = { Text(tr("Палитры плавно сменяют друг друга, примерно раз в 45 секунд")) },
                         trailingContent = { androidx.compose.material3.Switch(checked = dynamicThemes, onCheckedChange = onSetDynamicThemes) }
@@ -161,13 +168,16 @@ fun SettingsTab(
                     if (themesOpen) {
                         AlertDialog(
                             onDismissRequest = { themesOpen = false },
-                            title = { Text(tr("Тема оформления")) },
+                            title = { DialogTitle(Icons.Rounded.Palette, tr("Тема оформления")) },
                             text = {
                                 Column(
                                     Modifier.verticalScroll(rememberScrollState()),
                                     verticalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    AppTheme.values().filter { it != AppTheme.DYNAMIC }.chunked(2).forEach { rowThemes ->
+                                    if (theme == AppTheme.CUSTOM.id) CustomThemeEditor()
+                                    themeGroups.forEach { (group, ids) ->
+                                    Text(tr(group), style = MaterialTheme.typography.titleSmall)
+                                    ids.split(" ").map { AppTheme.byId(it) }.chunked(2).forEach { rowThemes ->
                                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                             rowThemes.forEach { t ->
                                                 ThemeCard(t, selected = AppTheme.byId(theme) == t, dark = dark, modifier = Modifier.weight(1f)) {
@@ -176,6 +186,7 @@ fun SettingsTab(
                                             }
                                             repeat(2 - rowThemes.size) { Spacer(Modifier.weight(1f)) }
                                         }
+                                    }
                                     }
                                 }
                             },
@@ -191,14 +202,40 @@ fun SettingsTab(
                 }
                 SettingsGroup(tr("Музыка")) {
                     ListItem(
+                        leadingContent = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.LibraryAdd, null) },
                         headlineContent = { Text(tr("Добавить треки с устройства…")) },
                         supportingContent = { Text(tr("Один или несколько файлов: mp3, m4a, flac, ogg, wav… Обложка и исполнитель берутся из тегов")) },
                         modifier = Modifier.clickable(onClick = onAddTracks)
                     )
                     ListItem(
+                        leadingContent = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.FolderCopy, null) },
                         headlineContent = { Text(tr("Копировать в папку «Музыка»")) },
                         supportingContent = { Text(tr("Скачанные треки появятся в плеере телефона (Android 10+)")) },
                         trailingContent = { Switch(checked = copyToMusic, onCheckedChange = onCopyToMusic) }
+                    )
+                    ListItem(
+                        leadingContent = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.AutoFixHigh, null) },
+                        headlineContent = { Text(tr("Чистить названия новых треков")) },
+                        supportingContent = { Text(tr("Убирает «Official Video», «[Lyrics]» и т. п. и берёт исполнителя из «Артист - Название»")) },
+                        trailingContent = { Switch(checked = AutoNames.enabled, onCheckedChange = { AutoNames.set(it) }) }
+                    )
+                    ListItem(
+                        leadingContent = { androidx.compose.material3.Icon(Icons.Rounded.Lyrics, null) },
+                        headlineContent = { Text(tr("Предпочитать пословную синхронизацию")) },
+                        supportingContent = { Text(tr("Если выключено, тип синхронизации не влияет на выбор текста")) },
+                        trailingContent = { Switch(checked = preferWordSynced, onCheckedChange = {
+                            preferWordSynced = it
+                            LyricsOptions.setPreferWordSynced(lyricsOptionsContext, it)
+                        }) }
+                    )
+                    ListItem(
+                        leadingContent = { androidx.compose.material3.Icon(Icons.Rounded.Tune, null) },
+                        headlineContent = { Text(tr("Автоматически подгонять текст")) },
+                        supportingContent = { Text(tr("Коррекция по вокалу работает только для YouTube-видео")) },
+                        trailingContent = { Switch(checked = autoSyncLyrics, onCheckedChange = {
+                            autoSyncLyrics = it
+                            LyricsOptions.setAutoSync(lyricsOptionsContext, it)
+                        }) }
                     )
                     SleepTimerItem()
                 }
@@ -275,12 +312,25 @@ fun SettingsTab(
                     }
                 }
                 SettingsGroup(tr("Сброс")) {
+                    val lyricsContext = androidx.compose.ui.platform.LocalContext.current
+                    val lyricsDir = java.io.File(lyricsContext.filesDir, "lyrics4")
+                    var lyricsCount by remember { mutableStateOf(lyricsDir.listFiles()?.count { it.isFile && (it.extension == "json" || it.name.endsWith(".json.sync")) } ?: 0) }
+                    ListItem(leadingContent = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.CleaningServices, null) }, 
+                        headlineContent = { Text(tr("Очистить кеш текстов")) },
+                        supportingContent = { Text(tr("Сохранено треков: {0}", lyricsCount)) },
+                        modifier = Modifier.clickable(enabled = lyricsCount > 0) {
+                            lyricsDir.deleteRecursively()
+                            lyricsCount = 0
+                        }
+                    )
                     ListItem(
+                        leadingContent = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.DeleteSweep, null) },
                         headlineContent = { Text(tr("Очистить историю")) },
                         supportingContent = { Text(tr("Будет удалён список прослушиваний. Сами треки останутся.")) },
                         modifier = Modifier.clickable(enabled = historyCount > 0) { historyDialog = true }
                     )
                     ListItem(
+                        leadingContent = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.CheckCircle, null) },
                         headlineContent = { Text(tr("Отмечено в списках: {0}", markedCount)) },
                         supportingContent = { Text(tr("Сами файлы не удаляются, сбрасываются только галочки в поиске и плейлистах")) },
                         trailingContent = {
@@ -288,6 +338,7 @@ fun SettingsTab(
                         }
                     )
                     ListItem(
+                        leadingContent = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.RestartAlt, null) },
                         headlineContent = { Text(tr("Сбросить всё…"), color = MaterialTheme.colorScheme.error) },
                         supportingContent = { Text(tr("Настройки, плейлисты, история, отметки и запомненный трек. Потребуется подтверждение")) },
                         modifier = Modifier.clickable { resetDialog = true }
@@ -298,12 +349,14 @@ fun SettingsTab(
                 SettingsGroup(tr("Версия и связь")) {
                     UpdateRow()
                     ListItem(
-                        headlineContent = { Text("${AppInfo.NAME} ${AppInfo.VERSION}") },
+                        leadingContent = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Info, null) },
+                    headlineContent = { Text("${AppInfo.NAME} ${AppInfo.VERSION}") },
                         supportingContent = { Text(tr("Что нового, сведения, компоненты и лицензии")) },
                         modifier = Modifier.clickable { aboutOpen = true }
                     )
                     ListItem(
-                        headlineContent = { Text("Telegram: @${AppInfo.TELEGRAM_HANDLE}") },
+                        leadingContent = { TelegramPlaneIcon() },
+                    headlineContent = { Text("Telegram: @${AppInfo.TELEGRAM_HANDLE}") },
                         supportingContent = { Text(tr("Вопросы, ошибки и предложения")) },
                         modifier = Modifier.clickable { uriHandler.openUri(AppInfo.TELEGRAM_URL) }
                     )
@@ -317,7 +370,7 @@ fun SettingsTab(
     if (historyDialog) {
         AlertDialog(
             onDismissRequest = { historyDialog = false },
-            title = { Text(tr("Очистить историю?")) },
+            title = { DialogTitle(Icons.Rounded.History, tr("Очистить историю?")) },
             text = { Text(tr("Будет удалён список прослушиваний. Сами треки останутся.")) },
             confirmButton = {
                 TextButton(onClick = {
@@ -335,7 +388,7 @@ fun SettingsTab(
         val word = tr("СБРОС")
         AlertDialog(
             onDismissRequest = { resetDialog = false },
-            title = { Text(tr("Сбросить всё?")) },
+            title = { DialogTitle(Icons.Rounded.RestartAlt, tr("Сбросить всё?")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(tr("Вернутся настройки по умолчанию, пропадут плейлисты, история, отметки «скачано» и запомненный трек. Это нельзя отменить."))

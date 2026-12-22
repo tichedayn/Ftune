@@ -220,6 +220,7 @@ object LibraryImport {
                     store.record(base, url, emptyList())
                 }
                 if (decision != null) restoreArtist(dir, base, o.optString("artist"))
+                o.optJSONObject("info")?.let { restoreInfo(dir, base, it) }
                 val gs = o.optJSONArray("playlists") ?: o.optJSONArray("groups")
                 if (gs != null) {
                     for (k in 0 until gs.length()) {
@@ -290,6 +291,19 @@ object LibraryImport {
             target.writeText(text)
         } catch (error: Exception) {
             AppLog.error("Failed to restore artist for $base", error)
+        }
+    }
+
+    /** Восстанавливает ссылки-источники в .info; уже заполненные поля не трогает. */
+    private fun restoreInfo(dir: File, base: String, saved: JSONObject) {
+        val target = File(dir, "$base.info")
+        try {
+            val info = if (target.isFile) runCatching { JSONObject(target.readText()) }.getOrElse { JSONObject() }
+                else JSONObject()
+            for (key in saved.keys()) if (info.optString(key).isBlank()) info.put(key, saved.get(key))
+            target.writeText(info.toString())
+        } catch (error: Exception) {
+            AppLog.error("Failed to restore source info for $base", error)
         }
     }
 

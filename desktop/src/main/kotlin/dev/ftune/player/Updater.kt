@@ -1,5 +1,6 @@
 package dev.ftune.player
 
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -332,7 +333,7 @@ object Updater {
 @Composable
 fun UpdateRow() {
     LaunchedEffect(Unit) { Updater.autoCheck() }
-    ListItem(
+    ListItem(leadingContent = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.SystemUpdate, null) }, 
         headlineContent = { Text(tr("Обновления")) },
         supportingContent = { Text(Updater.status) },
         trailingContent = {

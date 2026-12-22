@@ -1,5 +1,6 @@
 package dev.ftune.player
 
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -89,6 +90,8 @@ fun main(args: Array<String>) {
     Pulse.bounce = store.coverBounce
     Pulse.sensitivity = store.pulseSensitivity
     Pulse.vocal = store.pulseVocal
+    AutoNames.restore(store.autoNames)
+    AutoNames.persist = { store.autoNames = AutoNames.enabled }
     AudioFx.restore(store.eqEnabled, store.eqGains, store.crossfadeEnabled, store.crossfadeSec, store.normalize)
     Loudness.attachCache(java.io.File(AppPaths.groupCoversDir.parentFile, "loudness.tsv"))
     Loudness.analyzer = ::measureLoudness
@@ -265,6 +268,19 @@ fun main(args: Array<String>) {
                     window.requestFocus()
                 }
             }
+            // плавное появление окна из трея
+            val appear = remember { androidx.compose.animation.core.Animatable(1f) }
+            LaunchedEffect(showTick) {
+                if (showTick > 0) {
+                    appear.snapTo(0f)
+                    appear.animateTo(1f, androidx.compose.animation.core.tween(320))
+                }
+            }
+            androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.graphicsLayer {
+                alpha = appear.value
+                scaleX = 0.94f + 0.06f * appear.value
+                scaleY = scaleX
+            }) {
             App(
                 store, player, startUrl,
                 incomingUrl = incomingUrl,
@@ -281,6 +297,7 @@ fun main(args: Array<String>) {
                 },
                 framed = false // рамку по форме окна рисует DWM, прямоугольная рамка приложения торчала из скруглённых углов
             )
+            }
         }
     }
     // потоки JavaFX и перехвата клавиш не должны держать процесс после закрытия окна
@@ -303,6 +320,10 @@ fun App(
 ) {
     val systemDark = isSystemInDarkTheme()
     var dark by remember { mutableStateOf(store.dark ?: systemDark) }
+    remember {
+        val prefs = java.util.prefs.Preferences.userRoot().node("ftune")
+        CustomColors.bind(prefs.get("customColors", null)) { prefs.put("customColors", it) }
+    }
     var themeId by remember { mutableStateOf(store.theme) }
     var dynamicOn by remember { mutableStateOf(store.dynamicThemes) }
     val appTheme = AppTheme.byId(themeId).let { if (it == AppTheme.DYNAMIC) AppTheme.CLASSIC else it }

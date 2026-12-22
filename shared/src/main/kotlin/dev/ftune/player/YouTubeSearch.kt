@@ -11,7 +11,8 @@ data class Found(
     val artist: String,
     val url: String,
     val durationSec: Long,
-    val thumb: String?
+    val thumb: String?,
+    val album: String = ""
 )
 
 /**

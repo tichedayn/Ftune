@@ -1,5 +1,6 @@
 package dev.ftune.player
 
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.foundation.background
@@ -129,7 +130,7 @@ fun HomeTab(
     if (createDialog) {
         AlertDialog(
             onDismissRequest = { createDialog = false },
-            title = { Text(tr("Новый плейлист")) },
+            title = { DialogTitle(Icons.Rounded.PlaylistAdd, tr("Новый плейлист")) },
             text = {
                 FtuneTextField(
                     value = newName,
@@ -173,8 +174,9 @@ fun DownloadsPanel(
     val queued = downloads.count { it.status == DlStatus.QUEUED }
     val done = downloads.count { it.status == DlStatus.DONE }
     val failed = downloads.count { it.status == DlStatus.FAILED }
+    // в порядке добавления, сверху вниз: ошибочные стоят на своих местах среди скачанных
     val finished = downloads.filter { it.status == DlStatus.DONE || it.status == DlStatus.FAILED }
-        .sortedByDescending { it.id }
+        .sortedBy { it.id }
 
     Column(modifier) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -359,8 +361,8 @@ private fun PlaylistCard(
             if (onRename != null && onDelete != null) {
                 Box(Modifier.align(Alignment.TopStart)) {
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        DropdownMenuItem(text = { Text(tr("Переименовать")) }, onClick = { menu = false; onRename() })
-                        DropdownMenuItem(text = { Text(tr("Удалить плейлист")) }, onClick = { menu = false; onDelete() })
+                        DropdownMenuItem(leadingIcon = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Edit, null) }, text = { Text(tr("Переименовать")) }, onClick = { menu = false; onRename() })
+                        DropdownMenuItem(leadingIcon = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Delete, null) }, text = { Text(tr("Удалить плейлист")) }, onClick = { menu = false; onDelete() })
                     }
                 }
             }
@@ -478,7 +480,7 @@ fun ImportDestinationDialog(
     var newName by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(tr("Куда импортировать?")) },
+        title = { DialogTitle(Icons.Rounded.Download, tr("Куда импортировать?")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedButton(onClick = { onChoose(null) }, modifier = Modifier.fillMaxWidth()) {

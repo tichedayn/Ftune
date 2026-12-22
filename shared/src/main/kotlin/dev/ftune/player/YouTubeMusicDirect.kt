@@ -87,5 +87,7 @@ private fun musicRow(row: JSONObject): Found? {
         ?.split(":")?.fold(0L) { sum, part -> sum * 60 + part.toLong() } ?: -1L
     val thumbs = row.path("thumbnail", "musicThumbnailRenderer", "thumbnail")?.optJSONArray("thumbnails")
     val thumb = thumbs?.optJSONObject(thumbs.length() - 1)?.optString("url")?.takeIf { it.isNotBlank() }
-    return Found(title, artist, "https://music.youtube.com/watch?v=$id", duration, thumb)
+    val album = parts.filter { it != "Song" && it != "Video" && !DURATION.matches(it) }.getOrNull(1)
+        ?.takeUnless { it.endsWith(" plays") || it.endsWith(" views") }.orEmpty()
+    return Found(title, artist, "https://music.youtube.com/watch?v=$id", duration, thumb, album)
 }

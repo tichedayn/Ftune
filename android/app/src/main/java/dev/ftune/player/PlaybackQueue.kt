@@ -41,6 +41,61 @@ class QueueManager(private val player: Player) {
         set(value) { PlaybackHub.originalIds = value }
     var shuffle: Boolean = false
 
+    /** «В очередь»: после текущего и уже добавленных. */
+    fun addToQueue(list: List<MediaItem>) {
+        if (list.isEmpty()) return
+        if (player.mediaItemCount == 0) {
+            play(list, 0)
+            arrange(list.drop(1))
+            return
+        }
+        val added = list.filter { it.mediaId != player.currentMediaItem?.mediaId }.distinctBy { it.mediaId }
+        val ids = added.map { it.mediaId }.toSet()
+        arrange(queuedItems().filter { it.mediaId !in ids } + added)
+    }
+
+    private fun queuedItems(): List<MediaItem> {
+        val byId = (0 until player.mediaItemCount).map { player.getMediaItemAt(it) }.associateBy { it.mediaId }
+        return UserQueue.ids.mapNotNull { byId[it] }
+    }
+
+    /** Ставит треки очереди сразу после текущего, в заданном порядке. */
+    private fun arrange(items: List<MediaItem>) {
+        val cur = player.currentMediaItem?.mediaId
+        val list = items.filter { it.mediaId != cur }
+        val ids = list.map { it.mediaId }
+        UserQueue.ids = ids
+        if (list.isEmpty()) return
+        for (i in player.mediaItemCount - 1 downTo 0) {
+            if (player.getMediaItemAt(i).mediaId in ids) player.removeMediaItem(i)
+        }
+        player.addMediaItems(player.currentMediaItemIndex + 1, list)
+        original = original + ids.filter { it !in original }
+    }
+
+    fun moveQueued(from: Int, to: Int) {
+        val list = queuedItems().toMutableList()
+        if (from !in list.indices || to !in list.indices) return
+        list.add(to, list.removeAt(from))
+        arrange(list)
+    }
+
+    fun removeQueued(id: String) {
+        if (id != player.currentMediaItem?.mediaId) remove(id) else UserQueue.remove(id)
+    }
+
+    /** Играть только очередь: по порядку или вперемешку. */
+    fun playQueue(shuffled: Boolean) {
+        val list = queuedItems().let { if (shuffled) it.shuffled() else it }
+        if (list.isEmpty()) return
+        original = list.map { it.mediaId }
+        player.shuffleModeEnabled = false
+        player.setMediaItems(list, 0, 0L)
+        player.prepare()
+        player.play()
+        UserQueue.ids = list.drop(1).map { it.mediaId }
+    }
+
     fun applyRepeat(mode: Int) {
         player.repeatMode = when (mode) {
             REPEAT_ALL -> Player.REPEAT_MODE_ALL
@@ -61,6 +116,7 @@ class QueueManager(private val player: Player) {
     fun play(items: List<MediaItem>, start: Int) {
         if (items.isEmpty()) return
         val s = start.coerceIn(0, items.lastIndex)
+        val keep = queuedItems().filter { it.mediaId != items[s].mediaId }
         original = items.map { it.mediaId }
         val ordered: List<MediaItem>
         val index: Int
@@ -73,6 +129,7 @@ class QueueManager(private val player: Player) {
         }
         player.shuffleModeEnabled = false
         player.setMediaItems(ordered, index, 0L)
+        arrange(keep)
         player.prepare()
         player.play()
     }
@@ -113,28 +170,23 @@ class QueueManager(private val player: Player) {
                 if (pos + 1 < sorted.size) player.addMediaItems(sorted.subList(pos + 1, sorted.size))
             }
         }
+        arrange(queuedItems())
     }
 
-    /** «Играть следующим»: вставляет трек сразу после текущего. */
+    /** «Играть следующим»: ставит трек первым в очередь. */
     fun playNext(item: MediaItem) {
         if (player.mediaItemCount == 0) {
             play(listOf(item), 0)
             return
         }
         syncOriginal()
-        val curId = player.currentMediaItem?.mediaId
-        if (curId == item.mediaId) return
-        for (i in player.mediaItemCount - 1 downTo 0) {
-            if (player.getMediaItemAt(i).mediaId == item.mediaId) player.removeMediaItem(i)
-        }
-        player.addMediaItem(player.currentMediaItemIndex + 1, item)
-        val rest = original.filter { it != item.mediaId }
-        val p = rest.indexOf(curId)
-        original = if (p < 0) rest + item.mediaId else rest.subList(0, p + 1) + item.mediaId + rest.subList(p + 1, rest.size)
+        if (player.currentMediaItem?.mediaId == item.mediaId) return
+        arrange(listOf(item) + queuedItems().filter { it.mediaId != item.mediaId })
     }
 
     /** Убирает трек из очереди (при удалении файла). */
     fun remove(id: String) {
+        UserQueue.remove(id)
         for (i in player.mediaItemCount - 1 downTo 0) {
             if (player.getMediaItemAt(i).mediaId == id) player.removeMediaItem(i)
         }

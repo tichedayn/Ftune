@@ -134,6 +134,8 @@ internal fun ScreenEffects(s: ScreenState) {
             }
         }
 
+        // поиск по библиотеке сбрасывается, когда уходим с неё
+        LaunchedEffect(tab, homeOpen) { if (!(tab == 1 || (tab == 0 && homeOpen))) libQuery = "" }
         LaunchedEffect(tab, searchSheet) { if (tab != 2 && !searchSheet) closeImportResult() }
 
         LaunchedEffect(tab) {

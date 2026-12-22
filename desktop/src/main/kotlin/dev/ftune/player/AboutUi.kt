@@ -1,5 +1,7 @@
 package dev.ftune.player
 
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
@@ -102,7 +104,7 @@ fun AboutDialog(onDismiss: () -> Unit) {
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(tr("О приложении")) },
+        title = { DialogTitle(Icons.Rounded.Info, tr("О приложении")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -140,7 +142,11 @@ fun AboutDialog(onDismiss: () -> Unit) {
                 }
                 AboutBlock(tr("Связь")) {
                     Text(tr("Вопросы, ошибки и предложения — в Telegram."), fontSize = 13.sp)
-                    TextButton(onClick = { uri.openUri(AppInfo.TELEGRAM_URL) }) { Text("Telegram: @${AppInfo.TELEGRAM_HANDLE}") }
+                    TextButton(onClick = { uri.openUri(AppInfo.TELEGRAM_URL) }) {
+                        TelegramPlaneIcon(18.dp)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Telegram: @${AppInfo.TELEGRAM_HANDLE}")
+                    }
                 }
                 AboutBlock(tr("Сведения для отчёта об ошибке")) {
                     Text(details, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)

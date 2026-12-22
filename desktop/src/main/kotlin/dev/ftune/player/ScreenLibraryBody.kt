@@ -45,6 +45,10 @@ internal fun ColumnScope.ScreenLibraryBody(s: ScreenState) {
             allSelected = allSelected,
             allPinned = allPinned,
             activePlaylist = activeGroup,
+            onQueue = {
+                queue.addToQueue(shownTracks.filter { it.file.absolutePath in libSel }.map { it.toItem() })
+                libSel = emptySet()
+            },
             onToggleAll = {
                 libSel = if (allSelected) emptySet() else shownTracks.map { it.file.absolutePath }.toSet()
             },
@@ -121,7 +125,7 @@ internal fun ColumnScope.ScreenLibraryBody(s: ScreenState) {
                 )
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
-        LazyColumn(Modifier.fillMaxSize().padding(end = 10.dp).dragSelect(
+        LazyColumn(Modifier.fillMaxSize().padding(end = 10.dp).edgeFade(listState).dragSelect(
                     state = listState,
                     orderedIds = { shownTracks.map { it.file.absolutePath } },
                     keyToId = { it as? String },
@@ -146,7 +150,7 @@ internal fun ColumnScope.ScreenLibraryBody(s: ScreenState) {
                     if (g != null) {
                         Box {
                             DropdownMenu(expanded = groupMenu, onDismissRequest = { groupMenu = false }) {
-                                DropdownMenuItem(
+                                DropdownMenuItem(leadingIcon = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Edit, null) }, 
                                     text = { Text(tr("Переименовать")) },
                                     onClick = {
                                         groupMenu = false
@@ -154,7 +158,7 @@ internal fun ColumnScope.ScreenLibraryBody(s: ScreenState) {
                                         renameGroupDialog = true
                                     }
                                 )
-                                DropdownMenuItem(
+                                DropdownMenuItem(leadingIcon = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Delete, null) }, 
                                     text = { Text(tr("Удалить плейлист")) },
                                     onClick = {
                                         groupMenu = false
@@ -193,7 +197,10 @@ internal fun ColumnScope.ScreenLibraryBody(s: ScreenState) {
                             // повторное нажатие на играющий трек — пауза / продолжить
                             if (isPlaying) player.pause() else player.play()
                         } else {
-                            playList(shownTracks, shownTracks.indexOf(t))
+                            // при поиске играет весь список, а не только найденное
+                            val all = if (libQuery.isBlank()) shownTracks
+                                else visibleLibraryTracks(tracks, groups, activeGroup, "", libSort, history, pinned)
+                            playList(all, all.indexOf(t))
                         }
                     },
                     onLongClick = {}, // зажатие и протяжка обрабатываются в dragSelect списка
@@ -201,6 +208,7 @@ internal fun ColumnScope.ScreenLibraryBody(s: ScreenState) {
                         queue.playNext(t.toItem())
                         Toaster.show(tr("Играть следующим: {0}", t.title))
                     },
+                    onQueue = { queue.addToQueue(listOf(t.toItem())) },
                     onAddToGroup = {
                         newGroupName = ""
                         groupTargets = listOf(t.title)
@@ -284,6 +292,7 @@ internal fun ColumnScope.ScreenLibraryBody(s: ScreenState) {
         } else {
             trackList(Modifier.fillMaxSize())
         }
+        QueueButton(Modifier.align(Alignment.BottomEnd), { queue.playQueue(it) }, { a, b -> queue.moveQueued(a, b) }, { queue.removeQueued(it) })
         }
     }
 }

@@ -1,5 +1,7 @@
 package dev.ftune.player
 
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.Icons
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -97,6 +99,7 @@ fun applyTrackEdit(
             val target = File(dir, "$newBase.$ext")
             if (!t.file.renameTo(target)) return tr("Не удалось переименовать файл")
             File(dir, "$oldBase.jpg").takeIf { it.exists() }?.renameTo(File(dir, "$newBase.jpg"))
+            File(dir, "$oldBase.info").takeIf { it.exists() }?.renameTo(File(dir, "$newBase.info"))
             File(dir, "$oldBase.txt").takeIf { it.exists() }?.renameTo(File(dir, "$newBase.txt"))
             store.renameTrack(oldBase, newBase)
             base = newBase
@@ -124,7 +127,7 @@ fun EditTrackDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(tr("Изменить трек")) },
+        title = { DialogTitle(Icons.Rounded.Edit, tr("Изменить трек")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(

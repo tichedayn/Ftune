@@ -1,5 +1,7 @@
 package dev.ftune.player
 
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -63,6 +65,7 @@ fun applyTrackEdit(
             val target = File(dir, "$newBase.$ext")
             if (!t.file.renameTo(target)) return tr("Не удалось переименовать файл (его может держать плеер). Переключитесь на другой трек и повторите")
             File(dir, "$oldBase.jpg").takeIf { it.exists() }?.renameTo(File(dir, "$newBase.jpg"))
+            File(dir, "$oldBase.info").takeIf { it.exists() }?.renameTo(File(dir, "$newBase.info"))
             File(dir, "$oldBase.txt").takeIf { it.exists() }?.renameTo(File(dir, "$newBase.txt"))
             // копия в «Музыке» (если она была сделана), чтобы не осталось дубликата со старым именем
             try {
@@ -95,7 +98,7 @@ fun EditTrackDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(tr("Изменить трек")) },
+        title = { DialogTitle(Icons.Rounded.Edit, tr("Изменить трек")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 FtuneTextField(

@@ -1,5 +1,6 @@
 package dev.ftune.player
 
+import androidx.compose.material.icons.rounded.*
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -248,7 +249,7 @@ class InstallResultReceiver : BroadcastReceiver() {
 fun UpdateRow() {
     val ctx = LocalContext.current
     LaunchedEffect(Unit) { Updater.autoCheck(ctx) }
-    ListItem(
+    ListItem(leadingContent = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.SystemUpdate, null) }, 
         headlineContent = { Text(tr("Обновления")) },
         supportingContent = { Text(Updater.status) },
         trailingContent = {

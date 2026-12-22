@@ -94,6 +94,8 @@ fun importAudioUris(ctx: Context, uris: List<Uri>, dir: File): AddResult {
             duplicates++
             continue
         }
+        var tagTitle: String? = null
+        var tagArtist: String? = null
         try {
             val mmr = MediaMetadataRetriever()
             try {
@@ -101,6 +103,8 @@ fun importAudioUris(ctx: Context, uris: List<Uri>, dir: File): AddResult {
                 val artist = (mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
                     ?: mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST))
                     ?.trim().orEmpty()
+                tagTitle = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)
+                tagArtist = artist
                 if (artist.isNotEmpty()) File(dir, "$base.txt").writeText(artist)
                 val art = mmr.embeddedPicture
                 if (art != null && art.isNotEmpty()) {
@@ -122,6 +126,12 @@ fun importAudioUris(ctx: Context, uris: List<Uri>, dir: File): AddResult {
         } catch (error: Throwable) {
             AppLog.error("Unable to read tags for imported audio ${target.name}", error)
             // теги не прочитались — трек всё равно добавлен
+        }
+        if (AutoNames.enabled) {
+            // чистое название (из тега или имени файла) и исполнитель, если в тегах его нет
+            val parsed = cleanImportName(name.substringBeforeLast('.'), tagTitle, tagArtist)
+            base = renameImported(dir, base, ext, parsed.title, AUDIO_EXT)
+            if (parsed.artist.isNotBlank()) runCatching { File(dir, "$base.txt").writeText(parsed.artist) }
         }
         added += base
     }

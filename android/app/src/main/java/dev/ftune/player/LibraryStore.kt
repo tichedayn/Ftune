@@ -50,6 +50,10 @@ class LibraryStore(ctx: Context) {
 
     val eqGains: FloatArray get() = AudioFx.decode(eqGainsRaw)
 
+    var autoNames: Boolean
+        get() = prefs.getBoolean("auto_names", true)
+        set(value) { prefs.edit().putBoolean("auto_names", value).apply() }
+
     var normalize: Boolean
         get() = prefs.getBoolean("normalize", false)
         set(value) { prefs.edit().putBoolean("normalize", value).apply() }
@@ -312,6 +316,7 @@ class LibraryStore(ctx: Context) {
             .put("dynamic_themes", dynamicThemes)
             .put("eq_on", eqEnabled)
             .put("normalize", normalize)
+            .put("auto_names", autoNames)
             .put("eq_gains", eqGainsRaw)
             .put("crossfade_on", crossfadeEnabled)
             .put("crossfade_sec", crossfadeSec)
@@ -348,6 +353,7 @@ class LibraryStore(ctx: Context) {
             }
             if (s.has("dynamic_themes")) dynamicThemes = s.optBoolean("dynamic_themes", dynamicThemes)
             if (s.has("language")) language = s.optString("language", language)
+            if (s.has("auto_names")) autoNames = s.optBoolean("auto_names", autoNames)
             if (s.has("normalize")) normalize = s.optBoolean("normalize", normalize)
             if (s.has("eq_on")) eqEnabled = s.optBoolean("eq_on", eqEnabled)
             if (s.has("eq_gains")) eqGainsRaw = s.optString("eq_gains", eqGainsRaw)

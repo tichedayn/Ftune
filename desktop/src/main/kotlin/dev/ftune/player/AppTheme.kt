@@ -1,5 +1,6 @@
 package dev.ftune.player
 
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Shapes
@@ -9,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 
 /**
@@ -66,18 +68,44 @@ enum class AppTheme(val id: String, private val titleKey: String, private val de
     CITRUS("citrus", "Цитрус", "Лимон, грейпфрут и свежий лист"),
     CHOCOLATE("chocolate", "Шоколад", "Тёмный шоколад и карамель"),
     DAWN("dawn", "Рассвет", "Розовое золото и небо на заре"),
-    BERRY("berry", "Ягоды", "Малина, черника и ежевика");
+    BERRY("berry", "Ягоды", "Малина, черника и ежевика"),
+    CUSTOM("custom", "Своя", "Ваш цвет акцента");
 
     /** Название и описание на текущем языке: переводятся при показе, а не один раз при запуске. */
     val title: String get() = tr(titleKey)
     val description: String get() = tr(descriptionKey)
-
     companion object {
         fun byId(id: String?): AppTheme = values().firstOrNull { it.id == id } ?: CLASSIC
     }
 }
 
 fun appColorScheme(theme: AppTheme, dark: Boolean): ColorScheme = when (theme) {
+    AppTheme.CUSTOM -> CustomColors.colors.let { (bg, accent, second) ->
+        // Светлый/тёмный режим задаётся общим переключателем: фон сохраняет оттенок выбранного цвета,
+        // а акценты подстраиваются по яркости, чтобы читаться на этом фоне.
+        val original = Color(bg)
+        val background = when {
+            dark && original.luminance() > 0.05f -> lerp(original, Color.Black, 0.85f)
+            !dark && original.luminance() < 0.75f -> lerp(original, Color.White, 0.90f)
+            else -> original
+        }
+        fun readable(argb: Long): Long {
+            val c = Color(argb)
+            return when {
+                dark && c.luminance() < 0.15f -> lerp(c, Color.White, 0.45f)
+                !dark && c.luminance() > 0.30f -> lerp(c, Color.Black, 0.35f)
+                else -> c
+            }.argbLong()
+        }
+        palette(
+            dark,
+            background.argbLong(),
+            if (dark) 0xFFF4F4F6 else 0xFF17171B,
+            readable(accent),
+            readable(second),
+            readable(accent)
+        )
+    }
     AppTheme.CLASSIC -> if (dark) darkColorScheme() else lightColorScheme()
     AppTheme.OLIVE -> if (dark)
         palette(true, 0xFF1F0F19, 0xFFEDEDDA, 0xFFA9BE3C, 0xFFD9A6BE, 0xFF7B8D1F)
@@ -285,7 +313,7 @@ fun appShapes(theme: AppTheme): Shapes = when (theme) {
 
 
 /** Темы, между которыми гуляет «Динамичная». */
-val dynamicCycle: List<AppTheme> = AppTheme.values().filter { it != AppTheme.CLASSIC && it != AppTheme.DYNAMIC }
+val dynamicCycle: List<AppTheme> = AppTheme.values().filter { it != AppTheme.CLASSIC && it != AppTheme.DYNAMIC && it != AppTheme.CUSTOM }
 
 /** Как часто «Динамичная» тема переходит к следующей палитре, и сколько длится сам переход. */
 const val DYNAMIC_PERIOD_MS = 45_000L
@@ -381,3 +409,6 @@ private fun palette(dark: Boolean, bgHex: Long, textHex: Long, primaryHex: Long,
         surfaceContainerHighest = mixText(0.12f)
     )
 }
+
+/** Обычный ARGB. Color.value брать нельзя: это внутренняя упаковка, из неё получается прозрачный цвет. */
+private fun Color.argbLong(): Long = toArgb().toLong() and 0xFFFFFFFFL

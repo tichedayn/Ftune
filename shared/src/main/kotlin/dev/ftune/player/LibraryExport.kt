@@ -57,6 +57,8 @@ object LibraryExport {
             if (r.url != null) o.put("url", r.url)
             o.put("file", filePrefix + r.track.file.name)
             o.put("format", r.format)
+            // откуда взят трек, включая ссылку импорта
+            sourceInfo(r.track.file)?.let { o.put("info", it) }
             o.put("sizeBytes", r.size)
             if (r.groups.isNotEmpty()) o.put("playlists", JSONArray(r.groups))
             arr.put(o)

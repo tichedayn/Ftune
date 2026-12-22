@@ -26,6 +26,8 @@ fun initAudioFx(ctx: Context) {
     fxReady = true
     val store = LibraryStore(ctx.applicationContext)
     AudioFx.restore(store.eqEnabled, store.eqGains, store.crossfadeEnabled, store.crossfadeSec, store.normalize)
+    AutoNames.restore(store.autoNames)
+    AutoNames.persist = { store.autoNames = AutoNames.enabled }
     Loudness.attachCache(java.io.File(ctx.filesDir, "loudness.tsv"))
     Loudness.analyzer = ::measureLoudness
     AudioFx.persist = {

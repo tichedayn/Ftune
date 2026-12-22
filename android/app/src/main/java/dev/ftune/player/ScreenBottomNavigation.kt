@@ -27,15 +27,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.zIndex
 import kotlinx.coroutines.delay
 
 /** Нижняя навигация Android. Состояние вкладок остаётся в Screen. */
@@ -61,32 +60,26 @@ fun ScreenBottomNavigation(
         tween(if (barHidden) 340 else 300, easing = FastOutSlowInEasing),
         label = "nav-slide"
     )
-    // Место под панель освобождается (и возвращается) одним скачком: перемерять экран каждый кадр нельзя.
-    // На этот скачок приходится обратный сдвиг мини-плеера (см. ниже), поэтому глазом скачка не видно.
+    // Место под панель освобождается сразу: список занимает весь экран, а мини-плеер и панель уезжают
+    // поверх него, без пустого прямоугольника над плеером. Возвращается место после заезда панели.
     var reserve by remember { mutableStateOf(!barHidden) }
     LaunchedEffect(barHidden) {
-        if (barHidden) {
-            delay(400)
-            reserve = false
-        } else {
-            reserve = true
-        }
+        if (!barHidden) delay(300)
+        reserve = !barHidden
     }
     var barHeight by remember { mutableIntStateOf(0) }
-    Column {
-        // Пока место занято, мини-плеер сдвигается вниз на высоту панели тем же `slide`, что и сама панель.
-        // Когда место освободилось, плеер и так стоит на нижнем краю, сдвиг становится 0 в тот же кадр:
-        // положение на экране не меняется, и плеер не падает рывком.
-        Box(Modifier.zIndex(1f).graphicsLayer { translationY = if (reserve) slide * barHeight else 0f }) { above() }
+    Column(Modifier.layout { measurable, constraints ->
+        val placeable = measurable.measure(constraints)
+        val cut = if (reserve) 0 else barHeight
+        layout(placeable.width, placeable.height - cut) {
+            placeable.placeWithLayer(0, 0) { translationY = slide * barHeight - cut }
+        }
+    }) {
+        above()
         Column(Modifier.background(barBg).navigationBarsPadding()) {
-            if (reserve) {
-                // Фон панели рисует обёртка выше (barBg, он меняет цвет на месте), а сама панель прозрачная:
-                // иначе при открытии плейлиста её собственный прямоугольник уплывал вниз отдельным «квадратом».
-                // Вниз уезжают только кнопки и подписи.
                 NavigationBar(
                     modifier = Modifier.onSizeChanged { barHeight = it.height }.graphicsLayer {
-                        translationY = slide * (size.height + 48.dp.toPx())
-                        alpha = 1f - 0.6f * slide
+                        alpha = 1f - slide
                     },
                     containerColor = Color.Transparent,
                     tonalElevation = 0.dp,
@@ -117,7 +110,6 @@ fun ScreenBottomNavigation(
                         label = { Text(tr("Настройки")) }
                     )
                 }
-            }
         }
     }
 }

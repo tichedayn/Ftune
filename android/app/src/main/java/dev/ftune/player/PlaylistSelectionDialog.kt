@@ -1,5 +1,8 @@
 package dev.ftune.player
 
+import androidx.compose.material.icons.rounded.PlaylistAdd
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -25,7 +28,7 @@ internal fun AddTracksToPlaylistDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(tr("В плейлист ({0})", trackCount)) },
+        title = { DialogTitle(Icons.Rounded.PlaylistAdd, tr("В плейлист ({0})", trackCount)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (playlists.isNotEmpty()) {
@@ -78,7 +81,7 @@ internal fun DeleteTrackConfirmationDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(tr("Удалить трек?")) },
+        title = { DialogTitle(Icons.Rounded.Delete, tr("Удалить трек?")) },
         text = { Text(title) },
         confirmButton = {
             TextButton(onClick = onDelete) { Text(tr("Удалить")) }
@@ -98,7 +101,7 @@ internal fun DeleteTracksConfirmationDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(tr("Удалить {0} трек(ов)?", count)) },
+        title = { DialogTitle(Icons.Rounded.Delete, tr("Удалить {0} трек(ов)?", count)) },
         text = {
             Text(tr("Файлы будут удалены с устройства без возможности восстановления."))
         },

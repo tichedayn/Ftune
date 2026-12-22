@@ -141,13 +141,13 @@ class VoiceFollower {
         val dt = if (lastNs == 0L) 0.016f else ((nowNs - lastNs) / 1e9f).coerceIn(0.001f, 0.1f)
         lastNs = nowNs
         fun follow(tau: Float) = 1f - exp(-dt / tau)
-        smooth += (level - smooth) * follow(if (level > smooth) 0.05f else 0.12f)
+        smooth += (level - smooth) * follow(if (level > smooth) 0.02f else 0.06f)
         floor = if (smooth < floor) smooth else floor + (smooth - floor) * follow(2.5f)
         top = max(smooth, top * exp(-dt / 6f))
         val range = max(top - floor, max(top * 0.35f, 0.006f))
         val x = ((smooth - floor) / range).coerceIn(0f, 1f)
         val target = x * x
-        shown += (target - shown) * follow(if (target > shown) 0.08f else 0.25f)
+        shown += (target - shown) * follow(if (target > shown) 0.025f else 0.11f)
         return (shown * Pulse.sensitivity).coerceIn(0f, 1f)
     }
 }

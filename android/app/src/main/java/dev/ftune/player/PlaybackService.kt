@@ -217,6 +217,11 @@ class PlaybackService : MediaSessionService() {
         fx = SoundEffects(this, player) // эквалайзер и кроссфейд
         // сервис может стартовать без приложения (кнопки гарнитуры) — режимы берём из настроек
         QueueManager(player).applyRepeat(store.repeatMode)
+        player.addListener(object : Player.Listener {
+            override fun onMediaItemTransition(item: androidx.media3.common.MediaItem?, reason: Int) {
+                item?.let { UserQueue.remove(it.mediaId) }
+            }
+        })
         player.shuffleModeEnabled = false
 
         // тап по уведомлению открывает приложение

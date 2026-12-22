@@ -114,6 +114,8 @@ internal fun ScreenEffects(s: ScreenState) {
 
         LaunchedEffect(windowFocused, tab) { if (windowFocused) refreshLibrary() }
 
+        // поиск по библиотеке сбрасывается, когда уходим с неё
+        LaunchedEffect(libraryShown) { if (!libraryShown) libQuery = "" }
         LaunchedEffect(tab, searchSheet) { if (tab != 2 && !searchSheet) closeImportResult() }
 
         DisposableEffect(player) {

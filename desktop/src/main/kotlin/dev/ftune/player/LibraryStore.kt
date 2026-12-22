@@ -49,6 +49,7 @@ class LibraryStore(private val file: File) {
     private var pulseSensV = 1f
     private var normalizeV = false
     private var pulseVocalV = true
+    private var autoNamesV = true
     private var eqOnV = false
     private var eqGainsV = ""
     private var xfadeOnV = false
@@ -104,6 +105,9 @@ class LibraryStore(private val file: File) {
         get() = pulseSensV
         set(value) { pulseSensV = value.coerceIn(0.5f, 2f); save() }
     val normalize: Boolean get() = normalizeV
+    var autoNames: Boolean
+        get() = autoNamesV
+        set(value) { autoNamesV = value; save() }
     var pulseVocal: Boolean
         get() = pulseVocalV
         set(value) { pulseVocalV = value; save() }
@@ -247,6 +251,7 @@ class LibraryStore(private val file: File) {
             pulseSensV = root.optDouble("pulse_sensitivity", 1.0).toFloat().coerceIn(0.5f, 2f)
             normalizeV = root.optBoolean("normalize", false)
             pulseVocalV = root.optBoolean("pulse_vocal", true)
+            autoNamesV = root.optBoolean("auto_names", true)
             eqOnV = root.optBoolean("eq_on", false)
             eqGainsV = root.optString("eq_gains", "")
             xfadeOnV = root.optBoolean("crossfade_on", false)
@@ -320,6 +325,7 @@ class LibraryStore(private val file: File) {
             root.put("pulse_sensitivity", pulseSensV.toDouble())
             root.put("normalize", normalizeV)
             root.put("pulse_vocal", pulseVocalV)
+            root.put("auto_names", autoNamesV)
             root.put("eq_on", eqOnV)
             root.put("eq_gains", eqGainsV)
             root.put("crossfade_on", xfadeOnV)
@@ -494,6 +500,7 @@ class LibraryStore(private val file: File) {
             .put("library_sort", librarySortV)
             .put("eq_on", eqOnV)
             .put("normalize", normalizeV)
+            .put("auto_names", autoNamesV)
             .put("eq_gains", eqGainsV)
             .put("crossfade_on", xfadeOnV)
             .put("crossfade_sec", xfadeSecV)
@@ -526,6 +533,7 @@ class LibraryStore(private val file: File) {
             if (s.has("tray_on_close")) trayV = s.optBoolean("tray_on_close", trayV)
             if (s.has("volume")) volumeV = s.optInt("volume", volumeV).coerceIn(0, 100)
             if (s.has("library_sort")) librarySortV = s.optInt("library_sort", librarySortV)
+            if (s.has("auto_names")) autoNamesV = s.optBoolean("auto_names", autoNamesV)
             if (s.has("normalize")) normalizeV = s.optBoolean("normalize", normalizeV)
             if (s.has("eq_on")) eqOnV = s.optBoolean("eq_on", eqOnV)
             if (s.has("eq_gains")) eqGainsV = s.optString("eq_gains", eqGainsV)
@@ -699,6 +707,7 @@ class LibraryStore(private val file: File) {
         pulseSensV = 1f
         normalizeV = false
         pulseVocalV = true
+        autoNamesV = true
         eqOnV = false
         eqGainsV = ""
         xfadeOnV = false

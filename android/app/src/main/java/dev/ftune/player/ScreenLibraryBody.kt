@@ -5,6 +5,7 @@
 
 package dev.ftune.player
 
+import androidx.compose.material.icons.rounded.*
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -55,6 +56,8 @@ internal fun ColumnScope.ScreenLibraryBody(s: ScreenState) {
         }
         // Пока идёт поиск, шапка плейлиста свёрнута, а поле стоит у верха списка: клавиатура сжимает
         // список, и с шапкой поле уезжало за пределы видимой области.
+        // Библиотека и плейлист всегда открываются сверху, а не там, где их оставили
+        LaunchedEffect(activeGroup) { libListState.scrollToItem(0) }
         var searchFocused by remember { mutableStateOf(false) }
         val searching = searchFocused || libQuery.isNotBlank()
         val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
@@ -74,6 +77,10 @@ internal fun ColumnScope.ScreenLibraryBody(s: ScreenState) {
             allSelected = allSelected,
             allPinned = allPinned,
             activePlaylist = activeGroup,
+            onQueue = {
+                queue.addToQueue(shownTracks.filter { it.file.absolutePath in libSel }.map { it.toItem() })
+                libSel = emptySet()
+            },
             onToggleAll = {
                 libSel = if (allSelected) emptySet() else shownTracks.map { it.file.absolutePath }.toSet()
             },
@@ -96,13 +103,14 @@ internal fun ColumnScope.ScreenLibraryBody(s: ScreenState) {
             },
             onDelete = { confirmDeleteSel = true }
         )
-        LazyColumn(Modifier.weight(1f).dragSelect(
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+        LazyColumn(Modifier.fillMaxSize().edgeFade(libListState).dragSelect(
                     state = libListState,
                     orderedIds = { shownTracks.map { it.file.absolutePath } },
                     keyToId = { it as? String },
                     selection = { libSel },
                     onSelection = { libSel = it }
-                ), state = libListState, contentPadding = PaddingValues(bottom = 8.dp)) {
+                ), state = libListState, contentPadding = PaddingValues(bottom = 72.dp)) {
             item(key = "library-head") {
                 if (!searching) {
                     // Иконка плейлиста сверху: у «Всей библиотеки» — подборка обложек, у плейлиста — своя или из его треков
@@ -170,7 +178,7 @@ internal fun ColumnScope.ScreenLibraryBody(s: ScreenState) {
                             contentPadding = PaddingValues(horizontal = 8.dp),
                             modifier = Modifier.weight(1f)
                         ) {
-                            Icon(if (groupPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, Modifier.size(18.dp))
+                            PlayPauseIcon(groupPlaying, 18.dp)
                             Spacer(Modifier.width(6.dp))
                             Text(if (groupPlaying) tr("Пауза") else tr("Играть"), maxLines = 1, softWrap = false, fontSize = 13.sp)
                         }
@@ -253,7 +261,7 @@ internal fun ColumnScope.ScreenLibraryBody(s: ScreenState) {
                     )
                     if (g != null) {
                         DropdownMenu(expanded = groupMenu, onDismissRequest = { groupMenu = false }) {
-                                DropdownMenuItem(
+                                DropdownMenuItem(leadingIcon = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Edit, null) }, 
                                     text = { Text(tr("Переименовать")) },
                                     onClick = {
                                         groupMenu = false
@@ -261,7 +269,7 @@ internal fun ColumnScope.ScreenLibraryBody(s: ScreenState) {
                                         renameGroupDialog = true
                                     }
                                 )
-                                DropdownMenuItem(
+                                DropdownMenuItem(leadingIcon = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Image, null) }, 
                                     text = { Text(tr("Сменить обложку…")) },
                                     onClick = {
                                         groupMenu = false
@@ -269,7 +277,7 @@ internal fun ColumnScope.ScreenLibraryBody(s: ScreenState) {
                                     }
                                 )
                                 if (groupCovers.containsKey(g)) {
-                                    DropdownMenuItem(
+                                    DropdownMenuItem(leadingIcon = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.HideImage, null) }, 
                                         text = { Text(tr("Сбросить обложку")) },
                                         onClick = {
                                             groupMenu = false
@@ -278,7 +286,7 @@ internal fun ColumnScope.ScreenLibraryBody(s: ScreenState) {
                                         }
                                     )
                                 }
-                                DropdownMenuItem(
+                                DropdownMenuItem(leadingIcon = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Delete, null) }, 
                                     text = { Text(tr("Удалить плейлист")) },
                                     onClick = {
                                         groupMenu = false
@@ -316,7 +324,9 @@ internal fun ColumnScope.ScreenLibraryBody(s: ScreenState) {
                             // повторное нажатие на играющий трек — пауза / продолжить
                             if (isPlaying) player.pause() else player.play()
                         } else {
-                            playList(shownTracks, shownTracks.indexOf(t))
+                            val all = if (libQuery.isBlank()) shownTracks
+                                else visibleLibraryTracks(tracks, groups, activeGroup, "", libSort, history, pinned)
+                            playList(all, all.indexOf(t))
                         }
                     },
                     onLongClick = {}, // зажатие и протяжка обрабатываются в dragSelect списка
@@ -326,6 +336,7 @@ internal fun ColumnScope.ScreenLibraryBody(s: ScreenState) {
                             ctx, tr("Играть следующим: {0}", t.title), android.widget.Toast.LENGTH_SHORT
                         ).show()
                     },
+                    onQueue = { queue.addToQueue(listOf(t.toItem())) },
                     onAddToGroup = {
                         newGroupName = ""
                         groupTargets = listOf(t.title)
@@ -340,6 +351,8 @@ internal fun ColumnScope.ScreenLibraryBody(s: ScreenState) {
                 )
                 }
             }
+        }
+        QueueButton(Modifier.align(Alignment.BottomEnd), { queue.playQueue(it) }, { a, b -> queue.moveQueued(a, b) }, { queue.removeQueued(it) })
         }
     }
 }

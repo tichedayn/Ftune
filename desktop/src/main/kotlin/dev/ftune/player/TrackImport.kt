@@ -80,9 +80,13 @@ fun importAudioFiles(files: List<File>, dir: File): AddResult {
             continue
         }
         knownHashes += hash
+        var tagTitle: String? = null
+        var tagArtist: String? = null
         try {
             val tag = AudioFileIO.read(target).tag
+            tagTitle = tag?.getFirst(FieldKey.TITLE)
             val artist = tag?.getFirst(FieldKey.ARTIST)?.trim().orEmpty()
+            tagArtist = artist
             if (artist.isNotEmpty()) File(dir, "$base.txt").writeText(artist)
             val art = tag?.firstArtwork?.binaryData
             if (art != null && art.isNotEmpty() && decodeImage(art) != null) {
@@ -92,6 +96,12 @@ fun importAudioFiles(files: List<File>, dir: File): AddResult {
         } catch (error: Throwable) {
             AppLog.error("Unable to read tags for imported audio ${target.name}", error)
             // теги не прочитались — трек всё равно добавлен
+        }
+        if (AutoNames.enabled) {
+            // чистое название (из тега или имени файла) и исполнитель, если в тегах его нет
+            val parsed = cleanImportName(src.nameWithoutExtension, tagTitle, tagArtist)
+            base = renameImported(dir, base, ext, parsed.title, AUDIO_EXT)
+            if (parsed.artist.isNotBlank()) runCatching { File(dir, "$base.txt").writeText(parsed.artist) }
         }
         added += base
     }

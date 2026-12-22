@@ -1,5 +1,7 @@
 package dev.ftune.player
 
+import androidx.compose.material.icons.rounded.Equalizer
+import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloat
@@ -355,6 +357,8 @@ fun FullPlayer(
     /** Место сверху под полосу заголовка окна: размытый фон идёт под неё, а содержимое начинается ниже. */
     topInset: Dp = 0.dp
 ) {
+    var lyricsOpen by remember { mutableStateOf(false) }
+    var lyricsTools by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var eqOpen by remember { mutableStateOf(false) }
     if (eqOpen) {
@@ -363,7 +367,7 @@ fun FullPlayer(
             onDismissRequest = { eqOpen = false },
             modifier = Modifier.fillMaxWidth(0.95f),
             properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
-            title = { Text(tr("Эквалайзер")) },
+            title = { DialogTitle(Icons.Rounded.Equalizer, tr("Эквалайзер")) },
             text = { EqualizerContent(switch = { c, f -> SmallSwitch(checked = c, onCheckedChange = f) }) },
             confirmButton = { androidx.compose.material3.TextButton(onClick = { eqOpen = false }) { Text(tr("Готово")) } }
         )
@@ -491,6 +495,15 @@ fun FullPlayer(
                             }
                         )
                         DropdownMenuItem(
+                            text = { Text(tr("Тексты песен")) },
+                            leadingIcon = { Icon(Icons.Rounded.Lyrics, null) },
+                            onClick = {
+                                menu = false
+                                lyricsOpen = true
+                                lyricsTools = true
+                            }
+                        )
+                        DropdownMenuItem(
                             text = { Text(tr("В плейлист…")) },
                             leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, null) },
                             onClick = {
@@ -506,6 +519,7 @@ fun FullPlayer(
                                 onEdit()
                             }
                         )
+                        track?.file?.let { TrackInfoItem(it) }
                         DropdownMenuItem(
                             text = { Text(tr("Открыть расположение")) },
                             leadingIcon = { Icon(Icons.Rounded.FolderOpen, null) },
@@ -526,28 +540,35 @@ fun FullPlayer(
                 }
             }
 
-            BoxWithConstraints(
-                Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp),
-                contentAlignment = Alignment.Center
-            ) {
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp)) {
+            val big = minOf(maxWidth, maxHeight)
+            val up by animateFloatAsState(if (lyricsOpen) 1f else 0f, tween(380, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+            if (lyricsOpen || up > 0f) LyricsView(track?.title, track?.artist, { player.duration }, { player.currentPosition }, { player.seekTo(it) }, { player.voice }, Modifier.fillMaxSize().padding(top = 56.dp).graphicsLayer { alpha = up }, track?.file, lyricsTools, { lyricsTools = it }, beat = { pulse.floatValue * Pulse.strength })
             // обложка подпрыгивает в бит, если включено в настройках (значение читается при рисовании)
-            val coverSize = minOf(maxWidth, maxHeight)
-            Box(Modifier.graphicsLayer {
-                val k = if (Pulse.bounce) 1f + 0.04f * pulse.floatValue * Pulse.strength * playingK.value else 1f
-                scaleX = k
-                scaleY = k
-            }) {
-            Cover(
-                track?.cover,
-                Modifier.size(coverSize).swipeGestures(
-                    onLeft = { player.seekToNextMediaItem() },
-                    onRight = { player.seekToPreviousMediaItem() },
-                    onDown = onClose,
-                    followX = true
-                ).then(morph.bigCoverModifier),
-                corner = 24.dp,
-                iconSize = 96.dp
-            )
+            Box(Modifier.align(Alignment.TopCenter)
+                .offset(y = androidx.compose.ui.unit.lerp((maxHeight - big) / 2, 0.dp, up))
+                .size(androidx.compose.ui.unit.lerp(big, 56.dp, up))
+                .graphicsLayer {
+                    val k = if (Pulse.bounce) 1f + 0.04f * pulse.floatValue * Pulse.strength * playingK.value * (1f - up) else 1f
+                    scaleX = k
+                    scaleY = k
+                }) {
+                Cover(
+                    track?.cover,
+                    Modifier.fillMaxSize()
+                        .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { lyricsOpen = !lyricsOpen }
+                        .then(
+                            if (lyricsOpen) Modifier else Modifier.swipeGestures(
+                                onLeft = { player.seekToNextMediaItem() },
+                                onRight = { player.seekToPreviousMediaItem() },
+                                onDown = onClose,
+                                followX = true
+                            )
+                        )
+                        .then(if (up == 0f) morph.bigCoverModifier else Modifier),
+                    corner = androidx.compose.ui.unit.lerp(24.dp, 12.dp, up),
+                    iconSize = androidx.compose.ui.unit.lerp(96.dp, 28.dp, up)
+                )
             }
             }
 
@@ -641,7 +662,9 @@ fun FullPlayer(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp)
             )
+            Row(verticalAlignment = Alignment.CenterVertically) {
             VolumeButton(volume)
+            }
             Spacer(Modifier.height(8.dp))
             }
         }

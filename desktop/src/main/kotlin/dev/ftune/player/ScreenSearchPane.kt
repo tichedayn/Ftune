@@ -285,7 +285,7 @@ internal fun ScreenSearchPane(s: ScreenState, paneModifier: Modifier) {
                         }
                     }
                 }
-                items(results, key = { "r_" + it.url }) { f ->
+                items(results.distinctBy { it.url }, key = { "r_" + it.url }) { f ->
                     val st = statusOf(f.url)
                     ResultRow(
                         f = f,

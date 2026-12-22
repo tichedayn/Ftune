@@ -1,5 +1,6 @@
 package dev.ftune.player
 
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -67,7 +68,7 @@ fun EqualizerContent(
     val eqOn = AudioFx.eqEnabled
     val gains = AudioFx.gains
     Column(Modifier.fillMaxWidth()) {
-        ListItem(
+        ListItem(leadingContent = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Equalizer, null) }, 
             headlineContent = { Text(tr("Включить эквалайзер")) },
             supportingContent = {
                 Text(
@@ -106,13 +107,13 @@ fun SoundSettings(
     val xfOn = AudioFx.crossfadeEnabled
     val sec = AudioFx.crossfadeSec
 
-    ListItem(
+    ListItem(leadingContent = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.VolumeUp, null) }, 
         headlineContent = { Text(tr("Нормализация громкости")) },
         supportingContent = { Text(tr("Громкие треки приглушаются до общего уровня. У нового трека уровень выставится через несколько секунд")) },
         trailingContent = { switch(AudioFx.normalize) { AudioFx.setNormalize(it) } }
     )
 
-    ListItem(
+    ListItem(leadingContent = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.SwapHoriz, null) }, 
         headlineContent = { Text(tr("Кроссфейд треков")) },
         supportingContent = {
             Text(

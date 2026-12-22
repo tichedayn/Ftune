@@ -64,6 +64,7 @@ fun rememberSmoothPosition(player: Player, isPlaying: Boolean): SmoothPosition {
             if (!WindowActivity.active) { // окно свёрнуто — кадры не гоняем
                 delay(250)
                 lastNs = 0L
+                lastPolled = Long.MIN_VALUE // после возврата окна берём свежую позицию
                 continue
             }
             var settled = false
