@@ -1,52 +1,140 @@
+<div align="center">
+
 # Ftune
 
-**Русский** | [English](README.md)
+**Твоя музыка. Твоя коллекция. Твои правила.**
+
+Музыкальный плеер для компьютера и Android: поиск, скачивание, организация и перенос собственной музыкальной коллекции.
+
+[Сайт](https://tichedayn.github.io/Ftune/) · [Последний релиз](../../releases/latest) · [Telegram](https://t.me/napisalgovna)
 
 [![Telegram](https://img.shields.io/badge/Telegram-канал-26A5E4?logo=telegram&logoColor=white)](https://t.me/napisalgovna)
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 
-Музыкальный плеер с поиском и загрузкой треков, плейлистами и импортом коллекций. Две версии с общим форматом данных:
+[**English**](README.md) | [Русский](README_RU.md)
 
-| Папка | Что это | Технологии |
-|---|---|---|
-| [`desktop/`](desktop) | Windows / macOS / Linux | Kotlin, Compose Desktop, JavaFX Media, JavaSound |
-| [`android/`](android) | Android 7.0+ (minSdk 24) | Kotlin, Jetpack Compose, Media3 |
-| [`shared/`](shared) | Общий код обеих версий | Kotlin |
+</div>
 
-Библиотека, плейлисты, история и настройки экспортируются в ZIP/JSON и переносятся между версиями в обе стороны.
+---
 
-## Скачать
-Готовые сборки лежат на странице [Releases](../../releases).
+## О проекте
+
+Ftune — музыкальный плеер для **Windows, macOS, Linux и Android**. В нём объединены поиск и воспроизведение музыки, собственная медиатека, плейлисты и импорт коллекций.
+
+Версии для компьютера и Android используют единый формат данных, поэтому медиатеку можно переносить между устройствами. Экспортируй коллекцию в один ZIP-архив и продолжай слушать музыку там, где удобно.
+
+## Скриншоты
+
+### Плеер
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="docs/img/rme1.webp" alt="Плеер Ftune с обложкой альбома" width="100%">
+      <p align="center"><sub>Плеер с обложкой альбома</sub></p>
+    </td>
+    <td width="50%">
+      <img src="docs/img/rme2.webp" alt="Плеер Ftune с отображением текста песни" width="100%">
+      <p align="center"><sub>Режим текста песни</sub></p>
+    </td>
+  </tr>
+</table>
+
+### Медиатека и поиск
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="docs/img/rme3.webp" alt="Главный экран Ftune и плейлисты" width="100%">
+      <p align="center"><sub>Главный экран и плейлисты</sub></p>
+    </td>
+    <td width="50%">
+      <img src="docs/img/rme4.webp" alt="Результаты поиска музыки в Ftune" width="100%">
+      <p align="center"><sub>Поиск музыки</sub></p>
+    </td>
+  </tr>
+</table>
 
 ## Возможности
-- Поиск, загрузка и прослушивание музыки.
-- Библиотека, плейлисты и история прослушиваний.
-- Импорт плейлистов по ссылке (YouTube, Spotify, SoundCloud, Яндекс Музыка и др.) и из файлов M3U, JSON, CSV, TXT.
-- Добавление своих треков и редактирование информации о них.
-- Перенос всей библиотеки одним ZIP.
-- Эквалайзер (10 полос, пресеты) — в меню «три точки» в плеере; кроссфейд треков — в Настройки → «Звук».
-- Темы оформления, русский и английский языки, проверка обновлений.
 
-История версий: [GLOBALCHANGES_RU.md](GLOBALCHANGES_RU.md).
+- **Поиск, скачивание и воспроизведение музыки** — поиск по названию или ссылке, скачивание отдельных треков и целых подборок.
+- **Собственная медиатека** — храни музыку в одном месте, добавляй локальные файлы и редактируй информацию о треках.
+- **Плейлисты и история** — создавай плейлисты, добавляй обложки и возвращайся к недавно прослушанным трекам.
+- **Импорт плейлистов** — YouTube, Spotify, SoundCloud, Яндекс Музыка и другие поддерживаемые источники.
+- **Импорт файлов** — загрузка плейлистов из M3U, JSON, CSV и TXT.
+- **Перенос коллекции** — экспорт медиатеки, плейлистов, истории и настроек в ZIP/JSON и перенос между компьютером и Android.
+- **Настройки звука** — 10-полосный эквалайзер с пресетами и плавное переключение между треками. Настройки находятся в разделе **Настройки → Звук**; эквалайзер также доступен через меню с тремя точками в плеере.
+- **Персонализация** — несколько тем оформления, светлый и тёмный режимы, русский и английский языки интерфейса.
+- **Удобство на компьютере** — проверка обновлений и глобальные мультимедийные горячие клавиши.
 
-## Сборка
+## Скачать
 
-### ПК (JDK 17–21)
+Готовые сборки доступны на странице **[GitHub Releases](../../releases/latest)**.
+
+| Платформа | Требования / технология |
+|---|---|
+| Windows | Настольная версия |
+| macOS | Настольная версия |
+| Linux | Настольная версия |
+| Android | Android 7.0+ (minSdk 24) |
+
+## Структура проекта
+
+| Папка | Описание | Технологии |
+|---|---|---|
+| [`desktop/`](desktop) | Версия для Windows / macOS / Linux | Kotlin, Compose Desktop, JavaFX Media, JavaSound |
+| [`android/`](android) | Версия для Android | Kotlin, Jetpack Compose, Media3 |
+| [`shared/`](shared) | Общий код и формат данных | Kotlin |
+
+## Сборка из исходников
+
+### Desktop
+
+Требуется **JDK 17–21**.
+
 ```bash
 cd desktop
-./gradlew run                 # запуск (Windows: gradlew run)
-./gradlew packageMsi          # .msi; также packageDmg / packageDeb
-./gradlew createDistributable # папка приложения для Setup .exe на Windows
+./gradlew run                 # Запуск (Windows: gradlew run)
+./gradlew packageMsi          # Сборка MSI-установщика
+./gradlew packageDmg          # Сборка DMG-установщика
+./gradlew packageDeb          # Сборка DEB-пакета
+./gradlew createDistributable # Сборка app image
 ```
-Установщик собирается на той ОС, для которой он нужен. Для `.msi` на Windows требуется WiX Toolset 3.x. Тёмный Setup `.exe` собирается из папки приложения в Inno Setup 6.6+: `iscc /DAppVersion=1.0.6 desktop/packaging/ftune.iss` (см. `.github/workflows/desktop-release.yml`). Готовые файлы: `desktop/build/compose/binaries/main/`.
+
+Установщик необходимо собирать в целевой операционной системе. Для сборки `.msi` в Windows требуется WiX Toolset 3.x.
+
+Windows Setup `.exe` собирается из app image с помощью Inno Setup 6.6+:
+
+```bash
+iscc /DAppVersion=1.0.6 desktop/packaging/ftune.iss
+```
+
+Подробности — в [`.github/workflows/desktop-release.yml`](.github/workflows/desktop-release.yml). Результат сборки находится в `desktop/build/compose/binaries/main/`.
 
 ### Android
-Откройте папку `android/` в Android Studio (нужна свежая версия: в проекте `compileSdk 37`) и запустите конфигурацию `app`.
 
-## Важно: ответственность пользователя
-Приложение умеет находить и скачивать аудио с сторонних сервисов и разбирать их публичные страницы. Это может нарушать условия использования этих сервисов и авторские права в вашей стране. Скачивайте только то, на что у вас есть право, и используйте приложение на свою ответственность. Проект не связан ни с одним из этих сервисов и не распространяет защищённый контент. Из-за этого приложение не подходит для публикации в Google Play и Microsoft Store.
+Открой папку `android/` в актуальной версии Android Studio и запусти конфигурацию `app`. Проект использует **compileSdk 37**.
 
-## Новости и связь
-Обновления, релизы и обратная связь: [t.me/napisalgovna](https://t.me/napisalgovna). Баги и пожелания можно также оставлять в [Issues](../../issues).
+## История изменений
+
+История версий и список изменений находятся в [`GLOBALCHANGES.md`](GLOBALCHANGES.md).
+
+## Важная информация
+
+Ftune может искать и скачивать аудио из сторонних сервисов, а также обрабатывать их общедоступные страницы. Это может противоречить условиям использования этих сервисов и законодательству об авторском праве в твоей стране.
+
+Скачивай только тот контент, на использование которого у тебя есть право. Ответственность за использование приложения лежит на пользователе. Ftune не связан с перечисленными сервисами, не размещает и не распространяет защищённую авторским правом музыку.
+
+Из-за особенностей работы со сторонними источниками Ftune не предназначен для публикации в Google Play и Microsoft Store.
+
+## Новости, обратная связь и ошибки
+
+- **Обновления и сообщество:** [Telegram-канал](https://t.me/napisalgovna)
+- **Сообщить об ошибке или предложить функцию:** [GitHub Issues](../../issues)
+- **Сайт:** [tichedayn.github.io/Ftune](https://tichedayn.github.io/Ftune/)
 
 ## Лицензия
-[GNU GPL v3](LICENSE). Проект использует [NewPipeExtractor](https://github.com/TeamNewPipe/NewPipeExtractor) (GPL-3.0), поэтому и сам распространяется под GPL-3.0. Другие основные библиотеки: OkHttp, Jsoup, org.json, JAudiotagger, JNativeHook, vlcj (необязательный запасной движок), JavaFX, Coil (Android), Media3 (Android).
+
+Ftune распространяется под лицензией **[GNU General Public License v3.0](LICENSE)**.
+
+В проекте используется [NewPipeExtractor](https://github.com/TeamNewPipe/NewPipeExtractor) под лицензией GPL-3.0. Среди других основных библиотек: OkHttp, Jsoup, org.json, JAudiotagger, JNativeHook, vlcj (опциональный резервный движок), JavaFX, Coil (Android) и Media3 (Android).
