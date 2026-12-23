@@ -6,7 +6,7 @@
 
 A music player for desktop and Android — search, download, organise and take your collection with you.
 
-[Website](https://tichedayn.github.io/Ftune/) · [Latest release](../../releases/latest) · [Telegram](https://t.me/napisalgovna)
+[Website](https://tichedayn.github.io/Ftune/) · [Latest release](../../releases/latest) · [Telegram](https://t.me/fftune)
 
 [![Telegram](https://img.shields.io/badge/Telegram-channel-26A5E4?logo=telegram&logoColor=white)](https://t.me/napisalgovna)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
