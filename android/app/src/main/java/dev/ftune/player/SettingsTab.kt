@@ -129,22 +129,7 @@ fun SettingsTab(
                         supportingContent = { Text(tr(when (language) { "ru" -> "Русский"; "en" -> "Английский"; else -> "Как в системе" })) },
                         modifier = Modifier.clickable { languageOpen = true }
                     )
-                    if (languageOpen) {
-                        AlertDialog(
-                            onDismissRequest = { languageOpen = false },
-                            title = { DialogTitle(Icons.Rounded.Language, tr("Язык приложения")) },
-                            text = {
-                                Column {
-                                    listOf("system" to tr("Как в системе"), "ru" to "Русский", "en" to "English").forEach { (id, label) ->
-                                        TextButton(onClick = { onSetLanguage(id); languageOpen = false }, modifier = Modifier.fillMaxWidth()) {
-                                            Text(if (language == id) "✓  $label" else label)
-                                        }
-                                    }
-                                }
-                            },
-                            confirmButton = { TextButton(onClick = { languageOpen = false }) { Text(tr("Закрыть")) } }
-                        )
-                    }
+                    if (languageOpen) LanguageDialog(language, onSetLanguage) { languageOpen = false }
                 }
                 SettingsGroup(tr("Оформление")) {
                     ListItem(
@@ -231,7 +216,7 @@ fun SettingsTab(
                     ListItem(
                         leadingContent = { androidx.compose.material3.Icon(Icons.Rounded.Tune, null) },
                         headlineContent = { Text(tr("Автоматически подгонять текст")) },
-                        supportingContent = { Text(tr("Коррекция по вокалу работает только для YouTube-видео")) },
+                        supportingContent = { Text(tr("Начало текста по первому вокалу, только для YouTube-видео")) },
                         trailingContent = { Switch(checked = autoSyncLyrics, onCheckedChange = {
                             autoSyncLyrics = it
                             LyricsOptions.setAutoSync(lyricsOptionsContext, it)

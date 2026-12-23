@@ -185,7 +185,7 @@ fun MiniPlayer(player: Player, track: Track, isPlaying: Boolean, onOpen: () -> U
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        track.title,
+                        titleText(track.title, track.artist, MaterialTheme.colorScheme.onSurfaceVariant),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         fontWeight = FontWeight.SemiBold
@@ -372,7 +372,8 @@ fun FullPlayer(
             Spacer(Modifier.height(8.dp))
 
             Text(
-                track?.title ?: tr("Ничего не играет"),
+                track?.let { titleText(it.title, it.artist, MaterialTheme.colorScheme.onSurfaceVariant) }
+                    ?: androidx.compose.ui.text.AnnotatedString(tr("Ничего не играет")),
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
                 maxLines = 2,

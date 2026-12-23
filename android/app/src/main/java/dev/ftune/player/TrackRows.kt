@@ -321,7 +321,7 @@ fun TrackRow(
                         Spacer(Modifier.width(4.dp))
                     }
                     Text(
-                        track.title,
+                        titleText(track.title, track.artist, MaterialTheme.colorScheme.onSurfaceVariant),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
@@ -380,7 +380,7 @@ fun TrackRow(
                                 leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) },
                                 onClick = {
                                     menu = false
-                                    val name = listOf(track.artist, track.title).filter { it.isNotEmpty() }.joinToString(" — ")
+                                    val name = listOf(track.artist, shownTitle(track.title, track.artist)).filter { it.isNotEmpty() }.joinToString(" — ")
                                     clipboard.setText(androidx.compose.ui.text.AnnotatedString(name))
                                 }
                             )

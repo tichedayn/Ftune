@@ -187,7 +187,7 @@ fun Track.toItem(): MediaItem =
         .setUri(Uri.fromFile(file))
         .setMediaMetadata(
             MediaMetadata.Builder()
-                .setTitle(title)
+                .setTitle(shownTitle(title, artist))
                 .setArtist(artist.ifEmpty { null })
                 .apply {
                     loadArtwork(cover)?.let {

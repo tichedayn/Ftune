@@ -276,7 +276,10 @@ fun TitleDownloads(
                     Text(if (failedCount > 9) "9+" else "$failedCount", fontSize = 9.sp)
                 }
             } else if (liveCount > 1) {
-                Badge(Modifier.align(Alignment.TopEnd).offset(x = 5.dp, y = (-4).dp)) { Text("$liveCount", fontSize = 9.sp) }
+                // обычный счётчик серый: красный только у ошибок
+                Badge(Modifier.align(Alignment.TopEnd).offset(x = 5.dp, y = (-4).dp), containerColor = scheme.onSurfaceVariant, contentColor = scheme.surface) {
+                    Text("$liveCount", fontSize = 9.sp)
+                }
             }
         }
     }

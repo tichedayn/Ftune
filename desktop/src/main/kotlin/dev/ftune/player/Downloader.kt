@@ -96,27 +96,34 @@ fun fetchChunked(url: String, out: File, onProgress: (Float) -> Unit) {
 // Обложка (jpg) и автор (txt) рядом с файлом
 fun saveExtras(info: StreamInfo, dir: File, base: String, parsed: ParsedName? = null) {
     writeSourceInfo(dir, base, info.url, info.name, info.uploaderName)
-    try {
-        val thumb = info.thumbnails.maxByOrNull { it.height }?.url
-        if (thumb != null) {
-            val rq = okhttp3.Request.Builder().url(thumb).header("User-Agent", NPDownloader.UA).build()
-            NPDownloader.client.newCall(rq).execute().use { r ->
-                if (r.isSuccessful) File(dir, "$base.jpg").writeBytes(r.body!!.bytes())
-            }
-        }
-    } catch (e: Exception) {
-        e.printStackTrace()
-    }
+    var savedArtist = ""
     try {
         val channel = (info.uploaderName ?: "").removeSuffix(" - Topic")
         // с очисткой названия исполнитель берётся из заголовка («Артист - Название»), а канал — запасной
-        val artist = if (parsed != null) {
+        val artist = if (parsed?.exact == true) parsed.artist else if (parsed != null) {
             val who = parsed.artist.ifBlank { channel }
             verifiedArtist(if (parsed.artist.isNotBlank()) parsed.artist + " - " + parsed.title else parsed.title, who)
         } else verifiedArtist(info.name, channel)
+        savedArtist = artist
         File(dir, "$base.txt").writeText(artist)
     } catch (e: Exception) {
         e.printStackTrace()
+    }
+    // обложка: сначала официальная квадратная, если нашлась, иначе кадр из ролика
+    val name = parsed ?: videoTrackName(info.name, info.uploaderName, info.description?.content)
+    val official = officialCoverUrl(info.url, name.title, savedArtist.ifBlank { name.artist }, info.duration)
+    val video = info.thumbnails.maxByOrNull { it.height }?.url
+    for (url in listOfNotNull(official, video)) {
+        try {
+            val rq = okhttp3.Request.Builder().url(url).header("User-Agent", NPDownloader.UA).build()
+            val saved = NPDownloader.client.newCall(rq).execute().use { r ->
+                if (r.isSuccessful) File(dir, "$base.jpg").writeBytes(r.body!!.bytes())
+                r.isSuccessful
+            }
+            if (saved) break
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
     }
 }
 // Собирает НЕзашифрованный HLS-поток в один файл. Возвращает расширение: m4a, mp3, aac или ts.
@@ -215,7 +222,7 @@ fun downloadAudio(videoUrl: String, dir: File, onProgress: (Float) -> Unit): Fil
     }
 
     // название и исполнитель из заголовка ролика; выключается в настройках
-    val parsed = if (AutoNames.enabled) cleanTrackName(info.name, info.uploaderName) else null
+    val parsed = if (AutoNames.enabled) videoTrackName(info.name, info.uploaderName, info.description?.content) else null
     val safe = if (parsed == null) info.name.replace(Regex("[\\/:*?\"<>|]"), "_").trim().take(100).ifEmpty { "track" }
         else freeTrackBase(
             dir,
@@ -289,9 +296,14 @@ fun applyPlaylistMetadata(
     }
 
     File(dir, "$oldBase.txt").delete()
-    File(dir, "$oldBase.jpg").delete()
 
     val newBase = target.nameWithoutExtension
+    // своя обложка сервиса (ниже) заменит эту; если её нет, остаётся уже скачанная
+    val oldCover = File(dir, "$oldBase.jpg")
+    if (newBase != oldBase && oldCover.exists()) {
+        File(dir, "$newBase.jpg").delete()
+        oldCover.renameTo(File(dir, "$newBase.jpg"))
+    }
     val oldInfo = File(dir, "$oldBase.info")
     if (oldInfo.exists()) oldInfo.renameTo(File(dir, "$newBase.info"))
     writeImportSourceInfo(dir, newBase, track)

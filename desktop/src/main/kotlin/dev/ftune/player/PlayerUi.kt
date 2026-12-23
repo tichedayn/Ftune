@@ -248,7 +248,7 @@ fun MiniPlayer(
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f, fill = false)) {
                             Text(
-                                track.title,
+                                titleText(track.title, track.artist, MaterialTheme.colorScheme.onSurfaceVariant),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 fontWeight = FontWeight.SemiBold
@@ -574,7 +574,8 @@ fun FullPlayer(
 
             Column(appear.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
-                track?.title ?: tr("Ничего не играет"),
+                track?.let { titleText(it.title, it.artist, MaterialTheme.colorScheme.onSurfaceVariant) }
+                    ?: androidx.compose.ui.text.AnnotatedString(tr("Ничего не играет")),
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
                 maxLines = 2,

@@ -4,7 +4,12 @@ import org.json.JSONObject
 import java.io.File
 
 /** Название и исполнитель после очистки; artist пустой, если определить не удалось. */
-data class ParsedName(val title: String, val artist: String)
+data class ParsedName(
+    val title: String,
+    val artist: String,
+    /** Взято из готовых данных площадки, а не угадано по заголовку: перепроверять не нужно. */
+    val exact: Boolean = false
+)
 
 // Слова, по которым скобки в названии ролика считаются мусором: «(Official Video)», «[Lyrics]», «【MV】».
 private val JUNK = setOf(
@@ -26,7 +31,10 @@ private val TAIL = Regex(
     RegexOption.IGNORE_CASE
 )
 private val HASHTAG = Regex("""\s#\S+""")
-private val SPLIT = Regex("""^(.+?)\s+[-–—]\s+(.+)$""")
+private val SPLIT = Regex("""^(.+?)(?:\s+[-–—]+\s*|\s*[-–—]+\s+)(.+)$""")
+// «Артист «Название»», «Артист: Название», «Название | Артист»: делим, только если одна из частей — имя канала
+private val QUOTED = Regex("""^(.+?)\s*[«"“](.+)[»"”]$""")
+private val OTHER_SPLIT = Regex("""^(.+?)(?:\s*[|｜：]\s*|:\s+)(.+)$""")
 private val NUMBER = Regex("""^\d{1,3}\s*[.)]\s*(?=\D)|^\d{1,3}\s+[-–—]\s+""")
 private val TRASH_END = Regex("""[\s\-–—|:,;/]+$""")
 
@@ -38,6 +46,50 @@ private fun junkGroup(g: String): Boolean {
     return inner.split(Regex("""[^\p{L}\p{N}]+""")).any { it in JUNK }
 }
 
+// «(prod. by X)», «[Prod. X]» и хвост «prod. by X» — это автор бита, а не название
+private val PROD_GROUP = Regex("""(?i)[(\[{【]\s*(?:prod(?:\.|\s+by\b|uced\s+by\b)|прод\.)[^)\]}】]*[)\]}】]""")
+private val PROD_TAIL = Regex("""(?i)\s*(?:[|/,]\s*|\s[-–—]\s*)?(?<!\p{L})(?:prod\.|prod\s+by\b|produced\s+by\b|прод\.).*$""")
+
+fun stripProducer(title: String): String {
+    val clean = PROD_TAIL.replace(PROD_GROUP.replace(title, " "), "").replace(Regex("""\s+"""), " ").trim()
+    return clean.ifEmpty { title }
+}
+
+// Пометки версии, которые показываются мелко и тускло после названия
+private val MARK = Regex("""(?i)(?<!\p{L})(instrumental|инструментал|минус|karaoke|караоке|remix|ремикс|acoustic|sped[ -]?up|slowed|reverb|nightcore|remaster(?:ed)?|cover|кавер|live|demo|extended)(?!\p{L})""")
+// без скобок отделяем только то, что вряд ли бывает частью самого названия («Long Live» остаётся как есть)
+private val BARE_MARK = Regex("""(?i)^(.*?\S)\s*(?:[-–—|]\s*|\s)(instrumental|инструментал|минус|karaoke|караоке)(\s*\(\d+\))?$""")
+private val MARK_GROUP = Regex("""\s*[(\[]([^)\]]*)[)\]]""")
+
+// «(feat. X)» в скобках или хвост «feat. X» / «ft. X»; без скобок точка обязательна для ft («6 ft Under»)
+private val FEAT_INNER = Regex("""(?i)^(?:feat\.?|ft\.?|featuring)\s+(.+)$""")
+private val FEAT_TAIL = Regex("""(?i)^(.*?\S)\s+(?:feat\.|ft\.|featuring\s)\s*([^(\[]+?)(\s*[(\[].*)?$""")
+
+/** Название без пометок версии и «feat.», и сами пометки («feat. X» идёт первой). */
+fun splitVersionMarks(title: String): Pair<String, List<String>> {
+    val marks = mutableListOf<String>()
+    var feat: String? = null
+    var main = MARK_GROUP.replace(title) {
+        val inner = it.groupValues[1].trim()
+        val guest = FEAT_INNER.find(inner)
+        when {
+            guest != null -> { feat = "feat. " + guest.groupValues[1]; "" }
+            MARK.containsMatchIn(inner) -> { marks.add(inner); "" }
+            else -> it.value
+        }
+    }.trim()
+    FEAT_TAIL.find(main)?.let {
+        main = it.groupValues[1] + it.groupValues[3]
+        feat = "feat. " + it.groupValues[2].trim()
+    }
+    BARE_MARK.find(main)?.let {
+        main = it.groupValues[1] + it.groupValues[3]
+        marks.add(0, it.groupValues[2])
+    }
+    feat?.let { marks.add(0, it) }
+    return if (main.isBlank()) title to emptyList() else main to marks
+}
+
 private fun squash(s: String) = s.replace(Regex("""\s+"""), " ").trim()
 
 /** Убирает из названия служебный мусор: скобки «Official Video», хвосты «| Lyrics», хэштеги, подчёркивания. */
@@ -46,6 +98,7 @@ fun stripNameJunk(raw: String, leadingNumber: Boolean = false): String {
     if (!s.contains(' ') && s.contains('_')) s = s.replace('_', ' ')
     s = GROUP.replace(s) { if (junkGroup(it.value)) " " else it.value }
     s = HASHTAG.replace(" $s", "")
+    s = stripProducer(s)
     s = TAIL.replace(s, "")
     if (leadingNumber) s = NUMBER.replace(squash(s), "")
     s = squash(s).replace(TRASH_END, "")
@@ -87,7 +140,52 @@ fun cleanTrackName(raw: String, uploader: String? = null, knownArtist: String? =
             (trusted == null || key(trusted).contains(key(left)) || key(left).contains(key(trusted)))
         if (ok) return ParsedName(right, left)
     }
+    val channel = key(cleanArtistName(knownArtist ?: fallbackArtist))
+    if (m == null && channel.isNotEmpty()) {
+        for (pattern in listOf(QUOTED, OTHER_SPLIT)) {
+            val parts = pattern.find(text) ?: continue
+            val (first, second) = parts.destructured
+            if (key(cleanArtistName(first)) == channel) return ParsedName(second.trim(), cleanArtistName(first))
+            if (pattern == OTHER_SPLIT && key(cleanArtistName(second)) == channel)
+                return ParsedName(first.trim(), cleanArtistName(second))
+        }
+    }
     return ParsedName(text, fallbackArtist)
+}
+
+/**
+ * Описание автоматически созданных роликов YouTube («Provided to YouTube by …») содержит точные
+ * название и исполнителей: строка «Название · Артист · Артист». null — описание не такое.
+ */
+fun parseAutoDescription(description: String): ParsedName? {
+    val plain = description
+        .replace(Regex("""(?i)<br\s*/?>"""), "\n")
+        .replace(Regex("<[^>]+>"), "")
+        .replace("&quot;", "\"").replace("&#39;", "'").replace("&apos;", "'")
+        .replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
+    val lines = plain.lines().map { it.trim() }.filter { it.isNotEmpty() }
+    if (lines.firstOrNull()?.startsWith("Provided to YouTube by", ignoreCase = true) != true) return null
+    val parts = lines.getOrNull(1)?.split(" · ")?.map { it.trim() }?.filter { it.isNotEmpty() } ?: return null
+    if (parts.size < 2) return null
+    return ParsedName(parts.first(), parts.drop(1).distinct().joinToString(", "), exact = true)
+}
+
+/** Название и исполнитель ролика: сначала точные данные из описания, иначе разбор заголовка. */
+fun videoTrackName(title: String, uploader: String?, description: String?): ParsedName =
+    description?.let { parseAutoDescription(it) } ?: cleanTrackName(title, uploader)
+
+private val AUTHOR_PREFIX = Regex("""^(.+?)\s+[-–—]\s+(.+)$""")
+
+/**
+ * Название для показа: «Артист - Название» без автора, если он совпадает с исполнителем трека.
+ * Файл не переименовывается, поэтому это действует и на уже скачанные треки.
+ */
+fun shownTitle(raw: String, artist: String): String {
+    val title = stripProducer(raw)
+    val m = AUTHOR_PREFIX.find(title) ?: return title
+    val (left, right) = m.destructured
+    val who = key(cleanArtistName(artist))
+    return if (who.isNotEmpty() && key(cleanArtistName(left)) == who) right.trim() else title
 }
 
 private val PLACEHOLDER = Regex("""(?i)^(track|трек|unknown|untitled|без названия|audio)\s*\d*$""")

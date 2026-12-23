@@ -64,7 +64,7 @@ private fun get(url: String): String {
     val c = URL(url).openConnection()
     c.connectTimeout = 8000
     c.readTimeout = 8000
-    c.setRequestProperty("User-Agent", "FTune/1.0.13")
+    c.setRequestProperty("User-Agent", "FTune/1.0.14")
     return c.getInputStream().bufferedReader().use { it.readText() }
 }
 
@@ -105,6 +105,8 @@ private class LyricsHit(
     val echo: Boolean = false
 ) {
     var score = 0
+    /** Найден только по названию или только по исполнителю. */
+    var guess = ""
     /** 3 — по словам, 2 — по строкам, 1 — только текст. */
     val level get() = if (timed && byWords) 3 else if (timed) 2 else 1
     val timed get() = lines.firstOrNull()?.let { it.time >= 0 } == true
@@ -217,6 +219,23 @@ private fun lrclib(name: String, who: String, length: Long, album: String): List
         .flatMap { o ->
             val diff = abs((o.optDouble("duration", 0.0) * 1000).toLong() - length)
             listOf(parse(text(o, "syncedLyrics")), plainLines(text(o, "plainLyrics")))
+                .map { LyricsHit(it, diff, source = "LRCLIB", title = text(o, "trackName"), artist = text(o, "artistName"), album = text(o, "albumName")) }
+        }
+}
+
+/** Только по названию: исполнитель может быть записан совсем иначе. */
+private fun byTitle(name: String, length: Long, album: String): List<LyricsHit> =
+    if (clean(name).isEmpty()) emptyList() else lrclib(name, "", length, album)
+
+/** Только по исполнителю: название не проверить, поэтому длительность должна почти совпадать. */
+private fun byArtist(who: String, length: Long): List<LyricsHit> {
+    if (artistNames(who).isEmpty()) return emptyList()
+    return JSONArray(get("https://lrclib.net/api/search?q=" + enc(who))).objects()
+        .filter { sameArtist(text(it, "artistName"), who) }
+        .flatMap { o ->
+            val diff = abs((o.optDouble("duration", 0.0) * 1000).toLong() - length)
+            if (diff > 2000) emptyList()
+            else listOf(parse(text(o, "syncedLyrics")), plainLines(text(o, "plainLyrics")))
                 .map { LyricsHit(it, diff, source = "LRCLIB", title = text(o, "trackName"), artist = text(o, "artistName"), album = text(o, "albumName")) }
         }
 }
@@ -387,7 +406,7 @@ internal object LyricsOptions {
         context.getSharedPreferences(FILE, android.content.Context.MODE_PRIVATE).edit().putBoolean("prefer_word_synced", value).apply()
     }
     fun autoSync(context: android.content.Context) =
-        context.getSharedPreferences(FILE, android.content.Context.MODE_PRIVATE).getBoolean("auto_sync", true)
+        context.getSharedPreferences(FILE, android.content.Context.MODE_PRIVATE).getBoolean("auto_sync", false)
     fun setAutoSync(context: android.content.Context, value: Boolean) {
         context.getSharedPreferences(FILE, android.content.Context.MODE_PRIVATE).edit().putBoolean("auto_sync", value).apply()
     }
@@ -428,7 +447,7 @@ private fun save(file: File, f: LyricsSet) = runCatching {
         }
         hits.put(JSONObject().put("lines", lines).put("diff", h.diff).put("song", h.song).put("author", h.author)
             .put("source", h.source).put("title", h.title).put("artist", h.artist)
-            .put("album", h.album).put("score", h.score))
+            .put("album", h.album).put("score", h.score).put("guess", h.guess))
     }
     file.parentFile?.mkdirs()
     file.writeText(JSONObject().put("artist", f.artist).put("title", f.title).put("verified", f.verified).put("v", 3).put("hits", hits).toString())
@@ -445,7 +464,7 @@ private fun load(file: File): LyricsSet? = runCatching {
             LyricLine(r.getLong(0), r.getString(1), words)
         }
         LyricsHit(lines, h.getLong("diff"), h.optString("song"), h.optString("author"), h.optString("source"), h.optString("title"), h.optString("artist"), h.optString("album"))
-            .also { it.score = h.optInt("score") }
+            .also { it.score = h.optInt("score"); it.guess = h.optString("guess") }
     }
     LyricsSet(hits, o.getString("artist"), o.getString("title"), o.getBoolean("verified"))
 }.getOrNull()
@@ -484,8 +503,11 @@ private fun unisonById(id: String): List<LyricsHit> {
     return listOf(LyricsHit(lines, 0, id, by, "Unison", d.optString("song"), d.optString("artist")))
 }
 
+/** Пусто или только неточные совпадения — стоит попробовать другой запрос. */
+private fun weak(set: LyricsSet?) = set?.hits.orEmpty().all { it.guess.isNotEmpty() }
+
 private fun resultOf(hits: List<LyricsHit>, who: String, name: String, sure: Boolean): LyricsSet {
-    val best = hits.firstOrNull()
+    val best = hits.firstOrNull()?.takeIf { it.guess.isEmpty() }
     return LyricsSet(hits, best?.artist?.ifBlank { null } ?: who, best?.title?.ifBlank { null } ?: name,
         sure && best != null && (best.score >= 90 || support(best, hits) > 0))
 }
@@ -563,45 +585,37 @@ private suspend fun search(meta: TrackMeta, length: Long, preferWordSynced: Bool
             if (synced()) break
         }
     }
+    // крайний случай: по всем параметрам пусто — только по названию, затем только по исполнителю
+    if (best.isEmpty() && length > 0) {
+        for ((mode, find) in listOf("title" to { byTitle(name, length, meta.album) }, "artist" to { byArtist(who, length) })) {
+            val hits = withContext(Dispatchers.IO) {
+                runCatching { find() }.onFailure { AppLog.error("Lyrics.fallback", it) }
+            }.onSuccess { answered = true }.getOrDefault(emptyList())
+            hits.forEach { it.guess = mode }
+            best = withContext(Dispatchers.Default) { rank(hits, length, true, meta, preferWordSynced) }
+            if (best.isNotEmpty()) {
+                sure = false
+                break
+            }
+        }
+    }
     return if (answered) resultOf(best, who, name, sure) else null
 }
 
-/**
- * Определитель вокала: ловит вступления голоса после паузы и сравнивает их с началом фраз в тексте.
- * Сдвиг меняется только после четырёх устойчивых совпадений; одиночное вступление не сдвигает текст.
- */
+/** Уровень голоса плеера → вступления вокала; сам расчёт сдвига в [VocalAligner]. */
 private class VoiceSync {
     private val follower = VoiceFollower()
-    private val gaps = mutableListOf<Long>()
-    private var quietSince = -1L
-    private var last = -1L
-    var shift = 0L
-        private set
-    fun update(level: Float, position: Long, lines: List<LyricLine>) {
-        // перемотка: накопленную тишину забываем
-        if (last < 0 || position < last || position - last > 1000) quietSince = -1L
-        last = position
-        val v = follower.update(level, System.nanoTime())
-        if (v < 0.2f) {
-            if (quietSince < 0) quietSince = position
-        } else if (v > 0.45f) {
-            if (quietSince >= 0 && position - quietSince >= 350) onset(position, lines)
-            quietSince = -1L
-        }
+    private val aligner = VocalAligner()
+    fun update(level: Float, position: Long, lines: List<LyricLine>): Long {
+        aligner.listen(follower.update(level, System.nanoTime()), position)
+        return aligner.shift(lines.map { it.time to it.text })
     }
+}
 
-    private fun onset(position: Long, lines: List<LyricLine>) {
-        // только начала фраз: перед строкой пауза в тексте или долгая предыдущая строка
-        val starts = lines.filterIndexed { i, l -> l.text != "♪" && (i == 0 || lines[i - 1].text == "♪" || l.time - lines[i - 1].time >= 3500) }
-        val line = starts.minByOrNull { abs(position - it.time) } ?: return
-        val gap = position - line.time
-        if (abs(gap) > 2500) return
-        gaps.add(gap)
-        if (gaps.size > 12) gaps.removeAt(0)
-        if (gaps.size < 4) return
-        val median = gaps.sorted()[gaps.size / 2]
-        if (gaps.count { abs(it - median) <= 300 } >= gaps.size * 0.7) shift = if (abs(median) > 300) median else 0L
-    }
+/** Переживает закрытие плеера: найденные тексты и идущие сейчас поиски. */
+private object LyricsMemory {
+    val found = java.util.concurrent.ConcurrentHashMap<String, LyricsSet>()
+    val running = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.CompletableDeferred<Unit>>()
 }
 
 @Composable
@@ -636,9 +650,15 @@ internal fun LyricsView(
     LaunchedEffect(title, artist, reload) {
         loading = true
         withContext(Dispatchers.IO) { loadClipSync(syncFile) }.let { manual = it.offset; cuts = it.cuts }
-        val saved = if (reload == 0) withContext(Dispatchers.IO) { load(file) } else null
+        // поиск этого трека уже идёт (плеер свернули и открыли снова) — ждём его, а не начинаем второй
+        if (reload == 0 && LyricsMemory.found[file.path] == null) LyricsMemory.running[file.path]?.await()
+        val saved = if (reload == 0) LyricsMemory.found[file.path] ?: withContext(Dispatchers.IO) { load(file) } else null
         if (saved != null) state = saved
-        else {
+        // NonCancellable: свернули плеер — поиск всё равно доходит до конца и сохраняется
+        else withContext(kotlinx.coroutines.NonCancellable) {
+            val done = kotlinx.coroutines.CompletableDeferred<Unit>()
+            LyricsMemory.running[file.path] = done
+            try {
             delay(700) // ждём, пока плеер узнает длительность нового трека
             var tries = 0
             while (duration() <= 0 && tries++ < 25) delay(200)
@@ -666,6 +686,12 @@ internal fun LyricsView(
                     last = set
                     state = set
                     loading = false
+                    // верный синхронный текст сохраняем сразу, не дожидаясь опроса остальных сервисов
+                    val best = set.hits.first()
+                    if (best.timed && best.score >= GOOD_MATCH) {
+                        LyricsMemory.found[file.path] = set
+                        save(file, set)
+                    }
                 }
             }
             if (reload > 0) last = state
@@ -681,15 +707,15 @@ internal fun LyricsView(
                     val songLength = song.durationSec * 1000
                     if (abs(songLength - length) > 2000) {
                         result = find(wanted, songLength, videoId(song.url))
-                        if (!result?.hits.isNullOrEmpty()) found = withContext(Dispatchers.IO) { skipSegments(id) }
+                        if (!weak(result)) found = withContext(Dispatchers.IO) { skipSegments(id) }
                     }
                 }
             }
-            if (result?.hits.isNullOrEmpty()) result = find(wanted, length, id)
+            if (weak(result)) result = find(wanted, length, id)?.takeUnless { it.hits.isEmpty() } ?: result
             // ничего не нашлось — пробуем название и автора из источника скачивания
-            if (info != null && result?.hits.isNullOrEmpty()) {
+            if (info != null && weak(result)) {
                 val original = tags(source, uploader)
-                if (original != wanted) result = find(original, length, id) ?: result
+                if (original != wanted) result = find(original, length, id)?.takeUnless { it.hits.isEmpty() } ?: result
             }
             cuts = found
             if (result != null && result.hits.isNotEmpty()) withContext(Dispatchers.IO) { saveClipSync(syncFile, ClipSync(manual, found)) }
@@ -697,30 +723,32 @@ internal fun LyricsView(
                 state = result
                 if (result != null && result.hits.isNotEmpty()) withContext(Dispatchers.IO) { save(file, result) }
             }
+            // «не найдено» тоже помним до перезапуска: повторить можно кнопкой поиска
+            result?.let { LyricsMemory.found[file.path] = it }
+            } finally {
+                LyricsMemory.running.remove(file.path, done)
+                done.complete(Unit)
+            }
         }
         loading = false
     }
-    val sync = remember(title, artist, state?.hits?.firstOrNull()) { VoiceSync() }
+    val sync = remember(title, artist) { VoiceSync() }
     var shift by remember(sync) { mutableStateOf(0L) }
     fun choose(hit: LyricsHit) {
         val old = state ?: return
         val next = LyricsSet(listOf(hit) + old.hits.filter { it !== hit }, hit.artist.ifBlank { old.artist }, hit.title.ifBlank { old.title }, true)
         state = next
+        LyricsMemory.found[file.path] = next
         save(file, next)
         onTools(false)
     }
-    LaunchedEffect(sync) {
+    LaunchedEffect(sync, autoSync, youtubeVideo) {
         var smooth = -1.0
         while (true) {
             val real = songTime(position(), cuts) - manual
             val timed = state?.hits?.firstOrNull()?.takeIf { it.timed }
-            // уровень голоса 0 — пауза или движок его не отдаёт
-            if (timed != null && autoSync && youtubeVideo) {
-                sync.update(voice(), real, timed.lines)
-                shift = sync.shift
-            } else {
-                shift = 0L
-            }
+            // слушаем и пока текст ещё ищется; уровень 0 — пауза или движок его не отдаёт
+            shift = if (autoSync && youtubeVideo) sync.update(voice(), real, timed?.lines.orEmpty()) else 0L
             // позиция движка приходит ступеньками — сглаживаем; перемотка применяется сразу
             val target = (real - shift).toDouble()
             smooth = if (abs(target - smooth) > 500) target else smooth + (target - smooth) * 0.35
@@ -788,6 +816,12 @@ internal fun LyricsView(
             ) {
                 item(key = "credit") {
                     val source = best
+                    if (source != null && source.guess.isNotEmpty()) Text(
+                        tr(if (source.guess == "title") "Найдено только по названию" else "Найдено только по исполнителю — это может быть другая песня") +
+                            ": " + source.artist + " — " + source.title,
+                        Modifier.padding(horizontal = 12.dp), fontSize = 12.sp, textAlign = TextAlign.Center,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     if (source != null && source.song.isNotEmpty()) {
                         // в самом начале списка бегущий текст её прокручивает, но она всегда доступна сверху
                         val links = androidx.compose.ui.platform.LocalUriHandler.current

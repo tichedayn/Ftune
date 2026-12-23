@@ -3,6 +3,22 @@
 [Русская версия](GLOBALCHANGES_RU.md)
 
 
+## [1.0.14]
+
+- If no lyrics are found, search falls back to title only, then artist only
+- Fixed aligning the start of lyrics to vocals in YouTube videos; off by default
+- ZIP and JSON keep pins and date added
+- Lyrics search no longer restarts after collapsing the player
+- “prod. by” is removed from titles
+- Version marks (instrumental, remix…) are shown small and dimmed
+- “feat.” is shown small and dimmed
+- Queue: track covers, drag to reorder instead of arrows
+- The download counter is gray; red is for errors only
+- Redesigned language dialog
+- Downloads use the official track cover when one is found
+- Better title and artist detection: official YouTube audio uses the video description
+- Titles like “Artist- Title”, “Artist “Title””, “Title | Artist” are now parsed
+
 ## [1.0.13]
 
 - Lyrics search: queries containing «ё» are retried with «е»

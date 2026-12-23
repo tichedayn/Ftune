@@ -32,16 +32,17 @@ object LibraryExport {
 
     const val FORMAT_REVISION = 2
 
-    private class Row(val track: Track, val url: String?, val groups: List<String>) {
+    private class Row(val track: Track, val url: String?, val groups: List<String>, val pinned: Boolean) {
         val format: String = track.file.extension.lowercase()
         val size: Long = track.file.length()
     }
 
     private fun rows(tracks: List<Track>, store: LibraryStore): List<Row> {
         val g = store.groups()
+        val pins = store.pinned()
         // файл мог исчезнуть после того, как список треков был снят: такой трек пропускаем, а не обрываем весь экспорт
         return tracks.filter { it.file.isFile }.map { t ->
-            Row(t, store.sourceUrl(t.title), g.filterValues { t.title in it }.keys.toList())
+            Row(t, store.sourceUrl(t.title), g.filterValues { t.title in it }.keys.toList(), t.title in pins)
         }
     }
 
@@ -57,6 +58,9 @@ object LibraryExport {
             if (r.url != null) o.put("url", r.url)
             o.put("file", filePrefix + r.track.file.name)
             o.put("format", r.format)
+            // закреп и дата добавления (по ней работает «Сначала новые»)
+            if (r.pinned) o.put("pinned", true)
+            o.put("added", r.track.file.lastModified())
             // откуда взят трек, включая ссылку импорта
             sourceInfo(r.track.file)?.let { o.put("info", it) }
             o.put("sizeBytes", r.size)

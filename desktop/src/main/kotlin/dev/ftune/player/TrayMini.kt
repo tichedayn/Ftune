@@ -310,7 +310,7 @@ private fun TrayMiniContent(player: Player, onOpenApp: () -> Unit, onQuit: () ->
                     Cover(f, Modifier.size(50.dp), corner = 13.dp)
                 }
                 Spacer(Modifier.width(10.dp))
-                Crossfade(item?.title to item?.artist, animationSpec = tween(250), modifier = Modifier.weight(1f), label = "title") { (t, a) ->
+                Crossfade(item?.let { shownTitle(it.title, it.artist.orEmpty()) } to item?.artist, animationSpec = tween(250), modifier = Modifier.weight(1f), label = "title") { (t, a) ->
                     Column {
                         Text(
                             t ?: tr("Ничего не играет"),

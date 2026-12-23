@@ -221,6 +221,12 @@ object LibraryImport {
                 }
                 if (decision != null) restoreArtist(dir, base, o.optString("artist"))
                 o.optJSONObject("info")?.let { restoreInfo(dir, base, it) }
+                if (o.optBoolean("pinned")) store.setPinned(listOf(base), true)
+                // дату меняем только у добавленных этим импортом: уже имевшиеся треки не трогаем
+                val added = o.optLong("added")
+                if (decision?.isNew == true && added > 0) {
+                    AUDIO_EXT.map { File(dir, "$base.$it") }.firstOrNull { it.isFile }?.setLastModified(added)
+                }
                 val gs = o.optJSONArray("playlists") ?: o.optJSONArray("groups")
                 if (gs != null) {
                     for (k in 0 until gs.length()) {

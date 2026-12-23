@@ -77,7 +77,12 @@ internal fun ScreenHeader(s: ScreenState) {
                 Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
                     // значок-счётчик рисуется вне clip, чтобы круг его не обрезал
                     BadgedBox(badge = {
-                        if (liveCount > 1) Badge(Modifier.offset(x = (-2).dp, y = 2.dp)) { Text("$liveCount", fontSize = 9.sp) }
+                        // обычный счётчик серый: красный только у ошибок
+                        if (liveCount > 1) Badge(
+                            Modifier.offset(x = (-2).dp, y = 2.dp),
+                            containerColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            contentColor = MaterialTheme.colorScheme.surface
+                        ) { Text("$liveCount", fontSize = 9.sp) }
                         else if (failedCount > 0) Badge(Modifier.offset(x = (-2).dp, y = 2.dp), containerColor = errColor) { Text("$failedCount", fontSize = 9.sp) }
                     }) {
                         Box(
