@@ -6,9 +6,8 @@
 
 Музыкальный плеер для компьютера и Android: поиск, скачивание, организация и перенос собственной музыкальной коллекции.
 
-[Сайт](https://tichedayn.github.io/Ftune/) · [Последний релиз](../../releases/latest) · [Telegram](https://t.me/fftune)
-
-[![Telegram](https://img.shields.io/badge/Telegram-канал-26A5E4?logo=telegram&logoColor=white)](https://t.me/napisalgovna)
+[Сайт](https://tichedayn.github.io/Ftune/) · [Последний релиз](../../releases/latest)
+[![Telegram](https://img.shields.io/badge/Telegram-канал-26A5E4?logo=telegram&logoColor=white)](https://t.me/fftune)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 
 [**English**](README.md) | [Русский](README_RU.md)
