@@ -427,22 +427,21 @@ private fun rank(all: List<LyricsHit>, length: Long, loose: Boolean, meta: Track
     // длинный обычный текст от другой песни не должен отсеивать синхронные
     val full = fit.filter { !it.timed && it.score >= GOOD_MATCH }.maxOfOrNull(::size) ?: 0
     val agreed = fit.associateWith { support(it, fit) }
-    // синхронный текст подходящего трека всегда выше обычного; у копий запроса (echo) оценка не бывает высокой
+    // группы: подходящий синхронный (по словам и по строкам вместе), уверенный обычный, всё остальное
     fun tier(h: LyricsHit) = when {
-        h.timed && h.score >= GOOD_MATCH && (h.echo || h.diff <= 2000) -> 0
-        h.timed && h.score >= 50 && (h.echo || h.diff <= 5000) -> 1
-        h.score >= GOOD_MATCH -> 2
-        else -> 3
+        h.timed && h.score >= 50 && (h.echo || h.diff <= 5000) -> 0
+        h.score >= GOOD_MATCH -> 1
+        else -> 2
     }
-    // сначала отсеиваем обрезанные и сомнительные; затем применяем выбранный приоритет типа синхронизации
+    // внутри группы решает процент совпадения; тип синхронизации — только при равном проценте
     return fit.sortedWith(
         compareBy<LyricsHit> { if (it.timed && size(it) < full * 0.5) 1 else 0 }
             .thenBy { tier(it) }
+            .thenByDescending { it.score }
             .thenByDescending { if (preferWordSynced) it.level else 0 }
-            .thenBy { if (preferWordSynced) 0 else PRIORITY.indexOf(it.source) }
-            .thenByDescending { it.score / 5 }
             .thenByDescending { agreed[it] }
             .thenBy { it.diff }
+            .thenBy { PRIORITY.indexOf(it.source) }
             .thenByDescending { it.lines.size }
     ).distinctBy { it.source to it.lines.map { l -> l.time to l.text } }.take(12)
 }
@@ -463,12 +462,12 @@ private fun save(file: File, f: LyricsSet) = runCatching {
             .put("album", h.album).put("score", h.score).put("guess", h.guess))
     }
     file.parentFile?.mkdirs()
-    file.writeText(JSONObject().put("artist", f.artist).put("title", f.title).put("verified", f.verified).put("v", 4).put("hits", hits).toString())
+    file.writeText(JSONObject().put("artist", f.artist).put("title", f.title).put("verified", f.verified).put("v", 5).put("hits", hits).toString())
 }
 
 private fun load(file: File): LyricsSet? = runCatching {
     val o = JSONObject(file.readText())
-    require(o.optInt("v") == 4) // старый кеш выбран по прежним правилам — ищем заново
+    require(o.optInt("v") == 5) // старый кеш выбран по прежним правилам — ищем заново
     val hits = o.getJSONArray("hits").objects().map { h ->
         val rows = h.getJSONArray("lines")
         val lines = (0 until rows.length()).map { i ->
