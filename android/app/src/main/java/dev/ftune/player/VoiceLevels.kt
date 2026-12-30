@@ -16,16 +16,17 @@ import kotlin.math.sqrt
 
 private const val STEP_MS = 30
 
-/** Уровень голосовых частот трека по позиции (мс). Считается один раз в фоне, пока открыт текст. */
+/** Вступления вокала всего трека. Считается один раз в фоне, пока открыт текст. */
 @Composable
-internal fun rememberVoice(file: File?): (Long) -> Float {
-    var levels by remember(file) { mutableStateOf(FloatArray(0)) }
+internal fun rememberVocals(file: File?): VocalAligner {
+    var vocals by remember(file) { mutableStateOf(VocalAligner()) }
     LaunchedEffect(file) {
-        if (file != null) levels = withContext(Dispatchers.Default) {
-            runCatching { decodeVoice(file) { isActive } }.getOrDefault(FloatArray(0))
+        if (file != null) vocals = withContext(Dispatchers.Default) {
+            val levels = runCatching { decodeVoice(file) { isActive } }.getOrDefault(FloatArray(0))
+            scanVocals { levels.getOrElse((it / STEP_MS).toInt()) { 0f } }
         }
     }
-    return { position -> levels.getOrElse((position / STEP_MS).toInt()) { 0f } }
+    return vocals
 }
 
 private fun decodeVoice(file: File, active: () -> Boolean): FloatArray {

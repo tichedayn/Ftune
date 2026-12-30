@@ -2,6 +2,7 @@ package dev.ftune.player
 
 internal fun langEnglishPart6(): Map<String, String> = mapOf(
     "О треке" to "Track info",
+    "Доступно обновление" to "Update available",
     "Название в источнике" to "Source title",
     "Автор в источнике" to "Source author",
     "Ссылка" to "Link",

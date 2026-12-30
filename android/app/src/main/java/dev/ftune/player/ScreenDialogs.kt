@@ -133,6 +133,7 @@ internal fun ScreenDialogs(s: ScreenState) {
                         if (err != null) {
                             android.widget.Toast.makeText(ctx, err, android.widget.Toast.LENGTH_LONG).show()
                         } else {
+                            moveLyrics(java.io.File(ctx.filesDir, "lyrics4"), t.artist, t.title, artist.trim(), sanitizeTrackName(title))
                             refreshLibrary()
                             editTarget = null
                             android.widget.Toast.makeText(ctx, tr("Изменения сохранены"), android.widget.Toast.LENGTH_SHORT).show()

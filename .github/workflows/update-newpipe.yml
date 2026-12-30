@@ -1,0 +1,77 @@
+name: Update NewPipeExtractor
+
+on:
+  schedule:
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+env:
+  FILES: android/app/build.gradle.kts desktop/build.gradle.kts
+
+jobs:
+  find:
+    runs-on: ubuntu-latest
+    outputs:
+      new: ${{ steps.v.outputs.new }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          new=$(gh api repos/TeamNewPipe/NewPipeExtractor/releases/latest --jq .tag_name)
+          sed -i -E "s#(NewPipeExtractor:)v[0-9.]+#\1$new#" $FILES
+          git diff --quiet || echo "new=$new" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: find
+    if: needs.find.outputs.new != ''
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+            dir: android
+            task: testDebugUnitTest assembleDebug
+          - os: windows-latest
+            dir: desktop
+            task: test
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Set version
+        shell: bash
+        run: sed -i -E "s#(NewPipeExtractor:)v[0-9.]+#\1${{ needs.find.outputs.new }}#" $FILES
+      - name: Build
+        shell: bash
+        working-directory: ${{ matrix.dir }}
+        run: bash ./gradlew ${{ matrix.task }} --no-daemon
+
+  pull-request:
+    needs: [find, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          NEW: ${{ needs.find.outputs.new }}
+        run: |
+          branch="deps/newpipe-$NEW"
+          # PR для этой версии уже создавали
+          if git ls-remote --exit-code --heads origin "$branch"; then exit 0; fi
+          sed -i -E "s#(NewPipeExtractor:)v[0-9.]+#\1$NEW#" $FILES
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git commit -am "NewPipeExtractor $NEW"
+          git push origin "$branch"
+          gh pr create --head "$branch" --title "NewPipeExtractor $NEW" \
+            --body "Сборка и тесты Android и ПК прошли. Перед слиянием проверьте поиск и скачивание."

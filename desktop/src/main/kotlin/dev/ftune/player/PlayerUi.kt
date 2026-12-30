@@ -543,7 +543,7 @@ fun FullPlayer(
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp)) {
             val big = minOf(maxWidth, maxHeight)
             val up by animateFloatAsState(if (lyricsOpen) 1f else 0f, tween(380, easing = androidx.compose.animation.core.FastOutSlowInEasing))
-            if (lyricsOpen || up > 0f) LyricsView(track?.title, track?.artist, { player.duration }, { player.currentPosition }, { player.seekTo(it) }, { player.voice }, Modifier.fillMaxSize().padding(top = 56.dp).graphicsLayer { alpha = up }, track?.file, lyricsTools, { lyricsTools = it }, beat = { pulse.floatValue * Pulse.strength })
+            if (lyricsOpen || up > 0f) LyricsView(track?.title, track?.artist, { player.duration }, { player.currentPosition }, { player.seekTo(it) }, Modifier.fillMaxSize().padding(top = 56.dp).graphicsLayer { alpha = up }, track?.file, lyricsTools, { lyricsTools = it }, beat = { pulse.floatValue * Pulse.strength })
             // обложка подпрыгивает в бит, если включено в настройках (значение читается при рисовании)
             Box(Modifier.align(Alignment.TopCenter)
                 .offset(y = androidx.compose.ui.unit.lerp((maxHeight - big) / 2, 0.dp, up))

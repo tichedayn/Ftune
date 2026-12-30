@@ -95,6 +95,7 @@ internal fun ScreenEffects(s: ScreenState) {
             if (snap.groups != groups) groups = snap.groups
             if (snap.covers != groupCovers) groupCovers = snap.covers
             if (snap.history != history) history = snap.history
+            pinned = store.pinned()
         }
 
         // Чиним длительность у скачанных HLS-треков (в заголовке там ~10 с); уже проверенные файлы пропускаются

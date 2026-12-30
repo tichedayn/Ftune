@@ -3,8 +3,23 @@
 [Русская версия](GLOBALCHANGES_RU.md)
 
 
+## [1.0.15]
+
+- SoundCloud search and download next to YouTube
+- Fixed seeking in tracks joined from segments (SoundCloud): m4a files are rewritten without re-encoding
+- Lyrics are searched and cached as soon as a track starts
+- The main lyrics services are queried at the same time
+- Synced lyrics of a matching track come before plain ones; a manually chosen version is no longer overwritten
+- Vocal alignment needs several matching phrases and survives seeking
+- Tapping a line seeks slightly before its timestamp
+- Pins, saved lyrics and the offset survive renaming
+- Clearing the lyrics cache also clears it from memory
+- A notice about a new version at startup
+- Desktop: the tray mini player uses the window theme
+
 ## [1.0.14]
 
+- Fixed lyrics timing on the first play of a track and vocal alignment when lyrics are opened later
 - If no lyrics are found, search falls back to title only, then artist only
 - Fixed aligning the start of lyrics to vocals in YouTube videos; off by default
 - ZIP and JSON keep pins and date added

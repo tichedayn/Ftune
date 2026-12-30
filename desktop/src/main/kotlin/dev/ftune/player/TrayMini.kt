@@ -79,6 +79,13 @@ import java.awt.event.WindowAdapter
 import java.awt.event.WindowEvent
 import java.io.File
 
+/** Что сейчас показывает основное окно: трей берёт тему отсюда, а не выбирает свою. */
+object WindowTheme {
+    var theme by mutableStateOf<AppTheme?>(null)
+    var shapes by mutableStateOf<AppTheme?>(null)
+    var dark by mutableStateOf<Boolean?>(null)
+}
+
 /** Состояние и действия основного окна, нужные мини-плееру (чтобы перемешивание, повтор и громкость были общими). */
 object TrayControls {
     var shuffle by mutableStateOf(false)
@@ -151,13 +158,12 @@ fun TrayMiniPlayer(
             }
         }
 
-        // тема читается при каждом показе: настройки сохраняются в store сразу при изменении
+        // та же тема, что и в окне (в том числе динамическая); до первой отрисовки окна — из настроек
         val systemDark = isSystemInDarkTheme()
-        val dark = remember(visible) { store.dark ?: systemDark }
-        val baseTheme = remember(visible) { AppTheme.byId(store.theme).let { if (it == AppTheme.DYNAMIC) AppTheme.CLASSIC else it } }
-        val dynamic = remember(visible) { store.dynamicThemes }
-        val pick = rememberDynamicTheme(dynamic && visible)
-        val shownTheme = if (dynamic) pick else baseTheme
+        val saved = remember(visible) { AppTheme.byId(store.theme).let { if (it == AppTheme.DYNAMIC) AppTheme.CLASSIC else it } }
+        val dark = WindowTheme.dark ?: store.dark ?: systemDark
+        val shownTheme = WindowTheme.theme ?: saved
+        val baseTheme = WindowTheme.shapes ?: saved
         AppMaterialTheme(colorScheme = appColorScheme(shownTheme, dark), shapes = appShapes(baseTheme)) {
             val origin = TransformOrigin(0.8f, 1f)
             // Появление — зеркало закрытия: те же длительности, масштаб, сдвиг и точка привязки

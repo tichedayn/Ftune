@@ -23,6 +23,7 @@ data class Found(
 enum class SearchKind(private val key: String, val filter: String, val selectable: Boolean = true) {
     MUSIC("Музыка", YoutubeSearchQueryHandlerFactory.MUSIC_SONGS),
     VIDEOS("Видео", YoutubeSearchQueryHandlerFactory.VIDEOS),
+    SOUNDCLOUD("SoundCloud", "tracks"),
     MUSIC_FALLBACK("Музыка", YoutubeSearchQueryHandlerFactory.VIDEOS, selectable = false),
     /** Клипы из YouTube Music: пробуем, когда среди «песен» ничего нет. Тоже служебное значение. */
     MUSIC_VIDEOS("Музыка", YoutubeSearchQueryHandlerFactory.MUSIC_VIDEOS, selectable = false);
@@ -92,7 +93,7 @@ private fun StreamInfoItem.toFound() = Found(
  * Прямые трансляции (duration <= 0) отбрасываются: скачать их всё равно нельзя.
  */
 private fun fetchPage(query: String, kind: SearchKind, page: Page?): SearchPage {
-    val service = ServiceList.YouTube
+    val service = if (kind == SearchKind.SOUNDCLOUD) ServiceList.SoundCloud else ServiceList.YouTube
     val handler = service.searchQHFactory.fromQuery(query, listOf(kind.filter), "")
     var suggestion = ""
     var itemErrors = false

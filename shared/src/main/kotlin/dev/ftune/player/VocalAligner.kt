@@ -2,44 +2,42 @@ package dev.ftune.player
 
 import kotlin.math.abs
 
-/** Насколько вокал может начаться раньше и позже первой строки, чтобы считаться её началом. */
-private const val EARLY_MS = 2500L
+/** В каких пределах ищется сдвиг: раньше текста и позже него. */
+private const val EARLY_MS = 3000L
 private const val LATE_MS = 20_000L
 
+/** Насколько вступление голоса может разойтись с началом фразы, чтобы считаться совпадением. */
+private const val NEAR_MS = 300L
+
 /**
- * Подгонка текста под вокал ролика. Вступления голоса запоминаются с начала трека, даже пока текст
- * ещё ищется. Первое подходящее вступление жёстко привязывает к себе первую строку; дальше сдвиг
- * уточняется только после четырёх устойчивых совпадений с началом фраз.
+ * Подгонка текста под вокал ролика. Сдвиг не берётся по одному вступлению (это мог быть удар или
+ * выкрик): он должен объяснять начала не меньше четырёх фраз и заметно лучше любого другого.
+ * Если уверенности нет, текст остаётся как есть.
  */
 class VocalAligner {
-    private val onsets = mutableListOf<Long>()
-    private var startedAt = -1L
-    private var heardTo = -1L
+    private val onsets = java.util.TreeSet<Long>()
+    private var from = Long.MAX_VALUE
+    private var to = -1L
+    private var last = -1L
     private var quietSince = -1L
     private var rise = -1L
 
     /** [level] — огибающая голоса 0..1, [position] — время песни. */
     fun listen(level: Float, position: Long) {
-        // первый вызов или вернулись раньше места, с которого слушали
-        if (startedAt < 0 || position < startedAt - 500) {
-            onsets.clear()
-            startedAt = position
-            heardTo = position
+        // перемотка: незаконченное вступление бросаем, но уже услышанные не забываем
+        if (last < 0 || position < last || position - last > 1000) {
             quietSince = -1L
             rise = -1L
         }
-        // уже прослушанное или прыжок вперёд: пропуск в записи вступлений не учитываем
-        if (position < heardTo || position - heardTo > 1000) {
-            quietSince = -1L
-            rise = -1L
-            return
-        }
-        heardTo = position
+        last = position
+        from = minOf(from, position)
+        to = maxOf(to, position)
         if (rise >= 0) {
             // голос должен продержаться: одиночный удар затухает раньше
             if (level < 0.25f) rise = -1L
             else if (position - rise >= 300) {
-                onsets.add(rise)
+                // повторное прослушивание не должно добавлять то же вступление второй раз
+                if (distance(rise) > 500) onsets.add(rise)
                 rise = -1L
             }
         }
@@ -51,25 +49,32 @@ class VocalAligner {
         }
     }
 
+    /** Ближайшее вступление минус [time]; null — вступлений нет. */
+    private fun gap(time: Long): Long? =
+        listOfNotNull(onsets.floor(time), onsets.ceiling(time)).map { it - time }.minByOrNull { abs(it) }
+
+    private fun distance(time: Long) = gap(time)?.let { abs(it) } ?: Long.MAX_VALUE
+
     /** Сдвиг в мс: «+» — вокал позже текста. [lines] — время и текст строк. */
     fun shift(lines: List<Pair<Long, String>>): Long {
         fun sung(text: String) = text != "♪"
-        val first = lines.firstOrNull { sung(it.second) }?.first ?: return 0
-        // начало не слышали (плеер открыли посреди песни) — привязывать не к чему
-        if (startedAt < 0 || startedAt > maxOf(first - EARLY_MS, 1500L)) return 0
-        val index = onsets.indexOfFirst { it >= first - EARLY_MS && it <= first + LATE_MS }
-        if (index < 0) return 0
-        val anchor = onsets[index] - first
-        // только начала фраз: перед строкой пауза в тексте или долгая предыдущая строка
+        // только начала фраз: первая строка, после паузы в тексте или после долгой предыдущей строки
         val starts = lines.filterIndexed { i, l ->
-            l.first > first && sung(l.second) && (!sung(lines[i - 1].second) || l.first - lines[i - 1].first >= 3500)
+            sung(l.second) && (i == 0 || !sung(lines[i - 1].second) || l.first - lines[i - 1].first >= 3500)
         }.map { it.first }
-        val gaps = onsets.drop(index + 1).mapNotNull { onset ->
-            starts.map { onset - anchor - it }.minByOrNull { abs(it) }?.takeIf { abs(it) <= 2500 }
-        }.takeLast(12)
-        if (gaps.size < 4) return anchor
-        val median = gaps.sorted()[gaps.size / 2]
-        val steady = gaps.count { abs(it - median) <= 300 } >= gaps.size * 0.7
-        return if (steady && abs(median) > 300) anchor + median else anchor
+        if (starts.size < 4 || onsets.size < 4) return 0
+        val offsets = (-EARLY_MS..LATE_MS step 100).toList()
+        val hits = offsets.map { offset -> starts.count { distance(it + offset) <= NEAR_MS } }
+        val best = hits.maxOrNull() ?: return 0
+        // из равных берём самый близкий к нулю
+        val offset = offsets.filterIndexed { i, _ -> hits[i] == best }.minByOrNull { abs(it) } ?: return 0
+        val heard = starts.count { it + offset in from..to }
+        if (best < 4 || best * 2 < heard) return 0
+        // ровный ритм даёт несколько одинаково хороших сдвигов — тогда не угадываем
+        val rival = offsets.indices.filter { abs(offsets[it] - offset) > 1000 }.maxOfOrNull { hits[it] } ?: 0
+        if (best - rival < 2) return 0
+        val gaps = starts.mapNotNull { gap(it + offset) }.filter { abs(it) <= NEAR_MS }.sorted()
+        val result = offset + gaps[gaps.size / 2]
+        return if (abs(result) > 300) result else 0
     }
 }

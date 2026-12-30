@@ -94,6 +94,7 @@ internal fun ScreenDialogs(s: ScreenState) {
                         if (err != null) {
                             Toaster.show(err)
                         } else {
+                            moveLyrics(java.io.File(System.getProperty("user.home"), ".ftune/lyrics4"), t.artist, t.title, artist.trim(), sanitizeTrackName(title))
                             refreshLibrary()
                             editTarget = null
                             Toaster.show(tr("Изменения сохранены"))

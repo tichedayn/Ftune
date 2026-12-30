@@ -23,7 +23,8 @@ object Mp4Duration {
         val key = file.absolutePath
         if (checked[key] == stampOf(file)) return false
         val fixed = try {
-            doRepair(file)
+            // склеенный из кусков файл переписываем целиком; если не вышло — чиним хотя бы длительность
+            Mp4Defrag.defragment(file) || doRepair(file)
         } catch (_: Throwable) {
             false
         }

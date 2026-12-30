@@ -77,6 +77,27 @@ class JfxEngine : AudioEngine {
      * Поэтому по событиям PLAYING / PAUSED состояние сверяется с желаемым и при расхождении исправляется.
      */
     @Volatile private var want = false
+    /** Замер задержки старта (для журнала): когда нажали, когда пошли часы, когда появился звук. */
+    @Volatile private var askedAt = 0L
+    private var startNote = ""
+    private var clockSeen = false
+    private var soundSeen = false
+
+    private fun mark(what: String, mediaMs: Long) {
+        if (askedAt == 0L) return
+        startNote += " $what=${(System.nanoTime() - askedAt) / 1_000_000}ms(at $mediaMs)"
+        if (clockSeen && soundSeen) {
+            AppLog.error("PlayStart", Throwable(startNote))
+            askedAt = 0L
+        }
+    }
+
+    private fun measureStart() {
+        startNote = curFile?.extension.orEmpty()
+        clockSeen = false
+        soundSeen = false
+        askedAt = System.nanoTime()
+    }
     /**
      * Позиция, на которой поставили на паузу (мс), пока «играть» её не подтвердило; -1 — нет.
      * У JavaFX при частых «пауза / играть» часы медиа уходят вперёд (звук догоняет, а позиция прыгает),
@@ -159,6 +180,7 @@ class JfxEngine : AudioEngine {
                     var mid = 0f
                     for (i in 7..minOf(79, mags.size - 1)) { val a = amp(mags[i]); mid += a * a }
                     ringPut((timestamp * 1000.0).toLong(), v, kotlin.math.sqrt(mid))
+                    if (!soundSeen && mags.any { it > -50f }) { soundSeen = true; mark("sound", (timestamp * 1000.0).toLong()) }
                 }
             }
         } catch (loggedError: Throwable) { AppLog.error("Caught exception in JfxEngine.attachSpectrum #2", loggedError) }
@@ -216,6 +238,7 @@ class JfxEngine : AudioEngine {
         outFile = curFile
         curFile = file
         want = autoPlay
+        if (autoPlay) measureStart() else askedAt = 0L
         anchor = -1L
         pos = 0L
         len = -1L
@@ -247,6 +270,7 @@ class JfxEngine : AudioEngine {
                 if (mp === p && t != null) {
                     pos = t.toMillis().toLong()
                     posAtNs = System.nanoTime()
+                    if (!clockSeen && playing && pos > 0) { clockSeen = true; mark("clock", pos) }
                 }
             })
             attachSpectrum(p)
@@ -260,6 +284,7 @@ class JfxEngine : AudioEngine {
                     posAtNs = System.nanoTime()
                     playing = true
                     p.volume = vol()
+                    mark("playing", pos)
                     listener?.onPlaying(this@JfxEngine)
                 }
             }
@@ -368,6 +393,7 @@ class JfxEngine : AudioEngine {
         want = true
         JfxRuntime.run {
             val p = mp ?: return@run
+            measureStart()
             restoreAnchor(p)
             p.play()
         }

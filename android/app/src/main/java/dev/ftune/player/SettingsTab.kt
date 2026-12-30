@@ -299,12 +299,13 @@ fun SettingsTab(
                 SettingsGroup(tr("Сброс")) {
                     val lyricsContext = androidx.compose.ui.platform.LocalContext.current
                     val lyricsDir = java.io.File(lyricsContext.filesDir, "lyrics4")
-                    var lyricsCount by remember { mutableStateOf(lyricsDir.listFiles()?.count { it.isFile && (it.extension == "json" || it.name.endsWith(".json.sync")) } ?: 0) }
+                    var lyricsCount by remember { mutableStateOf(lyricsDir.listFiles()?.count { it.isFile && it.extension == "json" } ?: 0) }
                     ListItem(leadingContent = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.CleaningServices, null) }, 
                         headlineContent = { Text(tr("Очистить кеш текстов")) },
                         supportingContent = { Text(tr("Сохранено треков: {0}", lyricsCount)) },
                         modifier = Modifier.clickable(enabled = lyricsCount > 0) {
                             lyricsDir.deleteRecursively()
+                        clearLyricsMemory()
                             lyricsCount = 0
                         }
                     )

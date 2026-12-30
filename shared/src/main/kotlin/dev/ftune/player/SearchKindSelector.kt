@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.FilterChip
@@ -37,7 +38,11 @@ fun SearchKindSelector(
                 label = { Text(kind.label) },
                 leadingIcon = {
                     Icon(
-                        if (kind == SearchKind.VIDEOS) Icons.Rounded.Videocam else Icons.Rounded.MusicNote,
+                        when (kind) {
+                            SearchKind.VIDEOS -> Icons.Rounded.Videocam
+                            SearchKind.SOUNDCLOUD -> Icons.Rounded.Cloud
+                            else -> Icons.Rounded.MusicNote
+                        },
                         null, Modifier.size(FilterChipDefaults.IconSize)
                     )
                 }

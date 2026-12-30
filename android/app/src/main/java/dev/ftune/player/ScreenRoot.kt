@@ -51,6 +51,9 @@ internal fun ScreenRoot(s: ScreenState) {
                     )
                 }
 
+                UpdateBanner()
+                if (current != null) PrefetchLyrics(player, current.title, current.artist, current.file)
+
                 ScreenBottomNavigation(
                     tab = tab,
                     searchSheet = searchSheet,

@@ -147,6 +147,9 @@ internal fun ScreenRoot(s: ScreenState) {
             }
             }
             }
+            UpdateBanner()
+            ListenVocals(player, current?.file, isPlaying)
+            if (current != null) PrefetchLyrics(player, current.title, current.artist, current.file)
             if (current != null) {
                 MiniPlayer(
                     player, current, isPlaying,

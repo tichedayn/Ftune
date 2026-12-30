@@ -341,6 +341,11 @@ fun App(
     val dynamicTheme = dynamicOn
     val dynamicPick = rememberDynamicTheme(dynamicTheme)
     val shownTheme = if (dynamicTheme) dynamicPick else appTheme
+    androidx.compose.runtime.SideEffect {
+        WindowTheme.theme = shownTheme
+        WindowTheme.shapes = appTheme
+        WindowTheme.dark = dark
+    }
     AppMaterialTheme(
         colorScheme = animatedScheme(appColorScheme(shownTheme, dark), if (dynamicTheme) DYNAMIC_FADE_MS else 350),
         shapes = appShapes(appTheme)

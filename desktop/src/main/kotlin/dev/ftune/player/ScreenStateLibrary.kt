@@ -38,6 +38,7 @@ internal abstract class ScreenStateLibrary(
         groups = store.groups()
         groupCovers = store.groupCovers()
         history = store.history()
+        pinned = store.pinned()
     }
 
     // Добавление своих файлов (один или несколько); внутри открытого плейлиста — сразу в него

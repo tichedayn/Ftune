@@ -29,6 +29,7 @@ internal abstract class ScreenStateLibrary(
         groups = store.groups()
         groupCovers = store.groupCovers()
         history = store.history()
+        pinned = store.pinned()
     }
 
     val addOwnTracks: () -> Unit = { addOwnLauncher.launch(arrayOf("audio/*", "application/ogg")) }

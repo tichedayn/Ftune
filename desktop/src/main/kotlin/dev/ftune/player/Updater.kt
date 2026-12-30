@@ -348,3 +348,29 @@ fun UpdateRow() {
         }
     )
 }
+
+/** Небольшое уведомление о новой версии: проверка при запуске, можно закрыть. */
+@Composable
+internal fun UpdateBanner() {
+    LaunchedEffect(Unit) { Updater.autoCheck() }
+    var closed by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    if (!Updater.hasUpdate || closed) return
+    androidx.compose.material3.Surface(
+        modifier = androidx.compose.ui.Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+        color = androidx.compose.material3.MaterialTheme.colorScheme.secondaryContainer
+    ) {
+        Row(
+            androidx.compose.ui.Modifier.padding(start = 14.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+        ) {
+            Text(if (Updater.busy) Updater.status else tr("Доступно обновление"), fontSize = 13.sp, maxLines = 1)
+            androidx.compose.material3.TextButton(onClick = { Updater.onClick() }, enabled = !Updater.busy) {
+                Text(tr("Установить"), fontSize = 13.sp)
+            }
+            androidx.compose.material3.IconButton(onClick = { closed = true }) {
+                androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Close, tr("Закрыть"))
+            }
+        }
+    }
+}

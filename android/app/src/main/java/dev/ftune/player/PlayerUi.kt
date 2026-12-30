@@ -349,7 +349,7 @@ fun FullPlayer(
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val big = minOf(maxWidth * 0.85f, maxHeight)
             val up by animateFloatAsState(if (lyricsOpen) 1f else 0f, tween(380, easing = androidx.compose.animation.core.FastOutSlowInEasing))
-            if (lyricsOpen || up > 0f) LyricsView(track?.title, track?.artist, { player.duration }, { player.currentPosition }, { player.seekTo(it) }, rememberVoice(track?.file).let { v -> { v(player.currentPosition) } }, Modifier.fillMaxSize().padding(top = 56.dp).graphicsLayer { alpha = up }, track?.file, lyricsTools, { lyricsTools = it })
+            if (lyricsOpen || up > 0f) LyricsView(track?.title, track?.artist, { player.duration }, { player.currentPosition }, { player.seekTo(it) }, rememberVocals(track?.file), Modifier.fillMaxSize().padding(top = 56.dp).graphicsLayer { alpha = up }, track?.file, lyricsTools, { lyricsTools = it })
             Cover(
                 track?.cover,
                 Modifier.align(Alignment.TopCenter)
