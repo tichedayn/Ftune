@@ -48,6 +48,7 @@ fun HomeTab(
     isPlaying: Boolean = false,
     onCreatePlaylist: (String) -> Unit,
     onRenamePlaylist: (String) -> Unit,
+    onChangeCover: (String) -> Unit,
     onDeletePlaylist: (String) -> Unit
 ) {
     var createDialog by remember { mutableStateOf(false) }
@@ -108,6 +109,7 @@ fun HomeTab(
                         onOpen = { onOpenPlaylist(name) },
                         onRename = { onRenamePlaylist(name) },
                         onDelete = { onDeletePlaylist(name) },
+                        onChangeCover = { onChangeCover(name) },
                         playing = hasCurrent && playingFrom == name && isPlaying,
                         onPlay = { onPlayPlaylist(name) }
                     )
@@ -333,6 +335,7 @@ private fun PlaylistCard(
     onOpen: () -> Unit,
     onRename: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null,
+    onChangeCover: (() -> Unit)? = null,
     playing: Boolean,
     onPlay: () -> Unit
 ) {
@@ -362,6 +365,7 @@ private fun PlaylistCard(
                 Box(Modifier.align(Alignment.TopStart)) {
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         DropdownMenuItem(leadingIcon = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Edit, null) }, text = { Text(tr("Переименовать")) }, onClick = { menu = false; onRename() })
+                        if (onChangeCover != null) DropdownMenuItem(leadingIcon = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Image, null) }, text = { Text(tr("Сменить обложку…")) }, onClick = { menu = false; onChangeCover() })
                         DropdownMenuItem(leadingIcon = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Delete, null) }, text = { Text(tr("Удалить плейлист")) }, onClick = { menu = false; onDelete() })
                     }
                 }

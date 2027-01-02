@@ -10,20 +10,15 @@ data class Track(val file: File, val title: String, val artist: String, val cove
 val AUDIO_EXT = setOf("m4a", "webm", "opus", "ogg", "oga", "mp3", "flac", "wav", "aac")
 
 fun loadTracks(dir: File): List<Track> {
+    migrateLibrary(dir, AUDIO_EXT)
     val pending = PendingDelete.paths()
     return (dir.listFiles() ?: emptyArray())
         .filter { it.extension.lowercase() in AUDIO_EXT && it.absolutePath !in pending }
         .sortedBy { it.name.lowercase() }
         .map { f ->
             val base = f.nameWithoutExtension
-            val cover = File(dir, "$base.jpg").takeIf { it.exists() }
-            val txt = File(dir, "$base.txt").takeIf { it.exists() }
-            val artist = try {
-                txt?.readText()?.trim() ?: ""
-            } catch (e: Exception) {
-                ""
-            }
-            Track(f, base, artist, cover, (cover?.lastModified() ?: 0L) + (txt?.lastModified() ?: 0L))
+            val cover = coverFile(dir, base).takeIf { it.exists() }
+            Track(f, base, readArtist(dir, base), cover, (cover?.lastModified() ?: 0L) + infoFile(dir, base).lastModified())
         }
 }
 

@@ -6,6 +6,10 @@
 
 package dev.ftune.player
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.SharedTransitionLayout
@@ -59,6 +63,16 @@ internal fun ColumnScope.ScreenHomeTab(s: ScreenState) {
                             hasCurrent = currentId != null,
                             isPlaying = isPlaying,
                             onRenamePlaylist = { g -> activeGroup = g; renameText = g; renameGroupDialog = true },
+                            onChangeCover = { g ->
+                                val picked = pickOpenFile(tr("Выберите картинку для обложки плейлиста"))
+                                if (picked != null) scope.launch {
+                                    val err = withContext(Dispatchers.IO) {
+                                        try { store.setGroupCover(g, picked); null } catch (e: Exception) { e.message ?: e.toString() }
+                                    }
+                                    groupCovers = store.groupCovers()
+                                    Toaster.show(err ?: tr("Обложка плейлиста изменена"))
+                                }
+                            },
                             onDeletePlaylist = { g -> activeGroup = g; deleteGroupDialog = true },
                             onCreatePlaylist = { name ->
                                 store.addToGroup(name, emptyList())

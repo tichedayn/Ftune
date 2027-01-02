@@ -105,14 +105,14 @@ fun importAudioUris(ctx: Context, uris: List<Uri>, dir: File): AddResult {
                     ?.trim().orEmpty()
                 tagTitle = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)
                 tagArtist = artist
-                if (artist.isNotEmpty()) File(dir, "$base.txt").writeText(artist)
+                if (artist.isNotEmpty()) writeArtist(dir, base, artist)
                 val art = mmr.embeddedPicture
                 if (art != null && art.isNotEmpty()) {
                     // убеждаемся, что это картинка, которую можно показать
                     val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
                     android.graphics.BitmapFactory.decodeByteArray(art, 0, art.size, bounds)
                     if (bounds.outWidth > 0) {
-                        File(dir, "$base.jpg").writeBytes(art)
+                        coverFile(dir, base).writeBytes(art)
                         covers++
                     }
                 }
@@ -131,7 +131,7 @@ fun importAudioUris(ctx: Context, uris: List<Uri>, dir: File): AddResult {
             // чистое название (из тега или имени файла) и исполнитель, если в тегах его нет
             val parsed = cleanImportName(name.substringBeforeLast('.'), tagTitle, tagArtist)
             base = renameImported(dir, base, ext, parsed.title, AUDIO_EXT)
-            if (parsed.artist.isNotBlank()) runCatching { File(dir, "$base.txt").writeText(parsed.artist) }
+            if (parsed.artist.isNotBlank()) runCatching { writeArtist(dir, base, parsed.artist) }
         }
         added += base
     }
@@ -140,4 +140,4 @@ fun importAudioUris(ctx: Context, uris: List<Uri>, dir: File): AddResult {
 
 private fun isTaken(dir: File, base: String): Boolean =
     AUDIO_EXT.any { File(dir, "$base.$it").exists() } ||
-            File(dir, "$base.jpg").exists() || File(dir, "$base.txt").exists()
+            coverFile(dir, base).exists() || infoFile(dir, base).exists()

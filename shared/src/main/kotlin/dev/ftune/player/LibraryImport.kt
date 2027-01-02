@@ -41,6 +41,7 @@ object LibraryImport {
     )
 
     private const val STAGE_DIR = ".ftune_import"
+    private val LYRICS_EXT = setOf("lyr", "sync", "lrc")
     private val SIDE_EXT = setOf("jpg", "jpeg", "txt")
     private val ILLEGAL_CHARS = Regex("""[\\/:*?"<>|\u0000-\u001F]""")
     private val RESERVED_NAMES = Regex("""(?i)(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?""")
@@ -58,18 +59,18 @@ object LibraryImport {
 
     private class Sidecar(val sourceBase: String, val ext: String, val file: File)
 
-    fun importZip(input: InputStream, dir: File, store: LibraryStore): Result =
-        input.use { run(it, ENTRY_CHARSETS.first(), dir, store) }
+    fun importZip(input: InputStream, dir: File, store: LibraryStore, lyricsDir: File? = null): Result =
+        input.use { run(it, ENTRY_CHARSETS.first(), dir, store, lyricsDir) }
 
     /**
      * То же, но при нечитаемых именах файлов архив открывается заново в другой кодировке.
      * Повторный проход безопасен: уже скопированные треки распознаются по содержимому.
      */
-    fun importZip(open: () -> InputStream, dir: File, store: LibraryStore): Result {
+    fun importZip(open: () -> InputStream, dir: File, store: LibraryStore, lyricsDir: File? = null): Result {
         var last: BadEntryName? = null
         for (charset in ENTRY_CHARSETS) {
             try {
-                return open().use { run(it, charset, dir, store) }
+                return open().use { run(it, charset, dir, store, lyricsDir) }
             } catch (error: BadEntryName) {
                 AppLog.error("ZIP entry names are not ${charset.name()}", error)
                 last = error
@@ -78,19 +79,20 @@ object LibraryImport {
         throw IllegalStateException(tr("Не удалось прочитать имена файлов в архиве"), last)
     }
 
-    private fun run(input: InputStream, charset: Charset, dir: File, store: LibraryStore): Result {
+    private fun run(input: InputStream, charset: Charset, dir: File, store: LibraryStore, lyricsDir: File?): Result {
         dir.mkdirs()
         val stage = File(dir, STAGE_DIR)
         stage.deleteRecursively()
         if (!stage.mkdirs() && !stage.isDirectory) throw IllegalStateException(tr("Не удалось сохранить {0}", STAGE_DIR))
         try {
-            return importStaged(input, charset, dir, stage, store)
+            return importStaged(input, charset, dir, stage, store, lyricsDir)
         } finally {
             stage.deleteRecursively()
         }
     }
 
-    private fun importStaged(input: InputStream, charset: Charset, dir: File, stage: File, store: LibraryStore): Result {
+    private fun importStaged(input: InputStream, charset: Charset, dir: File, stage: File, store: LibraryStore, lyricsDir: File?): Result {
+        val lyrics = ArrayList<Sidecar>()
         val audioByHash = existingAudioFilesByHash(dir, AUDIO_EXT)
             .mapValues { it.value.nameWithoutExtension }
             .toMutableMap()
@@ -172,6 +174,10 @@ object LibraryImport {
                             byBase.putIfAbsent(sourceBase, decision)
                             byFile["$sourceBase.$ext".lowercase()] = decision
                         }
+                        ext in LYRICS_EXT -> {
+                            staged.outputStream().use { out -> zip.getInputStream(entry).use { it.copyTo(out, 64 * 1024) } }
+                            lyrics += Sidecar(sourceBase, ext, staged)
+                        }
                         ext in SIDE_EXT -> {
                             staged.outputStream().use { out -> zip.getInputStream(entry).use { it.copyTo(out, 64 * 1024) } }
                             sidecars += Sidecar(sourceBase, if (ext == "jpeg") "jpg" else ext, staged)
@@ -240,6 +246,13 @@ object LibraryImport {
             }
         }
 
+        // после авторов: ключ текста строится из автора и названия
+        if (lyricsDir != null) for (sc in lyrics) {
+            val base = byBase[sc.sourceBase]?.base ?: continue
+            val artist = readArtist(dir, base)
+            AppLog.logged("LibraryImport.lyrics") { placeLyrics(lyricsDir, artist, base, sc.ext, sc.file) }
+        }
+
         val aliases = HashMap<String, String>()
         for ((key, value) in byBase) aliases[key] = value.base
         val state = meta?.optJSONObject("state")?.let {
@@ -276,7 +289,12 @@ object LibraryImport {
                 sc.file.delete()
                 continue
             }
-            val target = File(dir, "${base}.${sc.ext}")
+            if (sc.ext == "txt") {
+                restoreArtist(dir, base, sc.file.readText())
+                sc.file.delete()
+                continue
+            }
+            val target = coverFile(dir, base)
             if (decision?.isNew == true || !target.exists()) {
                 try {
                     moveTo(sc.file, target)
@@ -291,10 +309,9 @@ object LibraryImport {
 
     private fun restoreArtist(dir: File, base: String, artist: String) {
         val text = artist.trim()
-        val target = File(dir, "$base.txt")
-        if (text.isEmpty() || target.exists()) return
+        if (text.isEmpty() || readArtist(dir, base).isNotEmpty()) return
         try {
-            target.writeText(text)
+            writeArtist(dir, base, text)
         } catch (error: Exception) {
             AppLog.error("Failed to restore artist for $base", error)
         }
@@ -302,7 +319,7 @@ object LibraryImport {
 
     /** Восстанавливает ссылки-источники в .info; уже заполненные поля не трогает. */
     private fun restoreInfo(dir: File, base: String, saved: JSONObject) {
-        val target = File(dir, "$base.info")
+        val target = infoFile(dir, base)
         try {
             val info = if (target.isFile) runCatching { JSONObject(target.readText()) }.getOrElse { JSONObject() }
                 else JSONObject()

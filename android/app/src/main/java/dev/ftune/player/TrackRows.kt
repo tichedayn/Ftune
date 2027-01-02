@@ -1,5 +1,7 @@
 package dev.ftune.player
 
+import androidx.compose.material.icons.rounded.PlaylistAdd
+import androidx.compose.material.icons.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.AddToQueue
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -346,7 +348,7 @@ fun TrackRow(
                     if (menu) {
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                             onQueue?.let { add ->
-                                DropdownMenuItem(text = { Text(tr("В очередь")) }, leadingIcon = { Icon(Icons.Rounded.AddToQueue, null) },
+                                DropdownMenuItem(text = { Text(tr("В очередь")) }, leadingIcon = { Icon(Icons.Rounded.PlaylistPlay, null) },
                                     onClick = { menu = false; add() })
                             }
                             DropdownMenuItem(
@@ -359,7 +361,7 @@ fun TrackRow(
                             )
                             DropdownMenuItem(
                                 text = { Text(tr("В плейлист…")) },
-                                leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, null) },
+                                leadingIcon = { Icon(Icons.Rounded.PlaylistAdd, null) },
                                 onClick = {
                                     menu = false
                                     onAddToGroup()

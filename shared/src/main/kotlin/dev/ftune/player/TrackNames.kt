@@ -205,7 +205,7 @@ fun cleanImportName(fileBase: String, tagTitle: String?, tagArtist: String?): Pa
  */
 fun freeTrackBase(dir: File, base: String, alt: String?, url: String, exts: Collection<String>): String {
     fun taken(b: String) = exts.any { File(dir, "$b.$it").exists() }
-    fun same(b: String) = runCatching { JSONObject(File(dir, "$b.info").readText()).optString("url") == url }.getOrDefault(false)
+    fun same(b: String) = runCatching { JSONObject(infoFile(dir, b).readText()).optString("url") == url }.getOrDefault(false)
     for (c in listOfNotNull(base, alt)) if (!taken(c) || same(c)) return c
     var n = 2
     while (taken("$base ($n)") && !same("$base ($n)")) n++
@@ -247,11 +247,12 @@ fun cleanBase(title: String): String = title.replace(BAD_FILE_CHARS, "_").trim()
 fun renameImported(dir: File, base: String, ext: String, wanted: String, exts: Collection<String>): String {
     val want = cleanBase(wanted)
     if (want.isEmpty() || want == base) return base
-    fun taken(b: String) = exts.any { File(dir, "$b.$it").exists() } || File(dir, "$b.jpg").exists() || File(dir, "$b.txt").exists()
+    fun taken(b: String) = exts.any { File(dir, "$b.$it").exists() } || coverFile(dir, b).exists() || infoFile(dir, b).exists()
     var candidate = want
     var n = 2
     while (taken(candidate)) candidate = "$want ($n)".also { n++ }
     if (!File(dir, "$base.$ext").renameTo(File(dir, "$candidate.$ext"))) return base
-    for (e in listOf("jpg", "txt", "info")) File(dir, "$base.$e").takeIf { it.exists() }?.renameTo(File(dir, "$candidate.$e"))
+    coverFile(dir, base).takeIf { it.exists() }?.renameTo(coverFile(dir, candidate))
+    infoFile(dir, base).takeIf { it.exists() }?.renameTo(infoFile(dir, candidate))
     return candidate
 }

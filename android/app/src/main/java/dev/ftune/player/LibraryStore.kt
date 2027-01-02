@@ -18,6 +18,7 @@ data class StateResult(val settings: Boolean, val playlists: Int, val history: I
  * Удаление трека из библиотеки автоматически снимает отметку.
  */
 class LibraryStore(ctx: Context) {
+    private val musicDir = ctx.getExternalFilesDir(android.os.Environment.DIRECTORY_MUSIC)
     private val prefs = ctx.applicationContext.getSharedPreferences("library_store", Context.MODE_PRIVATE)
     private val coversDir = File(ctx.applicationContext.filesDir, "playlist_covers")
 
@@ -542,7 +543,8 @@ class LibraryStore(ctx: Context) {
             val arr = o.optJSONObject(name)?.optJSONArray("keys") ?: continue
             for (i in 0 until arr.length()) out += arr.optString(i)
         }
-        return out
+        musicDir?.let { out += infoSources(it, o.keys().asSequence().toSet()) }
+        return SourceKeys(out)
     }
 
     /** Полный сброс: настройки, плейлисты, история, отметки, запомненный трек. Файлы треков не трогает. */

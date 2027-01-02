@@ -75,7 +75,6 @@ fun copyUriToCache(ctx: Context, uri: Uri): File? {
 
 /**
  * Применяет правку: переименование файла (и обложки/автора/плейлистов/истории) и исполнитель.
- * Обложку трека менять нельзя: свои обложки есть только у плейлистов.
  * Возвращает текст ошибки или null, если всё сохранено.
  */
 fun applyTrackEdit(
@@ -98,15 +97,13 @@ fun applyTrackEdit(
             }
             val target = File(dir, "$newBase.$ext")
             if (!t.file.renameTo(target)) return tr("Не удалось переименовать файл")
-            File(dir, "$oldBase.jpg").takeIf { it.exists() }?.renameTo(File(dir, "$newBase.jpg"))
-            File(dir, "$oldBase.info").takeIf { it.exists() }?.renameTo(File(dir, "$newBase.info"))
-            File(dir, "$oldBase.txt").takeIf { it.exists() }?.renameTo(File(dir, "$newBase.txt"))
+            coverFile(dir, oldBase).takeIf { it.exists() }?.renameTo(coverFile(dir, newBase))
+            infoFile(dir, oldBase).takeIf { it.exists() }?.renameTo(infoFile(dir, newBase))
             store.renameTrack(oldBase, newBase)
             base = newBase
         }
-        val txt = File(dir, "$base.txt")
         val artist = rawArtist.trim()
-        if (artist.isEmpty()) txt.delete() else txt.writeText(artist, Charsets.UTF_8)
+        writeArtist(dir, base, artist)
     } catch (e: Exception) {
         return e.message ?: e.toString()
     }
@@ -117,12 +114,14 @@ fun applyTrackEdit(
 @Composable
 fun EditTrackDialog(
     track: Track,
-    /** Трек сейчас играет: переименование отключено, чтобы не сбить очередь. */
+    /** Трек сейчас играет. */
     isCurrent: Boolean,
     onDismiss: () -> Unit,
-    onSave: (title: String, artist: String) -> Unit
+    onSave: (title: String, artist: String, cover: File?) -> Unit
 ) {
     var title by remember(track.file.absolutePath) { mutableStateOf(track.title) }
+    val ctx = LocalContext.current
+    var cover by remember(track.file.absolutePath) { mutableStateOf<File?>(null) }
     var artist by remember(track.file.absolutePath) { mutableStateOf(track.artist) }
 
     AlertDialog(
@@ -135,16 +134,8 @@ fun EditTrackDialog(
                     onValueChange = { title = it },
                     label = { Text(tr("Название")) },
                     singleLine = true,
-                    enabled = !isCurrent,
                     modifier = Modifier.fillMaxWidth()
                 )
-                if (isCurrent) {
-                    Text(
-                        tr("Название нельзя менять, пока трек играет. Исполнителя можно."),
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
                 OutlinedTextField(
                     value = artist,
                     onValueChange = { artist = it },
@@ -152,12 +143,18 @@ fun EditTrackDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+                val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+                    if (uri != null) cover = copyUriToCache(ctx, uri)
+                }
+                TextButton(onClick = { pickImage.launch("image/*") }) {
+                    Text(tr("Сменить обложку…") + if (cover != null) " ✓" else "")
+                }
             }
         },
         confirmButton = {
             TextButton(
                 enabled = title.isNotBlank(),
-                onClick = { onSave(title, artist) }
+                onClick = { onSave(title, artist, cover) }
             ) { Text(tr("Сохранить")) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Отмена")) } }

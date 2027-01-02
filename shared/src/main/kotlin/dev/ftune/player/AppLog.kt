@@ -24,6 +24,7 @@ object AppLog {
             return
         }
         directory = logs
+        synchronized(lock) { dropOldDays(logs) }
     }
 
     /**
@@ -43,6 +44,7 @@ object AppLog {
                 val previous = lastLogged.put(key, now)
                 if (previous != null && now - previous < DUPLICATE_LOG_WINDOW_MS) return
                 while (lastLogged.size > 256) lastLogged.remove(lastLogged.keys.first())
+                dropOldDays(dir)
                 val file = File(dir, FILE_NAME)
                 if (file.length() >= MAX_FILE_SIZE) rotate(dir)
                 val stack = StringWriter().also { error.printStackTrace(PrintWriter(it)) }.toString()
@@ -69,6 +71,7 @@ object AppLog {
     fun readAll(): String {
         val dir = directory ?: return ""
         synchronized(lock) {
+            dropOldDays(dir)
             return (listOf(File(dir, FILE_NAME)) + (1..ROTATED_FILES).map { File(dir, "$FILE_NAME.$it") })
                 .filter { it.isFile }
                 .joinToString("\n") { newestFirst(it.readText(Charsets.UTF_8)) }
@@ -83,6 +86,14 @@ object AppLog {
             entries.last().append(line).append('\n')
         }
         return entries.asReversed().joinToString("") { it.toString() }.trimEnd('\n')
+    }
+
+    /** Журнал хранится только за сегодня: файлы, в которые последний раз писали раньше, удаляются. */
+    private fun dropOldDays(dir: File) {
+        val day = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT)
+        val today = day.format(Date())
+        dir.listFiles()?.filter { it.name.startsWith(FILE_NAME) && day.format(Date(it.lastModified())) != today }
+            ?.forEach { it.delete() }
     }
 
     private fun rotate(dir: File) {

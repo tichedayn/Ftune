@@ -280,7 +280,7 @@ private fun TrayMiniContent(player: Player, onOpenApp: () -> Unit, onQuit: () ->
 
     val cs = MaterialTheme.colorScheme
     val cover = remember(item) {
-        item?.file?.let { f -> File(f.parentFile, f.nameWithoutExtension + ".jpg").takeIf { it.exists() } }
+        item?.file?.let { f -> coverFile(f.parentFile, f.nameWithoutExtension).takeIf { it.exists() } }
     }
     val has = item != null
     val fracNow: () -> Float = { scrub ?: if (dur > 0) smoothMs / dur else 0f }

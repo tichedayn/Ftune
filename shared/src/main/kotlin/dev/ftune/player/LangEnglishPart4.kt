@@ -29,7 +29,7 @@ internal fun langEnglishPart4(): Map<String, String> = mapOf(
     "Копировать в папку «Музыка»" to "Copy to the Music folder",
     "Скачанные треки появятся в плеере телефона (Android 10+)" to "Downloaded tracks appear in the phone’s player (Android 10+)",
     "Треков: {0} · {1}" to "Tracks: {0} · {1}",
-    "Всё в одном архиве: треки, обложки, авторы, настройки, плейлисты и история" to "Everything in one archive: tracks, covers, artists, settings, playlists and history",
+    "Всё в одном архиве: треки, обложки, авторы, тексты, настройки, плейлисты и история" to "Everything in one archive: tracks, covers, artists, lyrics, settings, playlists and history",
     "Список треков со ссылками и плейлистами (без аудио)" to "Track list with links and playlists (no audio)",
     "Таблица для Excel / Google Таблиц" to "Spreadsheet for Excel / Google Sheets",
     "Экспорт… для ZIP с большой библиотекой это может занять время" to "Exporting… a large library ZIP can take a while",

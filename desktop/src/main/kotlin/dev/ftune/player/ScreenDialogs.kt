@@ -86,19 +86,38 @@ internal fun ScreenDialogs(s: ScreenState) {
                 track = t,
                 isCurrent = t.file.absolutePath == currentId,
                 onDismiss = { editTarget = null },
-                onSave = { title, artist ->
-                    // при переименовании трек нельзя оставлять в очереди под старым путём
-                    if (sanitizeTrackName(title) != t.title) queue.remove(t.file.absolutePath)
+                onSave = { title, artist, cover ->
+                    val oldPath = t.file.absolutePath
+                    val newBase = sanitizeTrackName(title)
                     scope.launch {
-                        val err = withContext(Dispatchers.IO) { applyTrackEdit(dir, store, t, title, artist) }
-                        if (err != null) {
-                            Toaster.show(err)
-                        } else {
-                            moveLyrics(java.io.File(System.getProperty("user.home"), ".ftune/lyrics4"), t.artist, t.title, artist.trim(), sanitizeTrackName(title))
-                            refreshLibrary()
-                            editTarget = null
-                            Toaster.show(tr("Изменения сохранены"))
+                        // на Windows открытый плеером файл не переименовать: на миг отпускаем его
+                        val release = newBase != t.title && player.currentMediaItem?.mediaId == oldPath
+                        val position = player.currentPosition
+                        val wasPlaying = player.isPlaying
+                        if (release) withContext(Dispatchers.IO) { player.releaseFiles(listOf(t.file)) }
+                        var fresh: Track? = null
+                        val err = withContext(Dispatchers.IO) {
+                            applyTrackEdit(dir, store, t, title, artist) ?: try {
+                                cover?.let { saveCoverAsJpeg(it, coverFile(dir, newBase)) }
+                                null
+                            } catch (e: Exception) { e.message ?: e.toString() }
                         }
+                        withContext(Dispatchers.IO) {
+                            val all = loadTracks(dir)
+                            fresh = all.firstOrNull { it.title == newBase && it.file.extension == t.file.extension && (err == null || !t.file.exists()) }
+                        }
+                        fresh?.let { queue.replace(oldPath, it.toItem()) }
+                        if (release) {
+                            val items = (0 until player.mediaItemCount).map { player.getMediaItemAt(it) }
+                            player.restore(items, player.currentMediaItemIndex, position)
+                            if (wasPlaying) player.play()
+                        }
+                        if (err == null) {
+                            moveLyrics(java.io.File(System.getProperty("user.home"), ".ftune/lyrics4"), t.artist, t.title, artist.trim(), newBase)
+                            editTarget = null
+                        }
+                        refreshLibrary()
+                        Toaster.show(err ?: tr("Изменения сохранены"))
                     }
                 }
             )

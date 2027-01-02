@@ -2,6 +2,20 @@
 
 [Русская версия](GLOBALCHANGES_RU.md)
 
+## [1.0.17]
+- The queue scrolls when a track is dragged past the edge of the list
+- Hotkeys no longer fire while typing
+- Export and import sections reset after you leave them
+- Erasing the search query clears the results
+- ZIP backups now include lyrics, timing offsets, clip cuts and .lrc files
+- Edit title, artist and cover while a track is playing
+- Changing playlist covers is back
+- Downloaded tracks are now detected by source link
+- Fixed the library jumping when selecting tracks
+- Export and import sections collapse again
+- Reset and delete now clean up files properly
+- The log keeps only the current day
+- "Add to queue" moved to the menu, new icons
 
 ## [1.0.16]
 

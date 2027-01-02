@@ -51,8 +51,7 @@ internal fun ScreenSearchPane(s: ScreenState, paneModifier: Modifier) {
                     OutlinedTextField(
                         value = url,
                         onValueChange = {
-                            url = it
-                            showSuggestions = true
+                            typeQuery(it)
                         },
                         label = { Text(tr("Название песни или ссылка")) },
                         singleLine = true,
@@ -65,8 +64,7 @@ internal fun ScreenSearchPane(s: ScreenState, paneModifier: Modifier) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 if (url.isNotEmpty()) {
                                     IconButton(onClick = {
-                                        url = ""
-                                        suggestions = emptyList()
+                                        typeQuery("")
                                     }) { Icon(Icons.Rounded.Close, tr("Очистить")) }
                                 }
                                 IconButton(

@@ -182,13 +182,13 @@ fun TrackRow(
         onQueue?.let { add ->
             DropdownMenuItem(
                 text = { Text(tr("В очередь")) },
-                leadingIcon = { Icon(Icons.Rounded.AddToQueue, null) },
+                leadingIcon = { Icon(Icons.Rounded.PlaylistPlay, null) },
                 onClick = { close(); add() }
             )
         }
         DropdownMenuItem(
             text = { Text(tr("В плейлист…")) },
-            leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, null) },
+            leadingIcon = { Icon(Icons.Rounded.PlaylistAdd, null) },
             onClick = {
                 close()
                 onAddToGroup()

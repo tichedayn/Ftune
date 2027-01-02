@@ -1,10 +1,11 @@
 package dev.ftune.player
 
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
-import androidx.compose.foundation.gestures.awaitVerticalTouchSlopOrCancellation
-import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -22,16 +23,20 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.zIndex
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import java.io.File
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** Только то, что пользователь сам добавил в очередь (mediaId = путь к файлу), в порядке проигрывания. */
 object UserQueue {
     var ids by mutableStateOf(emptyList<String>())
+    /** Добавленные через «Играть следующим»: они стоят впереди остальных, в порядке нажатий. */
+    var next = emptySet<String>()
     fun remove(id: String) {
         if (id in ids) ids = ids - id
     }
@@ -74,130 +79,178 @@ fun QueueButton(modifier: Modifier, onPlay: (Boolean) -> Unit, onMove: (Int, Int
 
 private val QUEUE_ROW = 56.dp
 
-/** Список очереди: строку можно тащить мышью, а пальцем — за значок слева или после долгого нажатия. */
+/**
+ * Список очереди: строку можно тащить мышью, а пальцем — за значок слева или после долгого нажатия.
+ * Жест висит на неподвижной обёртке списка, а тащимая строка рисуется поверх него отдельной копией:
+ * как бы далеко ни увели указатель и куда бы ни пролистался список, перетаскивание не обрывается.
+ */
 @Composable
 private fun QueueList(ids: List<String>, onMove: (Int, Int) -> Unit, onRemove: (String) -> Unit) {
     val state = rememberLazyListState()
-    val rowPx = with(LocalDensity.current) { QUEUE_ROW.toPx() }
+    val density = LocalDensity.current
+    val rowPx = with(density) { QUEUE_ROW.toPx() }
+    val handlePx = with(density) { 32.dp.toPx() }
+    val removePx = with(density) { 40.dp.toPx() }
     var dragId by remember { mutableStateOf<String?>(null) }
-    var offset by remember { mutableStateOf(0f) }
+    // top — где нарисована тащимая строка (всегда внутри списка), want — куда её тянет указатель
+    var top by remember { mutableStateOf(0f) }
+    var want by remember { mutableStateOf(0f) }
     var local by remember { mutableStateOf<List<String>?>(null) }
     // пока тащим, порядок свой; если очередь за это время изменилась (сменился трек), берём новую
     val current by rememberUpdatedState(ids)
     val shown = local?.takeIf { it.size == ids.size && it.toSet() == ids.toSet() } ?: ids
     val move by rememberUpdatedState(onMove)
+    val scope = rememberCoroutineScope()
+    var settling by remember { mutableStateOf(false) }
 
-    /** Меняет местами с соседями, пока смещение больше половины строки. */
+    fun order(): List<String> = local?.takeIf { it.size == current.size && it.toSet() == current.toSet() } ?: current
+
+    fun clampTop() {
+        val info = state.layoutInfo
+        val min = info.viewportStartOffset.toFloat()
+        top = want.coerceIn(min, maxOf(min, info.viewportEndOffset - rowPx))
+    }
+
+    /** Переносит трек на то место списка, над которым сейчас середина тащимой строки. */
     fun settle() {
         val id = dragId ?: return
-        val list = (local?.takeIf { it.toSet() == current.toSet() } ?: current).toMutableList()
-        var i = list.indexOf(id)
+        val list = order().toMutableList()
+        val i = list.indexOf(id)
         if (i < 0) return
+        val center = top + rowPx / 2
+        val to = state.layoutInfo.visibleItemsInfo
+            .firstOrNull { center >= it.offset && center < it.offset + it.size }?.index ?: return
+        if (to == i || to > list.lastIndex) return
         val first = state.firstVisibleItemIndex
         val scroll = state.firstVisibleItemScrollOffset
-        var touched = false
-        while (offset > rowPx / 2 && i < list.lastIndex) {
-            touched = touched || i == first || i + 1 == first
-            list.add(i + 1, list.removeAt(i)); i++; offset -= rowPx
-        }
-        while (offset < -rowPx / 2 && i > 0) {
-            touched = touched || i == first || i - 1 == first
-            list.add(i - 1, list.removeAt(i)); i--; offset += rowPx
-        }
-        offset = offset.coerceIn(-rowPx, rowPx)
+        list.add(to, list.removeAt(i))
         local = list
         // LazyColumn держится за ключ первой строки: без этого список прыгает при её перестановке
-        if (touched) state.requestScrollToItem(first, scroll)
+        if (first in minOf(i, to)..maxOf(i, to)) state.requestScrollToItem(first, scroll)
     }
 
     fun finish() {
         val id = dragId ?: return
+        clampTop()
+        settle()
         val from = current.indexOf(id)
-        val to = local?.indexOf(id) ?: from
-        if (from >= 0 && to >= 0 && from != to) move(from, to.coerceAtMost(current.lastIndex))
-        dragId = null
-        local = null
-        offset = 0f
+        val to = order().indexOf(id)
+        if (from >= 0 && to >= 0 && from != to) move(from, to)
+        // отпущенная строка доезжает до своего места, а не прыгает в него
+        settling = true
+        scope.launch {
+            try {
+                repeat(2) { withFrameNanos { } }
+                val target = state.layoutInfo.visibleItemsInfo.firstOrNull { it.key == id }?.offset?.toFloat() ?: top
+                animate(top, target, animationSpec = tween(160)) { value, _ -> top = value }
+            } finally {
+                dragId = null
+                local = null
+                settling = false
+            }
+        }
     }
 
-    // автопрокрутка, когда строку подвели к краю списка
+    // перестановка и автопрокрутка: пока указатель за краем списка, он листается
     LaunchedEffect(dragId) {
         while (dragId != null) {
             withFrameNanos { }
-            val info = state.layoutInfo
-            val item = info.visibleItemsInfo.firstOrNull { it.key == dragId } ?: continue
-            val top = item.offset + offset
-            val step = when {
-                top < info.viewportStartOffset -> -rowPx / 8
-                top + item.size > info.viewportEndOffset -> rowPx / 8
-                else -> 0f
+            if (settling) continue
+            clampTop()
+            val over = want - top
+            if (over != 0f) {
+                // чем дальше увели за край, тем быстрее листаем
+                val speed = abs(over).coerceIn(rowPx / 16, rowPx / 4)
+                state.scrollBy(if (over > 0f) speed else -speed)
             }
-            if (step != 0f) {
-                offset += state.scrollBy(step)
-                settle()
-            }
+            settle()
         }
     }
 
-    fun Modifier.dragRow(id: String, immediate: Boolean) = pointerInput(id, immediate) {
+    val reorder = Modifier.pointerInput(Unit) {
+        // всё слушаем на проходе Initial: раньше прокрутки списка и кнопок внутри строк
         awaitEachGesture {
-            val down = awaitFirstDown()
-            val start = if (immediate || down.type == PointerType.Mouse)
-                awaitVerticalTouchSlopOrCancellation(down.id) { change, _ -> change.consume() }
-            else awaitLongPressOrCancellation(down.id)
-            if (start != null && dragId == null) {
-                offset = 0f
-                dragId = id
-                try {
-                    drag(start.id) { change ->
-                        offset += change.positionChange().y
-                        change.consume()
-                        settle()
-                    }
-                } finally {
-                    finish()
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            if (dragId != null || down.position.x > size.width - removePx) return@awaitEachGesture
+            val y = down.position.y
+            val row = state.layoutInfo.visibleItemsInfo
+                .firstOrNull { y >= it.offset && y < it.offset + it.size } ?: return@awaitEachGesture
+            val id = row.key as? String ?: return@awaitEachGesture
+
+            if (down.type == PointerType.Mouse || down.position.x < handlePx) {
+                while (true) {
+                    val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id }
+                    if (change == null || !change.pressed) return@awaitEachGesture
+                    if (abs(change.position.y - y) > viewConfiguration.touchSlop) break
                 }
+            } else if (awaitLongPressOrCancellation(down.id) == null) return@awaitEachGesture
+
+            val grab = y - row.offset
+            want = row.offset.toFloat()
+            top = want
+            dragId = id
+            try {
+                while (true) {
+                    val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id }
+                        ?: break
+                    val released = !change.pressed
+                    // положение берём от указателя напрямую: ошибка не накапливается
+                    want = change.position.y - grab
+                    change.consume()
+                    clampTop()
+                    if (released) break
+                }
+            } finally {
+                finish()
             }
         }
     }
 
-    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp), state = state) {
-        items(shown, key = { it }) { id ->
-            val dragged = id == dragId
-            val file = remember(id) { File(id) }
-            val cover = remember(id) { File(file.parentFile, file.nameWithoutExtension + ".jpg").takeIf { it.exists() } }
-            val artist = remember(id) {
-                runCatching { File(file.parentFile, file.nameWithoutExtension + ".txt").readText().trim() }.getOrDefault("")
+    Box(Modifier.fillMaxWidth().then(reorder)) {
+        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp), state = state) {
+            items(shown, key = { it }) { id ->
+                val hidden = id == dragId
+                // на месте тащимой строки остаётся пустота
+                QueueRow(id, Modifier.animateItem().graphicsLayer { alpha = if (hidden) 0f else 1f }, false, onRemove)
             }
-            val colors = MaterialTheme.colorScheme
-            Surface(
-                modifier = Modifier.fillMaxWidth().height(QUEUE_ROW)
-                    .zIndex(if (dragged) 1f else 0f)
-                    .graphicsLayer { translationY = if (dragged) offset else 0f }
-                    .dragRow(id, immediate = false),
-                shape = RoundedCornerShape(12.dp),
-                color = if (dragged) colors.surfaceVariant else Color.Transparent,
-                shadowElevation = if (dragged) 6.dp else 0.dp
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(32.dp, QUEUE_ROW).dragRow(id, immediate = true), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.DragHandle, tr("Перетащить"), Modifier.size(20.dp), tint = colors.onSurfaceVariant.copy(alpha = 0.6f))
-                    }
-                    Cover(cover, Modifier.size(44.dp), corner = 8.dp, iconSize = 20.dp)
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            titleText(file.nameWithoutExtension, artist, colors.onSurfaceVariant),
-                            style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis
-                        )
-                        if (artist.isNotEmpty()) Text(
-                            artist, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    IconButton(onClick = { onRemove(id) }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.Close, null) }
-                }
+        }
+        dragId?.takeIf { it in ids }?.let { id ->
+            QueueRow(id, Modifier.offset { IntOffset(0, top.roundToInt()) }, true, onRemove)
+        }
+    }
+}
+
+@Composable
+private fun QueueRow(id: String, modifier: Modifier, lifted: Boolean, onRemove: (String) -> Unit) {
+    val file = remember(id) { File(id) }
+    val cover = remember(id) { coverFile(file.parentFile, file.nameWithoutExtension).takeIf { it.exists() } }
+    val artist = remember(id) {
+        readArtist(file.parentFile, file.nameWithoutExtension)
+    }
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = modifier.fillMaxWidth().height(QUEUE_ROW),
+        shape = RoundedCornerShape(12.dp),
+        color = if (lifted) colors.surfaceVariant else Color.Transparent,
+        shadowElevation = if (lifted) 6.dp else 0.dp
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(32.dp, QUEUE_ROW), contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.DragHandle, tr("Перетащить"), Modifier.size(20.dp), tint = colors.onSurfaceVariant.copy(alpha = 0.6f))
             }
+            Cover(cover, Modifier.size(44.dp), corner = 8.dp, iconSize = 20.dp)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    titleText(file.nameWithoutExtension, artist, colors.onSurfaceVariant),
+                    style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+                if (artist.isNotEmpty()) Text(
+                    artist, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+            }
+            IconButton(onClick = { onRemove(id) }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.Close, null) }
         }
     }
 }

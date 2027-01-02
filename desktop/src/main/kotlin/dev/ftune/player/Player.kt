@@ -71,6 +71,9 @@ interface Player {
     /** Закрыть файлы, если плеер держит их открытыми (иначе на Windows их не удалить). */
     fun releaseFiles(files: Collection<File>) {}
 
+    /** Новые название, обложка или путь у трека в очереди; воспроизведение не трогает. */
+    fun replaceItem(oldId: String, item: MediaItem) {}
+
     fun addListener(listener: Listener)
     fun removeListener(listener: Listener)
     fun release()

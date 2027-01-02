@@ -102,7 +102,7 @@ internal abstract class ScreenStateLibrary(
                     withContext(Dispatchers.IO) {
                         val out = ctx.contentResolver.openOutputStream(uri, "wt")
                             ?: throw IllegalStateException(tr("Не удалось открыть файл для записи"))
-                        out.use { LibraryExport.write(format, it, snapshot, store) }
+                        out.use { LibraryExport.write(format, it, snapshot, store, java.io.File(ctx.filesDir, "lyrics4")) }
                     }
                     exportMsg = tr("Экспортировано треков: {0} ({1})", snapshot.size, format.name)
                 } catch (e: Exception) {

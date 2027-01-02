@@ -37,6 +37,7 @@ class QueueManager(private val player: Player) {
         }
         val added = list.filter { it.mediaId != player.currentMediaItem?.mediaId }.distinctBy { it.mediaId }
         val ids = added.map { it.mediaId }.toSet()
+        UserQueue.next = UserQueue.next - ids
         arrange(queuedItems().filter { it.mediaId !in ids } + added)
     }
 
@@ -131,7 +132,7 @@ class QueueManager(private val player: Player) {
         player.shuffleModeEnabled = on
     }
 
-    /** «Играть следующим»: ставит трек первым в очередь. */
+    /** «Играть следующим»: впереди очереди, после ранее выбранных так же. */
     fun playNext(item: MediaItem) {
         if (player.mediaItemCount == 0) {
             play(listOf(item), 0)
@@ -139,7 +140,16 @@ class QueueManager(private val player: Player) {
         }
         syncOriginal()
         if (player.currentMediaItem?.mediaId == item.mediaId) return
-        arrange(listOf(item) + queuedItems().filter { it.mediaId != item.mediaId })
+        val (first, rest) = queuedItems().filter { it.mediaId != item.mediaId }.partition { it.mediaId in UserQueue.next }
+        UserQueue.next = first.mapTo(HashSet()) { it.mediaId } + item.mediaId
+        arrange(first + item + rest)
+    }
+
+    /** Трек отредактировали: подменяет его в очереди без перезапуска. */
+    fun replace(oldId: String, item: MediaItem) {
+        original = original.map { if (it.mediaId == oldId) item else it }
+        UserQueue.ids = UserQueue.ids.map { if (it == oldId) item.mediaId else it }
+        player.replaceItem(oldId, item)
     }
 
     /** Убирает трек из очереди (при удалении файла). */

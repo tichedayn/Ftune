@@ -42,7 +42,7 @@ class LibraryStore(private val file: File) {
     private var languageV = "system"
     private var customFrameV = false
     private var trayV = true
-    private var globalKeysV = false
+    private var globalKeysV = true
     private var pulseV = true
     private var pulseStrengthV = 1f
     private var coverBounceV = true
@@ -244,7 +244,7 @@ class LibraryStore(private val file: File) {
             repeatModeV = root.optInt("repeat_mode", 1)
             shuffleV = root.optBoolean("shuffle", false)
             trayV = root.optBoolean("tray_on_close", true)
-            globalKeysV = root.optBoolean("hotkeys_on", false)
+            globalKeysV = root.optBoolean("hotkeys_enabled", true)
             pulseV = root.optBoolean("pulse_on", true)
             pulseStrengthV = root.optDouble("pulse_strength", 1.0).toFloat().coerceIn(0.25f, 2f)
             coverBounceV = root.optBoolean("cover_bounce", true)
@@ -318,7 +318,7 @@ class LibraryStore(private val file: File) {
             root.put("repeat_mode", repeatModeV)
             root.put("shuffle", shuffleV)
             root.put("tray_on_close", trayV)
-            root.put("hotkeys_on", globalKeysV)
+            root.put("hotkeys_enabled", globalKeysV)
             root.put("pulse_on", pulseV)
             root.put("pulse_strength", pulseStrengthV.toDouble())
             root.put("cover_bounce", coverBounceV)
@@ -679,7 +679,8 @@ class LibraryStore(private val file: File) {
     fun downloadedKeys(): Set<String> {
         val out = HashSet<String>()
         for (s in sources.values) out += s.keys
-        return out
+        out += infoSources(AppPaths.libraryDir, sources.keys)
+        return SourceKeys(out)
     }
 
     /** Полный сброс: настройки, плейлисты, история, отметки, запомненный трек. Файлы треков не трогает. */
@@ -700,7 +701,7 @@ class LibraryStore(private val file: File) {
         dynamicV = false
         customFrameV = false
         trayV = true
-        globalKeysV = false
+        globalKeysV = true
         pulseV = true
         pulseStrengthV = 1f
         coverBounceV = true

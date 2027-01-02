@@ -203,7 +203,7 @@ internal fun ScreenEffects(s: ScreenState) {
                                 LibraryImport.importZip({
                                     ctx.contentResolver.openInputStream(uri)
                                         ?: throw IllegalStateException(tr("Не удалось открыть файл"))
-                                }, dir, store)
+                                }, dir, store, java.io.File(ctx.filesDir, "lyrics4"))
                             }
                             if (target != null && r.bases.isNotEmpty()) {
                                 store.addToGroup(target, r.bases.toList())

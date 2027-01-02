@@ -72,37 +72,6 @@ internal fun ColumnScope.ScreenLibraryBody(s: ScreenState) {
         val allSelected = shownTracks.isNotEmpty() && shownTracks.all { it.file.absolutePath in libSel }
         val selectedBases = tracks.filter { it.file.absolutePath in libSel }.map { it.file.nameWithoutExtension }
         val allPinned = selectedBases.isNotEmpty() && selectedBases.all { it in pinned }
-        LibrarySelectionToolbar(
-            selectedCount = libSel.size,
-            allSelected = allSelected,
-            allPinned = allPinned,
-            activePlaylist = activeGroup,
-            onQueue = {
-                queue.addToQueue(shownTracks.filter { it.file.absolutePath in libSel }.map { it.toItem() })
-                libSel = emptySet()
-            },
-            onToggleAll = {
-                libSel = if (allSelected) emptySet() else shownTracks.map { it.file.absolutePath }.toSet()
-            },
-            onTogglePin = {
-                store.setPinned(selectedBases, !allPinned)
-                pinned = store.pinned()
-                libSel = emptySet()
-            },
-            onAddToPlaylist = {
-                newGroupName = ""
-                groupTargets = tracks.filter { it.file.absolutePath in libSel }.map { it.title }
-            },
-            onRemoveFromPlaylist = { playlist ->
-                store.removeFromGroup(
-                    playlist,
-                    tracks.filter { it.file.absolutePath in libSel }.map { it.title }
-                )
-                groups = store.groups()
-                libSel = emptySet()
-            },
-            onDelete = { confirmDeleteSel = true }
-        )
         Box(Modifier.weight(1f).fillMaxWidth()) {
         LazyColumn(Modifier.fillMaxSize().edgeFade(libListState).dragSelect(
                     state = libListState,
@@ -352,6 +321,39 @@ internal fun ColumnScope.ScreenLibraryBody(s: ScreenState) {
                 }
             }
         }
+        LibrarySelectionToolbar(
+            selectedCount = libSel.size,
+            allSelected = allSelected,
+            allPinned = allPinned,
+            activePlaylist = activeGroup,
+            onQueue = {
+                queue.addToQueue(shownTracks.filter { it.file.absolutePath in libSel }.map { it.toItem() })
+                libSel = emptySet()
+            },
+            onToggleAll = {
+                libSel = if (allSelected) emptySet() else shownTracks.map { it.file.absolutePath }.toSet()
+            },
+            onTogglePin = {
+                store.setPinned(selectedBases, !allPinned)
+                pinned = store.pinned()
+                libSel = emptySet()
+            },
+            onAddToPlaylist = {
+                newGroupName = ""
+                groupTargets = tracks.filter { it.file.absolutePath in libSel }.map { it.title }
+            },
+            onRemoveFromPlaylist = { playlist ->
+                store.removeFromGroup(
+                    playlist,
+                    tracks.filter { it.file.absolutePath in libSel }.map { it.title }
+                )
+                groups = store.groups()
+                libSel = emptySet()
+            },
+            onDelete = { confirmDeleteSel = true },
+            // поверх списка: панель не сдвигает строки под пальцем во время выделения
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
         QueueButton(Modifier.align(Alignment.BottomEnd), { queue.playQueue(it) }, { a, b -> queue.moveQueued(a, b) }, { queue.removeQueued(it) })
         }
     }

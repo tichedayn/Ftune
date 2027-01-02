@@ -92,6 +92,10 @@ internal fun ColumnScope.ScreenSettingsTab(s: ScreenState) {
             onImportZip = pickZipImport,
             onImportFile = pickImportFile,
             importMessage = importMsg,
+            onLeaveTransfer = {
+                if (!s.exportBusy) s.exportMsg = null
+                if (s.importMsg != tr("Импорт…")) s.importMsg = null
+            },
             onClearMarks = {
                 store.clearMarks()
                 downloaded = emptySet()

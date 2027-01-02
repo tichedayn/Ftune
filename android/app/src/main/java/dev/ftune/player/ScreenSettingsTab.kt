@@ -57,6 +57,10 @@ internal fun ColumnScope.ScreenSettingsTab(s: ScreenState) {
                 )
             },
             importMessage = importMsg,
+            onLeaveTransfer = {
+                if (!s.exportBusy) s.exportMsg = null
+                if (s.importMsg != tr("Импорт…")) s.importMsg = null
+            },
             onClearMarks = {
                 store.clearMarks()
                 downloaded = emptySet()

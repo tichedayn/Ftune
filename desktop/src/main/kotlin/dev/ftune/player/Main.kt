@@ -424,7 +424,7 @@ private fun averageCoverColor(mediaId: String?): androidx.compose.ui.graphics.Co
     if (mediaId == null) return null
     return try {
         val f = File(mediaId)
-        val cover = File(f.parentFile, f.nameWithoutExtension + ".jpg").takeIf { it.exists() } ?: return null
+        val cover = coverFile(f.parentFile, f.nameWithoutExtension).takeIf { it.exists() } ?: return null
         val img = javax.imageio.ImageIO.read(cover) ?: return null
         var r = 0L; var g = 0L; var b = 0L; var n = 0
         val sx = (img.width / 24).coerceAtLeast(1)

@@ -164,7 +164,7 @@ internal fun PreloadNextBlur(player: Player, current: File?, shuffle: Boolean, r
         // не мешаем самому показу текущего трека
         delay(400)
         val next = player.peekNextMediaItem()?.file ?: return@LaunchedEffect
-        val cover = File(next.parentFile, next.nameWithoutExtension + ".jpg")
+        val cover = coverFile(next.parentFile, next.nameWithoutExtension)
         withContext(Dispatchers.IO) {
             try {
                 if (cover.exists()) blurFor(cover)

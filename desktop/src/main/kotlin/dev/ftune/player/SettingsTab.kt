@@ -156,6 +156,7 @@ fun SettingsTab(
     onImportZip: () -> Unit,
     onImportFile: () -> Unit = {},
     importMessage: String?,
+    onLeaveTransfer: () -> Unit,
     onClearMarks: () -> Unit,
     historyCount: Int,
     onClearHistory: () -> Unit,
@@ -363,6 +364,8 @@ fun SettingsTab(
             }
             3 -> {
             SettingsGroup(tr("Перенос библиотеки")) {
+                // ушли с раздела — сообщения гаснут, и при возврате он снова свёрнут
+                DisposableEffect(Unit) { onDispose { onLeaveTransfer() } }
                 Expandable(tr("Экспорт"), exporting || exportMessage != null) {
                     Text(
                         tr("Треков: {0} · {1}", trackCount, formatSize(totalBytes)),

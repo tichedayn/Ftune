@@ -1,10 +1,5 @@
 package dev.ftune.player
 
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.remember
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -21,11 +16,11 @@ import java.util.logging.Level
 import java.util.logging.Logger
 import java.awt.event.KeyEvent as AwtKeyEvent
 
-/** Действия, на которые можно повесить сочетание клавиш. По умолчанию ничего не назначено — нечему конфликтовать с Windows. */
+/** Действия, на которые можно повесить сочетание клавиш. «Голые» клавиши действуют только в окне; при свёрнутом — с Ctrl+Alt, чтобы не мешать печатать в других программах. */
 enum class HotkeyAction(val id: String, private val key: String, val defWindow: String, val defGlobal: String) {
-    PLAY_PAUSE("play_pause", "Пауза", "", ""),
-    NEXT("next", "Следующий", "", ""),
-    PREV("prev", "Предыдущий", "", "");
+    PLAY_PAUSE("play_pause", "Пауза", "SPACE", "ctrl+alt+SPACE"),
+    NEXT("next", "Следующий", "RIGHT", "ctrl+alt+RIGHT"),
+    PREV("prev", "Предыдущий", "LEFT", "ctrl+alt+LEFT");
 
     /** Подпись на текущем языке: переводится при показе, а не один раз при запуске. */
     val label: String get() = tr(key)
@@ -146,29 +141,6 @@ data class Chord(
     }
 }
 
-/** Фокус в текстовом поле: пока он там, «голые» клавиши окна (буквы, пробел…) уходят в поле, а не в горячие клавиши. */
-object TextFocus {
-    private val n = java.util.concurrent.atomic.AtomicInteger(0)
-    val active: Boolean get() = n.get() > 0
-    fun enter() { n.incrementAndGet() }
-    fun leave() { n.updateAndGet { if (it > 0) it - 1 else 0 } }
-}
-
-/** Вешается на каждое текстовое поле. */
-@Composable
-fun Modifier.trackTextFocus(): Modifier {
-    val had = remember { BooleanArray(1) }
-    DisposableEffect(Unit) {
-        onDispose { if (had[0]) { had[0] = false; TextFocus.leave() } }
-    }
-    return this.onFocusChanged { s ->
-        if (s.hasFocus != had[0]) {
-            had[0] = s.hasFocus
-            if (s.hasFocus) TextFocus.enter() else TextFocus.leave()
-        }
-    }
-}
-
 /** Результат режима «нажмите сочетание» в настройках. */
 sealed interface Capture {
     data object Cancel : Capture
@@ -179,7 +151,7 @@ sealed interface Capture {
 }
 
 /**
- * Горячие клавиши. ВЫКЛЮЧЕНЫ по умолчанию (переключатель в настройках).
+ * Горячие клавиши. Включены по умолчанию (переключатель в настройках).
  *
  * Каждому действию можно назначить два сочетания (любые клавиши, с модификаторами или без):
  *  - «в окне» — пока приложение в фокусе; ловится на уровне AWT, раньше любой кнопки и поля в окне;
@@ -251,6 +223,11 @@ object Hotkeys {
         for (a in HotkeyAction.values()) {
             chordFor(a, HotkeyScope.WINDOW)?.let { w[it] = a }
             chordFor(a, HotkeyScope.GLOBAL)?.let { g[it] = a }
+        }
+        // сочетания «в окне» с Ctrl/Alt/Win и клавиши F1–F24 никому не мешают — работают и при свёрнутом окне
+        for ((chord, action) in w) {
+            val safe = chord.ctrl || chord.alt || chord.meta || Regex("F\\d+").matches(chord.key.id)
+            if (safe && chord.key.vc >= 0 && !chord.isTextEditing()) g.putIfAbsent(chord, action)
         }
         windowMap = w
         globalMap = g
@@ -389,6 +366,8 @@ object Hotkeys {
         }
         if (!enabled) return
         val p = player ?: return
+        // печатаем в поле нашего окна: «голые» и «текстовые» сочетания глобального перехвата тоже молчат
+        val typing = TextFocus.active && KeyboardFocusManager.getCurrentKeyboardFocusManager().activeWindow != null
         when (code) {
             NativeKeyEvent.VC_MEDIA_PLAY -> p.togglePlayPause()
             NativeKeyEvent.VC_MEDIA_NEXT -> p.seekToNextMediaItem()
@@ -396,6 +375,7 @@ object Hotkeys {
             else -> {
                 val def = KeyTable.byVc(code) ?: return
                 val chord = nativeChord(def, modifiers)
+                if (typing && (!(chord.ctrl || chord.alt || chord.meta) || chord.isTextEditing())) return
                 globalMap[chord]?.let { run(it) }
             }
         }

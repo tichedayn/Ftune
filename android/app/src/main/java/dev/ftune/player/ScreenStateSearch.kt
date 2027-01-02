@@ -45,6 +45,25 @@ internal abstract class ScreenStateSearch(
 
     init { cancelSearchHook = cancelSearch }
 
+    /** Ввод в строке поиска: стёрли весь текст — убираются и результаты. */
+    val typeQuery: (String) -> Unit = { value ->
+        val erased = value.isBlank() && url.isNotBlank()
+        url = value
+        showSuggestions = true
+        if (erased) {
+            searchEmpty = false
+            cancelSearch()
+            closeImportResult()
+            selected = selected - results.map { it.url }.toSet()
+            results = emptyList()
+            nextPage = null
+            searchedQuery = ""
+            suggestions = emptyList()
+            error = null
+            info = null
+        }
+    }
+
     val runSearch: (String, SearchKind) -> Unit = { q, k ->
         launchSearch(main = true) {
             searching = true

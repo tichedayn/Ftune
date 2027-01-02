@@ -60,7 +60,7 @@ internal fun ScreenSearchPane(s: ScreenState, paneModifier: Modifier) {
                         }
                         CompactSearchField(
                             value = url,
-                            onValueChange = { url = it; showSuggestions = true },
+                            onValueChange = { typeQuery(it) },
                             placeholder = tr("Название песни или ссылка"),
                             modifier = Modifier.fillMaxWidth(),
                             onSubmit = { if (url.isNotBlank() && !busy) action() },

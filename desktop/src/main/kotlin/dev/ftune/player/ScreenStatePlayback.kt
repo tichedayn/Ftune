@@ -46,48 +46,66 @@ internal abstract class ScreenStatePlayback(
     
     }
 
-    val deleteTracks: (List<Track>) -> Unit = { list ->
-        libSel = libSel - list.map { it.file.absolutePath }.toSet()
-        scope.launch {
-            // 1) отпускаем файлы в плеере, 2) убираем из очереди, 3) стираем (с повторами)
-            withContext(Dispatchers.IO) { player.releaseFiles(list.map { it.file }) }
-            for (t in list) queue.remove(t.file.absolutePath)
-            val stuck = withContext(Dispatchers.IO) {
-                val failed = ArrayList<File>()
-                for (t in list) {
-                    val base = t.file.nameWithoutExtension
-                    if (!deleteFileReliably(t.file)) failed += t.file
-                    deleteFileReliably(File(dir, "$base.jpg"))
-                    deleteFileReliably(File(dir, "$base.txt"))
-                    DurationProbe.forget(t.file.absolutePath)
-                }
-                store.removeAll(list.map { it.file.nameWithoutExtension })
-                if (failed.isNotEmpty()) PendingDelete.add(failed)
-                failed
+    private suspend fun removeTracks(list: List<Track>) {
+        // 1) отпускаем файлы в плеере, 2) убираем из очереди, 3) стираем (с повторами)
+        withContext(Dispatchers.IO) { player.releaseFiles(list.map { it.file }) }
+        for (t in list) queue.remove(t.file.absolutePath)
+        val stuck = withContext(Dispatchers.IO) {
+            val failed = ArrayList<File>()
+            for (t in list) {
+                val base = t.file.nameWithoutExtension
+                if (!deleteFileReliably(t.file)) failed += t.file
+                deleteFileReliably(coverFile(dir, base))
+                deleteFileReliably(infoFile(dir, base))
+                deleteFileReliably(File(AppPaths.systemMusicDir, t.file.name))
+                DurationProbe.forget(t.file.absolutePath)
             }
-            if (stuck.isNotEmpty()) {
-                Toaster.show(tr("Файл занят другой программой, удалится при следующем запуске: {0}", stuck.first().name))
-            }
-            refreshLibrary()
+            store.removeAll(list.map { it.file.nameWithoutExtension })
+            if (failed.isNotEmpty()) PendingDelete.add(failed)
+            failed
         }
+        if (stuck.isNotEmpty()) {
+            Toaster.show(tr("Файл занят другой программой, удалится при следующем запуске: {0}", stuck.first().name))
+        }
+        refreshLibrary()
     }
 
+    val deleteTracks: (List<Track>) -> Unit = { list ->
+        libSel = libSel - list.map { it.file.absolutePath }.toSet()
+        scope.launch { removeTracks(list) }
+    }
 
     // Полный сброс: настройки, плейлисты, история, отметки, запомненный трек; по желанию — и сами треки
     val resetAll: (Boolean) -> Unit = { wipeTracks ->
         scope.launch {
             Hotkeys.setGlobal(false)
             Hotkeys.resetDefaults()
+            // сначала прерываем загрузки: иначе файл ляжет в папку уже после сброса
+            worker?.cancel()
+            worker = null
+            dl = emptyList()
             // останавливаем воспроизведение и очищаем очередь
             if (player.mediaItemCount > 0) player.removeMediaItems(0, player.mediaItemCount)
-            if (wipeTracks) deleteTracks(tracks)
+            if (wipeTracks) {
+                removeTracks(tracks)
+                withContext(Dispatchers.IO) {
+                    val leftovers: List<File> = dir.walkBottomUp().filter { it != dir }.toList() +
+                        AppPaths.systemMusicDir.listFiles().orEmpty().filter { it.extension.lowercase() in AUDIO_EXT }
+                    val stuck = ArrayList<File>()
+                    for (file in leftovers) {
+                        if (!deleteFileReliably(file) && file.isFile) stuck.add(file)
+                    }
+                    if (stuck.isNotEmpty()) PendingDelete.add(stuck)
+                }
+            }
             store.resetAll()
             applyStoredSettings()
             onSetDark(systemDark) // тема снова по системной
             onSetTheme("classic")
             onSetDynamicThemes(false)
             store.dark = null
-            globalKeys = false
+            globalKeys = true
+            Hotkeys.setGlobal(true)
             activeGroup = null
             playingFrom = null
             selected = emptySet()

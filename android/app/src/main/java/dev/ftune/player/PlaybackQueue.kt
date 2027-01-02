@@ -51,6 +51,7 @@ class QueueManager(private val player: Player) {
         }
         val added = list.filter { it.mediaId != player.currentMediaItem?.mediaId }.distinctBy { it.mediaId }
         val ids = added.map { it.mediaId }.toSet()
+        UserQueue.next = UserQueue.next - ids
         arrange(queuedItems().filter { it.mediaId !in ids } + added)
     }
 
@@ -173,7 +174,7 @@ class QueueManager(private val player: Player) {
         arrange(queuedItems())
     }
 
-    /** «Играть следующим»: ставит трек первым в очередь. */
+    /** «Играть следующим»: впереди очереди, после ранее выбранных так же. */
     fun playNext(item: MediaItem) {
         if (player.mediaItemCount == 0) {
             play(listOf(item), 0)
@@ -181,7 +182,26 @@ class QueueManager(private val player: Player) {
         }
         syncOriginal()
         if (player.currentMediaItem?.mediaId == item.mediaId) return
-        arrange(listOf(item) + queuedItems().filter { it.mediaId != item.mediaId })
+        val (first, rest) = queuedItems().filter { it.mediaId != item.mediaId }.partition { it.mediaId in UserQueue.next }
+        UserQueue.next = first.mapTo(HashSet()) { it.mediaId } + item.mediaId
+        arrange(first + item + rest)
+    }
+
+    /** Трек отредактировали: подменяет его в очереди, текущий продолжает с того же места. */
+    fun replace(oldId: String, item: MediaItem) {
+        if (item.mediaId != oldId) {
+            original = original.map { if (it == oldId) item.mediaId else it }
+            UserQueue.ids = UserQueue.ids.map { if (it == oldId) item.mediaId else it }
+        }
+        val i = (0 until player.mediaItemCount).firstOrNull { player.getMediaItemAt(it).mediaId == oldId } ?: return
+        if (i != player.currentMediaItemIndex || item.mediaId == oldId) {
+            player.replaceMediaItem(i, item)
+        } else {
+            val position = player.currentPosition
+            player.addMediaItem(i + 1, item)
+            player.seekTo(i + 1, position)
+            player.removeMediaItem(i)
+        }
     }
 
     /** Убирает трек из очереди (при удалении файла). */

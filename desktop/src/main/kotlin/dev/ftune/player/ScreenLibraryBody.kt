@@ -40,37 +40,6 @@ internal fun ColumnScope.ScreenLibraryBody(s: ScreenState) {
         val allSelected = shownTracks.isNotEmpty() && shownTracks.all { it.file.absolutePath in libSel }
         val selectedBases = tracks.filter { it.file.absolutePath in libSel }.map { it.file.nameWithoutExtension }
         val allPinned = selectedBases.isNotEmpty() && selectedBases.all { it in pinned }
-        LibrarySelectionToolbar(
-            selectedCount = libSel.size,
-            allSelected = allSelected,
-            allPinned = allPinned,
-            activePlaylist = activeGroup,
-            onQueue = {
-                queue.addToQueue(shownTracks.filter { it.file.absolutePath in libSel }.map { it.toItem() })
-                libSel = emptySet()
-            },
-            onToggleAll = {
-                libSel = if (allSelected) emptySet() else shownTracks.map { it.file.absolutePath }.toSet()
-            },
-            onTogglePin = {
-                store.setPinned(selectedBases, !allPinned)
-                pinned = store.pinned()
-                libSel = emptySet()
-            },
-            onAddToPlaylist = {
-                newGroupName = ""
-                groupTargets = tracks.filter { it.file.absolutePath in libSel }.map { it.title }
-            },
-            onRemoveFromPlaylist = { playlist ->
-                store.removeFromGroup(
-                    playlist,
-                    tracks.filter { it.file.absolutePath in libSel }.map { it.title }
-                )
-                groups = store.groups()
-                libSel = emptySet()
-            },
-            onDelete = { confirmDeleteSel = true }
-        )
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
         val wide = maxWidth >= 640.dp
         val trackList: @Composable (Modifier) -> Unit = { listMod ->
@@ -156,6 +125,20 @@ internal fun ColumnScope.ScreenLibraryBody(s: ScreenState) {
                                         groupMenu = false
                                         renameText = g
                                         renameGroupDialog = true
+                                    }
+                                )
+                                DropdownMenuItem(leadingIcon = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Image, null) },
+                                    text = { Text(tr("Сменить обложку…")) },
+                                    onClick = {
+                                        groupMenu = false
+                                        val picked = pickOpenFile(tr("Выберите картинку для обложки плейлиста"))
+                                        if (picked != null) scope.launch {
+                                            val err = withContext(Dispatchers.IO) {
+                                                try { store.setGroupCover(g, picked); null } catch (e: Exception) { e.message ?: e.toString() }
+                                            }
+                                            groupCovers = store.groupCovers()
+                                            Toaster.show(err ?: tr("Обложка плейлиста изменена"))
+                                        }
                                     }
                                 )
                                 DropdownMenuItem(leadingIcon = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Delete, null) }, 
@@ -293,6 +276,39 @@ internal fun ColumnScope.ScreenLibraryBody(s: ScreenState) {
             trackList(Modifier.fillMaxSize())
         }
         QueueButton(Modifier.align(Alignment.BottomEnd), { queue.playQueue(it) }, { a, b -> queue.moveQueued(a, b) }, { queue.removeQueued(it) })
+        LibrarySelectionToolbar(
+            selectedCount = libSel.size,
+            allSelected = allSelected,
+            allPinned = allPinned,
+            activePlaylist = activeGroup,
+            onQueue = {
+                queue.addToQueue(shownTracks.filter { it.file.absolutePath in libSel }.map { it.toItem() })
+                libSel = emptySet()
+            },
+            onToggleAll = {
+                libSel = if (allSelected) emptySet() else shownTracks.map { it.file.absolutePath }.toSet()
+            },
+            onTogglePin = {
+                store.setPinned(selectedBases, !allPinned)
+                pinned = store.pinned()
+                libSel = emptySet()
+            },
+            onAddToPlaylist = {
+                newGroupName = ""
+                groupTargets = tracks.filter { it.file.absolutePath in libSel }.map { it.title }
+            },
+            onRemoveFromPlaylist = { playlist ->
+                store.removeFromGroup(
+                    playlist,
+                    tracks.filter { it.file.absolutePath in libSel }.map { it.title }
+                )
+                groups = store.groups()
+                libSel = emptySet()
+            },
+            onDelete = { confirmDeleteSel = true },
+            // поверх списка: панель не сдвигает строки под пальцем во время выделения
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
         }
     }
 }

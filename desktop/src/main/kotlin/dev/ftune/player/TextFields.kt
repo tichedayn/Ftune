@@ -41,7 +41,7 @@ fun FtuneTextField(
             field = it
             if (it.text != value) onValueChange(it.text)
         },
-        modifier = modifier.focusRequester(focus),
+        modifier = modifier.focusRequester(focus).trackTextFocus(),
         label = label,
         singleLine = singleLine,
         enabled = enabled

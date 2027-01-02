@@ -108,7 +108,7 @@ object LibraryExport {
         zip.closeEntry()
     }
 
-    fun write(format: ExportFormat, out: OutputStream, tracks: List<Track>, store: LibraryStore) {
+    fun write(format: ExportFormat, out: OutputStream, tracks: List<Track>, store: LibraryStore, lyricsDir: File? = null) {
         val rows = rows(tracks, store)
         when (format) {
             ExportFormat.JSON -> out.write(buildJson(rows, "", store).toByteArray(Charsets.UTF_8))
@@ -127,6 +127,10 @@ object LibraryExport {
                     val t = r.track
                     copyFile(t.file, zip, "tracks/" + t.file.name)
                     t.cover?.takeIf { it.isFile }?.let { copyFile(it, zip, "covers/" + it.name) }
+                    // тексты, сдвиги с вырезами и свои .lrc
+                    if (lyricsDir != null) for ((ext, file) in lyricsForExport(lyricsDir, t.artist, t.title)) {
+                        copyFile(file, zip, "lyrics/${t.title}.$ext")
+                    }
                 }
             }
         }

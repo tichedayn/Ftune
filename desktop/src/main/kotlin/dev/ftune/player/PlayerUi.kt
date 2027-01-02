@@ -1,5 +1,7 @@
 package dev.ftune.player
 
+import androidx.compose.material.icons.rounded.PlaylistAdd
+import androidx.compose.material.icons.rounded.FormatQuote
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.animation.Crossfade
@@ -496,7 +498,7 @@ fun FullPlayer(
                         )
                         DropdownMenuItem(
                             text = { Text(tr("Тексты песен")) },
-                            leadingIcon = { Icon(Icons.Rounded.Lyrics, null) },
+                            leadingIcon = { Icon(Icons.Rounded.FormatQuote, null) },
                             onClick = {
                                 menu = false
                                 lyricsOpen = true
@@ -505,7 +507,7 @@ fun FullPlayer(
                         )
                         DropdownMenuItem(
                             text = { Text(tr("В плейлист…")) },
-                            leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, null) },
+                            leadingIcon = { Icon(Icons.Rounded.PlaylistAdd, null) },
                             onClick = {
                                 menu = false
                                 onAddToPlaylist()

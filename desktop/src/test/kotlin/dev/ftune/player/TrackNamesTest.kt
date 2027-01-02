@@ -88,7 +88,7 @@ class TrackNamesTest {
         val ext = listOf("m4a")
         assertEquals("Song", freeTrackBase(d, "Song", "A - Song", "u1", ext))
         java.io.File(d, "Song.m4a").writeText("x")
-        java.io.File(d, "Song.info").writeText("""{"url":"u1"}""")
+        infoFile(d, "Song").writeText("""{"url":"u1"}""")
         assertEquals("Song", freeTrackBase(d, "Song", "A - Song", "u1", ext)) // тот же ролик
         assertEquals("A - Song", freeTrackBase(d, "Song", "A - Song", "u2", ext))
         java.io.File(d, "A - Song.m4a").writeText("x")

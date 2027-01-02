@@ -50,8 +50,7 @@ internal fun BoxScope.ScreenTitleBar(s: ScreenState) {
                     modifier = Modifier.onGloballyPositioned { searchBounds = it.boundsInRoot() },
                     query = url,
                     onQueryChange = {
-                        url = it
-                        showSuggestions = true
+                        typeQuery(it)
                         if (it.isNotBlank()) openSearch()
                     },
                     open = searchOpen,

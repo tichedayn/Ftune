@@ -1,6 +1,7 @@
 package dev.ftune.player
 
-import androidx.compose.material.icons.rounded.AddToQueue
+import androidx.compose.material.icons.rounded.PlaylistAdd
+import androidx.compose.material.icons.rounded.PlaylistPlay
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MoreVert
@@ -32,12 +33,13 @@ internal fun LibrarySelectionToolbar(
     onAddToPlaylist: () -> Unit,
     onRemoveFromPlaylist: (String) -> Unit,
     onDelete: () -> Unit,
-    onQueue: () -> Unit
+    onQueue: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     if (selectedCount == 0) return
     var menu by remember { mutableStateOf(false) }
 
-    Surface(tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
+    Surface(tonalElevation = 3.dp, modifier = modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -52,9 +54,6 @@ internal fun LibrarySelectionToolbar(
                 Modifier.weight(1f),
                 style = MaterialTheme.typography.titleMedium
             )
-            IconButton(onClick = onQueue) {
-                Icon(Icons.Rounded.AddToQueue, tr("В очередь"))
-            }
             IconButton(onClick = onDelete) {
                 Icon(Icons.Rounded.Delete, tr("Удалить"))
             }
@@ -63,6 +62,14 @@ internal fun LibrarySelectionToolbar(
                     Icon(Icons.Rounded.MoreVert, tr("Ещё"))
                 }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(
+                        text = { Text(tr("В очередь")) },
+                        leadingIcon = { Icon(Icons.Rounded.PlaylistPlay, null) },
+                        onClick = {
+                            menu = false
+                            onQueue()
+                        }
+                    )
                     DropdownMenuItem(
                         text = { Text(if (allPinned) tr("Открепить") else tr("Закрепить")) },
                         leadingIcon = { Icon(Icons.Rounded.PushPin, null) },
@@ -73,7 +80,7 @@ internal fun LibrarySelectionToolbar(
                     )
                     DropdownMenuItem(
                         text = { Text(tr("В плейлист…")) },
-                        leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, null) },
+                        leadingIcon = { Icon(Icons.Rounded.PlaylistAdd, null) },
                         onClick = {
                             menu = false
                             onAddToPlaylist()

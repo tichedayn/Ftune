@@ -526,6 +526,16 @@ class QueuePlayer(private val engines: List<AudioEngine>) : Player {
         setPlaying(false)
     }
 
+    override fun replaceItem(oldId: String, item: MediaItem) {
+        synchronized(lock) {
+            for (i in items.indices) if (items[i].mediaId == oldId) items[i] = item
+            val at = order.indexOf(oldId)
+            if (at >= 0) order[at] = item.mediaId
+            if (loadedId == oldId) loadedId = item.mediaId
+            if (items.getOrNull(index)?.mediaId == item.mediaId) notifyTransition(item)
+        }
+    }
+
     override fun addListener(listener: Player.Listener) {
         listeners.add(listener)
     }

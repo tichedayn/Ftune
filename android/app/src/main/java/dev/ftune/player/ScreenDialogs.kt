@@ -125,19 +125,33 @@ internal fun ScreenDialogs(s: ScreenState) {
                 track = t,
                 isCurrent = t.file.absolutePath == currentId,
                 onDismiss = { editTarget = null },
-                onSave = { title, artist ->
-                    // при переименовании трек нельзя оставлять в очереди под старым путём
-                    if (sanitizeTrackName(title) != t.title) queue.remove(t.file.absolutePath)
+                onSave = { title, artist, cover ->
+                    val oldPath = t.file.absolutePath
+                    val newBase = sanitizeTrackName(title)
                     scope.launch {
-                        val err = withContext(Dispatchers.IO) { applyTrackEdit(dir, store, t, title, artist) }
-                        if (err != null) {
-                            android.widget.Toast.makeText(ctx, err, android.widget.Toast.LENGTH_LONG).show()
-                        } else {
-                            moveLyrics(java.io.File(ctx.filesDir, "lyrics4"), t.artist, t.title, artist.trim(), sanitizeTrackName(title))
-                            refreshLibrary()
-                            editTarget = null
-                            android.widget.Toast.makeText(ctx, tr("Изменения сохранены"), android.widget.Toast.LENGTH_SHORT).show()
+                        var fresh: Track? = null
+                        val err = withContext(Dispatchers.IO) {
+                            applyTrackEdit(dir, store, t, title, artist) ?: try {
+                                cover?.let { saveCoverAsJpeg(it, coverFile(dir, newBase)) }
+                                fresh = loadTracks(dir).firstOrNull { it.title == newBase && it.file.extension == t.file.extension }
+                                val file = fresh?.file
+                                if (file != null && file.name != t.file.name) {
+                                    deleteMusicCopy(ctx, t.file.name)
+                                    if (copyToMusic) exportToMusic(ctx, file)
+                                }
+                                null
+                            } catch (e: Exception) { e.message ?: e.toString() }
                         }
+                        // плеер переводим на новое имя и обложку, не прерывая трек
+                        val renamed = java.io.File(dir, "$newBase.${t.file.extension}")
+                        val now = fresh ?: if (renamed.isFile) Track(renamed, newBase, artist.trim(), null) else null
+                        now?.let { queue.replace(oldPath, it.toItem()) }
+                        if (err == null) {
+                            moveLyrics(java.io.File(ctx.filesDir, "lyrics4"), t.artist, t.title, artist.trim(), newBase)
+                            editTarget = null
+                        }
+                        refreshLibrary()
+                        android.widget.Toast.makeText(ctx, err ?: tr("Изменения сохранены"), android.widget.Toast.LENGTH_SHORT).show()
                     }
                 }
             )

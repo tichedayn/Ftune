@@ -121,7 +121,7 @@ private fun toLrc(hit: LyricsHit, time: (Long) -> Long): String = hit.lines.join
 }
 
 /** Свои тексты лежат отдельно от кеша: его очистка и повторный поиск их не трогают. */
-private fun ownFile(cache: File) = File(File(cache.parentFile?.parentFile, "lyrics_user"), cache.nameWithoutExtension + ".lrc")
+internal fun ownFile(cache: File) = File(File(cache.parentFile?.parentFile, "lyrics_user"), cache.nameWithoutExtension + ".lrc")
 
 /** За сколько до начала пения идёт отсчёт. */
 private const val COUNT_MS = 2000L
@@ -654,7 +654,7 @@ internal fun clearLyricsMemory() {
     LyricsMemory.chosen.clear()
 }
 
-private fun lyricsFile(dir: File, artist: String?, title: String?) = File(dir, "$artist|$title".hashCode().toString() + ".json")
+internal fun lyricsFile(dir: File, artist: String?, title: String?) = File(dir, "$artist|$title".hashCode().toString() + ".json")
 
 /** Трек переименовали: сохранённый текст и сдвиг переезжают вместе с ним. */
 internal fun moveLyrics(dir: File, artist: String, title: String, newArtist: String, newTitle: String) {
@@ -1149,8 +1149,8 @@ internal fun LyricsPanel(
                         (if (result.verified) "✓ " else "? ") + result.artist + " — " + result.title + " · " + chosen.source,
                         fontSize = 12.sp
                     )
-                    OutlinedTextField(query.first, { query = it to query.second }, label = { Text(tr("Исполнитель")) }, singleLine = true)
-                    OutlinedTextField(query.second, { query = query.first to it }, label = { Text(tr("Название")) }, singleLine = true)
+                    OutlinedTextField(query.first, { query = it to query.second }, label = { Text(tr("Исполнитель")) }, singleLine = true, modifier = Modifier.trackTextFocus())
+                    OutlinedTextField(query.second, { query = query.first to it }, label = { Text(tr("Название")) }, singleLine = true, modifier = Modifier.trackTextFocus())
                     TextButton(onClick = { reload++; onTools(false) }) { Text(tr("Найти заново")) }
                 }
                 itemsIndexed(result?.hits.orEmpty()) { i, hit ->

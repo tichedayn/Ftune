@@ -89,7 +89,7 @@ internal fun PreloadNextBlur(player: Player, currentId: String?, shuffle: Boolea
         val idx = player.nextMediaItemIndex
         if (idx < 0 || idx >= player.mediaItemCount) return@LaunchedEffect
         val audio = File(player.getMediaItemAt(idx).mediaId)
-        val cover = File(audio.parentFile, audio.nameWithoutExtension + ".jpg")
+        val cover = coverFile(audio.parentFile, audio.nameWithoutExtension)
         withContext(Dispatchers.IO) {
             try {
                 if (cover.exists()) blurFor(cover)

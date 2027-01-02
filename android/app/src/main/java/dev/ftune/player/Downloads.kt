@@ -214,7 +214,7 @@ fun saveExtras(info: StreamInfo, dir: File, base: String, parsed: ParsedName? = 
             verifiedArtist(if (parsed.artist.isNotBlank()) parsed.artist + " - " + parsed.title else parsed.title, who)
         } else verifiedArtist(info.name, channel)
         savedArtist = artist
-        File(dir, "$base.txt").writeText(artist)
+        writeArtist(dir, base, artist)
     } catch (e: Exception) {
         e.printStackTrace()
     }
@@ -226,7 +226,7 @@ fun saveExtras(info: StreamInfo, dir: File, base: String, parsed: ParsedName? = 
         try {
             val rq = okhttp3.Request.Builder().url(url).header("User-Agent", NPDownloader.UA).build()
             val saved = NPDownloader.client.newCall(rq).execute().use { r ->
-                if (r.isSuccessful) File(dir, "$base.jpg").writeBytes(r.body!!.bytes())
+                if (r.isSuccessful) coverFile(dir, base).writeBytes(r.body!!.bytes())
                 r.isSuccessful
             }
             if (saved) break
@@ -329,7 +329,7 @@ fun downloadAudio(videoUrl: String, dir: File, onProgress: (Float) -> Unit): Fil
 
     // название и исполнитель из заголовка ролика; выключается в настройках
     val parsed = if (AutoNames.enabled) videoTrackName(info.name, info.uploaderName, info.description?.content) else null
-    val safe = if (parsed == null) info.name.replace(Regex("[\\/:*?\"<>|]"), "_").trim().take(100).ifEmpty { "track" }
+    val safe = if (parsed == null) freeTrackBase(dir, info.name.replace(Regex("[\\/:*?\"<>|]"), "_").trim().take(100).ifEmpty { "track" }, null, info.url, AUDIO_EXT)
         else freeTrackBase(
             dir,
             cleanBase(parsed.title).ifEmpty { "track" },
@@ -397,20 +397,19 @@ fun applyPlaylistMetadata(
         throw Exception(tr("Не удалось переименовать аудиофайл"))
     }
 
-    File(dir, "$oldBase.txt").delete()
 
     val newBase = target.nameWithoutExtension
     // своя обложка сервиса (ниже) заменит эту; если её нет, остаётся уже скачанная
-    val oldCover = File(dir, "$oldBase.jpg")
+    val oldCover = coverFile(dir, oldBase)
     if (newBase != oldBase && oldCover.exists()) {
-        File(dir, "$newBase.jpg").delete()
-        oldCover.renameTo(File(dir, "$newBase.jpg"))
+        coverFile(dir, newBase).delete()
+        oldCover.renameTo(coverFile(dir, newBase))
     }
-    val oldInfo = File(dir, "$oldBase.info")
-    if (oldInfo.exists()) oldInfo.renameTo(File(dir, "$newBase.info"))
+    val oldInfo = infoFile(dir, oldBase)
+    if (oldInfo.exists()) oldInfo.renameTo(infoFile(dir, newBase))
     writeImportSourceInfo(dir, newBase, track)
 
-    File(dir, "$newBase.txt").writeText(artistName)
+    writeArtist(dir, newBase, artistName)
 
     track.artworkUrl?.let { imageUrl ->
         try {
@@ -421,7 +420,7 @@ fun applyPlaylistMetadata(
 
             NPDownloader.client.newCall(request).execute().use {
                 if (it.isSuccessful) {
-                    File(dir, "$newBase.jpg")
+                    coverFile(dir, newBase)
                         .writeBytes(it.body!!.bytes())
                 }
             }

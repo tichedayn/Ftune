@@ -261,8 +261,10 @@ fun ListItem(
 /** Строка, которая по нажатию раскрывает содержимое. [forceOpen] — пока есть что показать. */
 @Composable
 fun Expandable(title: String, forceOpen: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
-    var open by rememberSaveable { mutableStateOf(false) }
-    val shown = open || forceOpen
+    var open by androidx.compose.runtime.remember { mutableStateOf(false) }
+    // появился прогресс или сообщение — раскрываемся, но свернуть всё равно можно
+    androidx.compose.runtime.LaunchedEffect(forceOpen) { if (forceOpen) open = true }
+    val shown = open
     val arrow by animateFloatAsState(if (shown) 180f else 0f, tween(260), label = "expandArrow")
     ListItem(
         headlineContent = { Text(title) },

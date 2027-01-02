@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material3.*
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -96,6 +97,7 @@ fun SettingsTab(
     onImportZip: () -> Unit,
     onImportFile: () -> Unit = {},
     importMessage: String?,
+    onLeaveTransfer: () -> Unit,
     onClearMarks: () -> Unit,
     historyCount: Int,
     onClearHistory: () -> Unit,
@@ -227,6 +229,8 @@ fun SettingsTab(
             }
             2 -> {
                 SettingsGroup(tr("Перенос библиотеки")) {
+                    // ушли с раздела — сообщения гаснут, и при возврате он снова свёрнут
+                    DisposableEffect(Unit) { onDispose { onLeaveTransfer() } }
                     Expandable(tr("Экспорт"), exporting || exportMessage != null) {
                         Text(
                             tr("Треков: {0} · {1}", trackCount, formatSize(totalBytes)),
@@ -238,7 +242,7 @@ fun SettingsTab(
                         val canExport = trackCount > 0 && !exporting
                         ExportButton(
                             Icons.Rounded.Archive, "ZIP",
-                            tr("Всё в одном архиве: треки, обложки, авторы, настройки, плейлисты и история"), canExport
+                            tr("Всё в одном архиве: треки, обложки, авторы, тексты, настройки, плейлисты и история"), canExport
                         ) { onExport(ExportFormat.ZIP) }
                         ExportButton(
                             Icons.Rounded.Code, "JSON",

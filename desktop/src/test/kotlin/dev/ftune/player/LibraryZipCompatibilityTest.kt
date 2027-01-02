@@ -130,7 +130,7 @@ class LibraryZipCompatibilityTest {
     fun exportedManifestKeepsFieldsOldVersionsRead() {
         val src = temporaryFolder.newFolder("manifest-src")
         val song = File(src, "song.m4a").apply { writeBytes(byteArrayOf(1, 2, 3)) }
-        File(src, "song.txt").writeText("Artist")
+        writeArtist(src, "song", "Artist")
         val store = LibraryStore(File(temporaryFolder.root, "manifest-store.json"))
         val archive = ByteArrayOutputStream()
         LibraryExport.write(ExportFormat.ZIP, archive, listOf(Track(song, "song", "Artist", null)), store)
@@ -181,8 +181,8 @@ class LibraryZipCompatibilityTest {
         val r = importBytes(bytes, dst, LibraryStore(File(temporaryFolder.root, "bare-store.json")))
         assertEquals(1, r.imported)
         assertEquals(null, r.state)
-        assertTrue(File(dst, "a.jpg").exists())
-        assertEquals("Band", File(dst, "a.txt").readText())
+        assertTrue(coverFile(dst, "a").exists())
+        assertEquals("Band", readArtist(dst, "a"))
     }
 
     @Test
@@ -191,15 +191,15 @@ class LibraryZipCompatibilityTest {
         val bytes = zipOf("tracks/b.jpg" to byteArrayOf(5), "tracks/b.txt" to "Who".toByteArray(), "tracks/b.mp3" to byteArrayOf(2))
         val r = importBytes(bytes, dst, LibraryStore(File(temporaryFolder.root, "order-store.json")))
         assertEquals(1, r.imported)
-        assertTrue(File(dst, "b.jpg").exists())
-        assertTrue(File(dst, "b.txt").exists())
+        assertTrue(coverFile(dst, "b").exists())
+        assertTrue(readArtist(dst, "b") == "Who")
     }
 
     @Test
     fun sameNameDifferentContentIsKeptUnderNewNameWithItsCover() {
         val dst = temporaryFolder.newFolder("clash-dst")
         File(dst, "song.mp3").writeBytes(byteArrayOf(1, 1, 1))
-        File(dst, "song.jpg").writeBytes(byteArrayOf(7))
+        coverFile(dst, "song").writeBytes(byteArrayOf(7))
         val manifest = JSONObject()
             .put("tracks", org.json.JSONArray().put(
                 JSONObject().put("title", "song").put("file", "tracks/song.mp3").put("playlists", org.json.JSONArray().put("Mix"))
@@ -217,9 +217,9 @@ class LibraryZipCompatibilityTest {
         assertEquals(1, r.imported)
         assertEquals(1, r.renamed)
         assertEquals(listOf<Byte>(1, 1, 1), File(dst, "song.mp3").readBytes().toList())
-        assertEquals(listOf<Byte>(7), File(dst, "song.jpg").readBytes().toList())
+        assertEquals(listOf<Byte>(7), coverFile(dst, "song").readBytes().toList())
         assertEquals(listOf<Byte>(2, 2, 2), File(dst, "song (2).mp3").readBytes().toList())
-        assertEquals(listOf<Byte>(8), File(dst, "song (2).jpg").readBytes().toList())
+        assertEquals(listOf<Byte>(8), coverFile(dst, "song (2)").readBytes().toList())
         assertEquals(listOf("song (2)"), store.groups()["Mix"])
     }
 

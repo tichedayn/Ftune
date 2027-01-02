@@ -99,6 +99,7 @@ internal fun langEnglishPart6(): Map<String, String> = mapOf(
     "Окно и клавиши" to "Window and keys",
     "Ничего не найдено по «{0}», показаны результаты по «{1}»" to "Nothing found for “{0}”, showing results for “{1}”",
     "В очередь" to "Add to queue",
+    "Выберите картинку для обложки трека" to "Choose a cover image for the track",
     "Текст песни" to "Lyrics",
     "Текст не найден" to "Lyrics not found",
     "Найдено только по названию" to "Matched by title only",

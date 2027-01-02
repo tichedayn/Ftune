@@ -87,10 +87,10 @@ fun importAudioFiles(files: List<File>, dir: File): AddResult {
             tagTitle = tag?.getFirst(FieldKey.TITLE)
             val artist = tag?.getFirst(FieldKey.ARTIST)?.trim().orEmpty()
             tagArtist = artist
-            if (artist.isNotEmpty()) File(dir, "$base.txt").writeText(artist)
+            if (artist.isNotEmpty()) writeArtist(dir, base, artist)
             val art = tag?.firstArtwork?.binaryData
             if (art != null && art.isNotEmpty() && decodeImage(art) != null) {
-                File(dir, "$base.jpg").writeBytes(art) // Skia определяет формат по содержимому
+                coverFile(dir, base).writeBytes(art) // Skia определяет формат по содержимому
                 covers++
             }
         } catch (error: Throwable) {
@@ -101,7 +101,7 @@ fun importAudioFiles(files: List<File>, dir: File): AddResult {
             // чистое название (из тега или имени файла) и исполнитель, если в тегах его нет
             val parsed = cleanImportName(src.nameWithoutExtension, tagTitle, tagArtist)
             base = renameImported(dir, base, ext, parsed.title, AUDIO_EXT)
-            if (parsed.artist.isNotBlank()) runCatching { File(dir, "$base.txt").writeText(parsed.artist) }
+            if (parsed.artist.isNotBlank()) runCatching { writeArtist(dir, base, parsed.artist) }
         }
         added += base
     }
@@ -110,4 +110,4 @@ fun importAudioFiles(files: List<File>, dir: File): AddResult {
 
 private fun isTaken(dir: File, base: String): Boolean =
     AUDIO_EXT.any { File(dir, "$base.$it").exists() } ||
-            File(dir, "$base.jpg").exists() || File(dir, "$base.txt").exists()
+            coverFile(dir, base).exists() || infoFile(dir, base).exists()

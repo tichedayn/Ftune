@@ -131,23 +131,15 @@ data class Track(val file: File, val title: String, val artist: String, val cove
 val AUDIO_EXT = setOf("m4a", "webm", "opus", "ogg", "oga", "mp3", "flac", "wav", "aac")
 
 fun loadTracks(dir: File): List<Track> {
+    migrateLibrary(dir, AUDIO_EXT)
     val files = dir.listFiles() ?: return emptyList()
-    // один просмотр папки: наличие обложки и файла с исполнителем проверяется по имени, без отдельных запросов к диску
-    val byName = HashMap<String, File>(files.size * 2)
-    for (f in files) byName[f.name] = f
     return files.asSequence()
         .filter { it.extension.lowercase() in AUDIO_EXT }
         .sortedBy { it.name.lowercase() }
         .map { f ->
             val base = f.nameWithoutExtension
-            val cover = byName["$base.jpg"]
-            val txt = byName["$base.txt"]
-            val artist = try {
-                txt?.readText()?.trim() ?: ""
-            } catch (e: Exception) {
-                ""
-            }
-            Track(f, base, artist, cover, (cover?.lastModified() ?: 0L) + (txt?.lastModified() ?: 0L))
+            val cover = coverFile(dir, base).takeIf { it.exists() }
+            Track(f, base, readArtist(dir, base), cover, (cover?.lastModified() ?: 0L) + infoFile(dir, base).lastModified())
         }
         .toList()
 }
@@ -203,8 +195,20 @@ fun fmt(ms: Long): String {
     return "%d:%02d".format(s / 60, s % 60)
 }
 
+/** Удаляет копию из Музыка/Ftune; [name] = null — все копии, созданные приложением. */
+fun deleteMusicCopy(ctx: Context, name: String?) {
+    if (Build.VERSION.SDK_INT < 29) return
+    AppLog.logged("deleteMusicCopy") {
+        val where = "${MediaStore.Audio.Media.RELATIVE_PATH}=?" +
+            if (name != null) " AND ${MediaStore.Audio.Media.DISPLAY_NAME}=?" else ""
+        val args = listOfNotNull("Music/Ftune/", name).toTypedArray()
+        ctx.contentResolver.delete(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, where, args)
+    }
+}
+
 fun exportToMusic(ctx: Context, file: File) {
     if (Build.VERSION.SDK_INT < 29) return
+    deleteMusicCopy(ctx, file.name) // иначе система создаёт дубликат «название (1)»
     val mime = when (file.extension.lowercase()) {
         "webm" -> "audio/webm"
         "opus", "ogg", "oga" -> "audio/ogg"

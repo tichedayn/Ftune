@@ -190,7 +190,7 @@ internal abstract class ScreenStateLibrary(
                 try {
                     withContext(Dispatchers.IO) {
                         java.io.FileOutputStream(target).use { out ->
-                            LibraryExport.write(format, out, snapshot, store)
+                            LibraryExport.write(format, out, snapshot, store, java.io.File(System.getProperty("user.home"), ".ftune/lyrics4"))
                         }
                     }
                     exportMsg = tr("Экспортировано треков: {0} ({1})", snapshot.size, format.name)
@@ -208,7 +208,7 @@ internal abstract class ScreenStateLibrary(
             importMsg = tr("Импорт…")
             try {
                 val r = withContext(Dispatchers.IO) {
-                    LibraryImport.importZip({ picked.inputStream() }, dir, store)
+                    LibraryImport.importZip({ picked.inputStream() }, dir, store, java.io.File(System.getProperty("user.home"), ".ftune/lyrics4"))
                 }
                 if (target != null && r.bases.isNotEmpty()) {
                     store.addToGroup(target, r.bases.toList())

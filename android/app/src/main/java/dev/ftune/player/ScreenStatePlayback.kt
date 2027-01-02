@@ -48,8 +48,9 @@ internal abstract class ScreenStatePlayback(
         for (t in list) {
             queue.remove(t.file.absolutePath)
             t.file.delete()
-            File(dir, t.file.nameWithoutExtension + ".jpg").delete()
-            File(dir, t.file.nameWithoutExtension + ".txt").delete()
+            coverFile(dir, t.file.nameWithoutExtension).delete()
+            infoFile(dir, t.file.nameWithoutExtension).delete()
+            deleteMusicCopy(ctx, t.file.name)
         }
         store.removeAll(list.map { it.file.nameWithoutExtension })
         libSel = libSel - list.map { it.file.absolutePath }.toSet()
@@ -94,7 +95,15 @@ internal abstract class ScreenStatePlayback(
             player.pause()
             player.removeMediaItems(0, player.mediaItemCount)
         }
-        if (wipeTracks) deleteTracks(tracks)
+        // иначе идущая загрузка положит файл уже после сброса
+        worker?.cancel()
+        worker = null
+        dl = emptyList()
+        if (wipeTracks) {
+            deleteTracks(tracks)
+            dir.listFiles()?.forEach { it.deleteRecursively() }
+            deleteMusicCopy(ctx, null)
+        }
         store.resetAll()
         applyStoredSettings()
         onSetDark(systemDark) // тема снова по системной

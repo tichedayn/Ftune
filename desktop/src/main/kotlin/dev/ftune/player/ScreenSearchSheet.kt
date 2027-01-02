@@ -29,8 +29,7 @@ internal fun BoxScope.ScreenSearchSheet(s: ScreenState) {
             topInset = topInset,
             query = url,
             onQueryChange = {
-                url = it
-                showSuggestions = true
+                typeQuery(it)
             },
             onSubmit = { if (url.isNotBlank() && !busy) action() },
             onDismiss = { searchSheet = false },

@@ -51,6 +51,7 @@ internal fun ColumnScope.ScreenHomeTab(s: ScreenState) {
                             },
                             onPlayPlaylist = playPlaylist,
                             onRenamePlaylist = { g -> activeGroup = g; renameText = g; renameGroupDialog = true },
+                            onChangeCover = { g -> activeGroup = g; pickCoverLauncher.launch("image/*") },
                             onDeletePlaylist = { g -> activeGroup = g; deleteGroupDialog = true },
                             onCreatePlaylist = { name ->
                                 store.addToGroup(name, emptyList())
