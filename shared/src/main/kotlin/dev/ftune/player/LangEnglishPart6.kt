@@ -1,6 +1,7 @@
 package dev.ftune.player
 
 internal fun langEnglishPart6(): Map<String, String> = mapOf(
+    "Трей и горячие клавиши" to "Tray and hotkeys",
     "О треке" to "Track info",
     "Файл .lrc" to ".lrc file",
     "Загрузить" to "Load",
@@ -120,6 +121,12 @@ internal fun langEnglishPart6(): Map<String, String> = mapOf(
     "Чистить названия новых треков" to "Clean up names of new tracks",
     "Убирает «Official Video», «[Lyrics]» и т. п. и берёт исполнителя из «Артист - Название»" to "Removes “Official Video”, “[Lyrics]” and the like, and takes the artist from “Artist - Title”",
     "Очередь" to "Queue",
+    "Очистить очередь" to "Clear queue",
+    "Чистый экран" to "Clean screen",
+    "Включается через {0} с" to "Starts after {0} s",
+    "Задержка и пульс" to "Delay and pulse",
+    "Пульс на чистом экране" to "Pulse on clean screen",
+    "Работает, когда включён пульс под музыку" to "Works when music pulse is on",
     "Перетащить" to "Drag",
     "Вперемешку" to "Shuffle",
     "Тексты песен" to "Lyrics",

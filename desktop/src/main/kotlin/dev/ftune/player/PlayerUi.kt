@@ -48,6 +48,7 @@ import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Repeat
@@ -339,6 +340,9 @@ fun MiniPlayer(
     }
 }
 
+/** Большой обложке мало обычных 640 px: у картинки 16:9 после обрезки оставалось бы всего 360. */
+private const val BIG_COVER_SIDE = 1600
+
 @Composable
 fun FullPlayer(
     player: Player,
@@ -489,6 +493,14 @@ fun FullPlayer(
                     }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         DropdownMenuItem(
+                            text = { Text(tr("Чистый экран")) },
+                            leadingIcon = { Icon(Icons.Rounded.Fullscreen, null) },
+                            onClick = {
+                                menu = false
+                                UserActivity.manual = true
+                            }
+                        )
+                        DropdownMenuItem(
                             text = { Text(tr("Эквалайзер")) },
                             leadingIcon = { Icon(Icons.Rounded.GraphicEq, null) },
                             onClick = {
@@ -569,7 +581,8 @@ fun FullPlayer(
                         )
                         .then(if (up == 0f) morph.bigCoverModifier else Modifier),
                     corner = androidx.compose.ui.unit.lerp(24.dp, 12.dp, up),
-                    iconSize = androidx.compose.ui.unit.lerp(96.dp, 28.dp, up)
+                    iconSize = androidx.compose.ui.unit.lerp(96.dp, 28.dp, up),
+                    maxSide = BIG_COVER_SIDE
                 )
             }
             }
@@ -671,6 +684,20 @@ fun FullPlayer(
             Spacer(Modifier.height(8.dp))
             }
         }
+        CleanScreen(
+            enabled = track != null && !lyricsOpen && !menu && !eqOpen,
+            title = track?.title.orEmpty(),
+            artist = track?.artist.orEmpty(),
+            background = { BlurredCoverBackground(track?.cover, track?.stamp ?: 0L) },
+            cover = { Cover(track?.cover, it, corner = 24.dp, iconSize = 96.dp, maxSide = BIG_COVER_SIDE) },
+            timeline = {
+                MinimalTimeline(
+                    position = smooth, duration = duration, onDragging = {},
+                    onSeek = { ms -> player.seekTo(ms); smooth.snapTo(ms); position = ms }
+                )
+            },
+            beat = { pulse.floatValue * Pulse.strength }
+        )
         }
     }
 }

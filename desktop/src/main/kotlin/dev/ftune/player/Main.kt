@@ -85,11 +85,18 @@ fun main(args: Array<String>) {
     SleepTimer.onExpire = { player.pause() }
     Hotkeys.init(player, store)
     Hotkeys.setGlobal(store.globalHotkeys)
+    CleanPrefs.delaySec = store.cleanDelaySec
+    CleanPrefs.pulse = store.cleanPulse
+    CleanPrefs.persist = { store.cleanDelaySec = CleanPrefs.delaySec; store.cleanPulse = CleanPrefs.pulse }
     Pulse.enabled = store.pulseEnabled
     Pulse.strength = store.pulseStrength
     Pulse.bounce = store.coverBounce
     Pulse.sensitivity = store.pulseSensitivity
     Pulse.vocal = store.pulseVocal
+    Pulse.persist = {
+        store.pulseEnabled = Pulse.enabled; store.pulseStrength = Pulse.strength
+        store.pulseSensitivity = Pulse.sensitivity; store.pulseVocal = Pulse.vocal; store.coverBounce = Pulse.bounce
+    }
     AutoNames.restore(store.autoNames)
     AutoNames.persist = { store.autoNames = AutoNames.enabled }
     AudioFx.restore(store.eqEnabled, store.eqGains, store.crossfadeEnabled, store.crossfadeSec, store.normalize)
@@ -204,8 +211,12 @@ fun main(args: Array<String>) {
         val requestClose: () -> Unit = {
             if (trayOk && store.trayOnClose) {
                 // сначала обычная системная анимация сворачивания, потом окно прячется — как при обычном закрытии
-                windowState.isMinimized = true
+                if (customFrame && WinFrame.ready) WinFrame.minimize() else windowState.isMinimized = true
                 closeScope.launch { kotlinx.coroutines.delay(260); windowVisible = false }
+            } else if (customFrame && WinFrame.ready) {
+                // сначала анимация закрытия, потом выход
+                WinFrame.hide()
+                closeScope.launch { kotlinx.coroutines.delay(250); quit() }
             } else quit()
         }
 
@@ -280,7 +291,7 @@ fun main(args: Array<String>) {
                 alpha = appear.value
                 scaleX = 0.94f + 0.06f * appear.value
                 scaleY = scaleX
-            }) {
+            }.trackActivity()) {
             App(
                 store, player, startUrl,
                 incomingUrl = incomingUrl,

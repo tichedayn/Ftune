@@ -1,5 +1,7 @@
 package dev.ftune.player
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.FormatQuote
 import androidx.compose.material.icons.rounded.Equalizer
@@ -38,6 +40,7 @@ import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Repeat
@@ -266,9 +269,37 @@ fun FullPlayer(
         }
     }
 
-    Surface(Modifier.fillMaxSize()) {
+    val pulse = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    val voice = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    val detector = remember { BeatDetector() }
+    val follower = remember { VoiceFollower() }
+    val glow = MaterialTheme.colorScheme.primary
+    LaunchedEffect(isPlaying, Pulse.enabled, track?.file) {
+        detector.reset()
+        follower.reset()
+        pulse.floatValue = 0f
+        voice.floatValue = 0f
+        if (isPlaying && Pulse.enabled) while (true) {
+            androidx.compose.runtime.withFrameNanos { now ->
+                val (bass, vocal) = PulseTap.now()
+                pulse.floatValue = detector.update(bass, now)
+                voice.floatValue = if (Pulse.vocal) follower.update(vocal, now) else 0f
+            }
+        }
+    }
+
+    Surface(Modifier.fillMaxSize().trackActivity()) {
         BlurredCoverBackground(track?.cover, track?.stamp ?: 0L)
         PreloadNextBlur(player, track?.file?.absolutePath, shuffle, repeatMode)
+        Box(Modifier.fillMaxSize().drawBehind {
+            val level = (pulse.floatValue + voice.floatValue * 0.4f) * Pulse.strength
+            if (level > 0.01f) drawRect(
+                Brush.radialGradient(
+                    listOf(glow.copy(alpha = (level * 0.35f).coerceIn(0f, 0.6f)), Color.Transparent),
+                    center = center, radius = size.maxDimension * 0.7f
+                )
+            )
+        })
         Column(
             Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
                 .swipeGestures(onDown = onClose, followDown = true)
@@ -293,6 +324,14 @@ fun FullPlayer(
                         Icon(Icons.Rounded.MoreVert, tr("Меню"))
                     }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(
+                            text = { Text(tr("Чистый экран")) },
+                            leadingIcon = { Icon(Icons.Rounded.Fullscreen, null) },
+                            onClick = {
+                                menu = false
+                                UserActivity.manual = true
+                            }
+                        )
                         DropdownMenuItem(
                             text = { Text(tr("Эквалайзер")) },
                             leadingIcon = { Icon(Icons.Rounded.GraphicEq, null) },
@@ -357,6 +396,11 @@ fun FullPlayer(
                 Modifier.align(Alignment.TopCenter)
                 .offset(y = androidx.compose.ui.unit.lerp((maxHeight - big) / 2, 0.dp, up))
                 .size(androidx.compose.ui.unit.lerp(big, 56.dp, up))
+                    .graphicsLayer {
+                        val k = if (Pulse.bounce) 1f + 0.04f * pulse.floatValue * Pulse.strength * (1f - up) else 1f
+                        scaleX = k
+                        scaleY = k
+                    }
                     .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { lyricsOpen = !lyricsOpen }
                     .then(
                         if (lyricsOpen) Modifier else Modifier.swipeGestures(
@@ -464,6 +508,21 @@ fun FullPlayer(
             )
             Spacer(Modifier.height(16.dp))
         }
+        androidx.activity.compose.BackHandler(UserActivity.manual) { UserActivity.close() }
+        CleanScreen(
+            enabled = track != null && !lyricsOpen && !menu && !eqOpen,
+            title = track?.title.orEmpty(),
+            artist = track?.artist.orEmpty(),
+            background = { BlurredCoverBackground(track?.cover, track?.stamp ?: 0L) },
+            cover = { Cover(track?.cover, it, corner = 24.dp, iconSize = 96.dp, maxSide = 1024) },
+            timeline = {
+                MinimalTimeline(
+                    position = smooth, duration = duration, onDragging = {},
+                    onSeek = { ms -> player.seekTo(ms); smooth.snapTo(ms); position = ms }
+                )
+            },
+            beat = { pulse.floatValue * Pulse.strength }
+        )
     }
 }
 

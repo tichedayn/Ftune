@@ -173,7 +173,7 @@ fun SettingsTab(
     val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
     val pages = listOf(
         SettingsPageInfo(tr("Основное"), tr("Общее"), tr("Язык, тема и оформление"), Icons.Rounded.Tune),
-        SettingsPageInfo(tr("Основное"), tr("Поведение"), tr("Трей, пульс фона, горячие клавиши"), Icons.Rounded.Keyboard),
+        SettingsPageInfo(tr("Основное"), tr("Поведение"), tr("Трей и горячие клавиши"), Icons.Rounded.Keyboard),
         SettingsPageInfo(tr("Плеер"), tr("Звук и музыка"), tr("Эквалайзер, переход между треками, свои файлы"), Icons.Rounded.GraphicEq),
         SettingsPageInfo(tr("Библиотека"), tr("Данные"), tr("Экспорт, импорт и сброс"), Icons.Rounded.Storage),
         SettingsPageInfo(tr("Ещё"), tr("О приложении"), tr("Версия, обновления, связь"), Icons.Rounded.Info)
@@ -258,56 +258,6 @@ fun SettingsTab(
                     supportingContent = { Text(tr("Крестик прячет окно, музыка играет. Выход — в трее")) },
                     trailingContent = { SmallSwitch(checked = trayOnClose, onCheckedChange = onTrayOnClose) }
                 )
-                ListItem(leadingContent = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Favorite, null) }, 
-                    headlineContent = { Text(tr("Пульс")) },
-                    supportingContent = { Text(if (pulseEnabled) tr("Включено") else tr("Выключено")) },
-                    modifier = Modifier.clickable { pulseOpen = true }
-                )
-                if (pulseOpen) {
-                    AlertDialog(
-                        onDismissRequest = { pulseOpen = false },
-                        title = { DialogTitle(Icons.Rounded.GraphicEq, tr("Пульс")) },
-                        text = {
-                            Column(Modifier.verticalScroll(rememberScrollState())) {
-                                ListItem(leadingContent = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Waves, null) }, 
-                                    headlineContent = { Text(tr("Пульс фона под музыку")) },
-                                    supportingContent = { Text(tr("Фон большого плеера бьётся в такт басу. Выключите, если мешает или нагружает систему")) },
-                                    trailingContent = { SmallSwitch(checked = pulseEnabled, onCheckedChange = onPulseEnabled) }
-                                )
-                                if (pulseEnabled) {
-                                    ListItem(leadingContent = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Bolt, null) }, 
-                                        headlineContent = { Text(tr("Сила пульса: {0}%", (pulseStrength * 100).toInt())) },
-                                        supportingContent = {
-                                            MiniSlider(pulseStrength, onPulseStrength, 0.25f..2f, onValueChangeFinished = onPulseStrengthDone)
-                                        }
-                                    )
-                                    ListItem(leadingContent = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Tune, null) }, 
-                                        headlineContent = { Text(tr("Чувствительность: {0}%", Math.round(pulseSensitivity * 100))) },
-                                        supportingContent = {
-                                            // шкала степенная: середина ползунка — обычные 100%, края — 50% и 200%
-                                            MiniSlider(
-                                                kotlin.math.log2(pulseSensitivity),
-                                                { onPulseSensitivity(Math.pow(2.0, it.toDouble()).toFloat()) },
-                                                -1f..1f,
-                                                onValueChangeFinished = onPulseSensitivityDone
-                                            )
-                                        }
-                                    )
-                                    ListItem(leadingContent = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Mic, null) }, 
-                                        headlineContent = { Text(tr("Реагировать на вокал")) },
-                                        supportingContent = { Text(tr("Мягкое светлое свечение в такт голосу, поверх басового пульса")) },
-                                        trailingContent = { SmallSwitch(checked = pulseVocal, onCheckedChange = onPulseVocal) }
-                                    )
-                                    ListItem(leadingContent = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Album, null) }, 
-                                        headlineContent = { Text(tr("Обложка подпрыгивает в бит")) },
-                                        trailingContent = { SmallSwitch(checked = coverBounce, onCheckedChange = onCoverBounce) }
-                                    )
-                                }
-                            }
-                        },
-                        confirmButton = { TextButton(onClick = { pulseOpen = false }) { Text(tr("Готово")) } }
-                    )
-                }
                 ListItem(leadingContent = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Keyboard, null) }, 
                     headlineContent = { Text(tr("Горячие клавиши")) },
                     supportingContent = { Text(if (globalHotkeys) tr("Включены") else tr("Выключены. Включите, чтобы сочетания заработали")) },

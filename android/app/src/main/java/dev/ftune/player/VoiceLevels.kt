@@ -101,25 +101,3 @@ private fun decodeVoice(file: File, active: () -> Boolean): FloatArray {
     }
     return FloatArray(last + 1) { if (count[it] > 0) sqrt(sum[it] / count[it]) else 0f }
 }
-
-/** Огибающая голоса 0..1: фон инструментов уходит в нижнюю границу. */
-internal class VoiceFollower {
-    private var lastNs = 0L
-    private var smooth = 0f
-    private var floor = Float.MAX_VALUE
-    private var top = 0f
-    private var shown = 0f
-
-    fun update(level: Float, nowNs: Long): Float {
-        val dt = if (lastNs == 0L) 0.016f else ((nowNs - lastNs) / 1e9f).coerceIn(0.001f, 0.1f)
-        lastNs = nowNs
-        fun follow(tau: Float) = 1f - exp(-dt / tau)
-        smooth += (level - smooth) * follow(if (level > smooth) 0.02f else 0.06f)
-        floor = if (smooth < floor) smooth else floor + (smooth - floor) * follow(2.5f)
-        top = max(smooth, top * exp(-dt / 6f))
-        val range = max(top - floor, max(top * 0.35f, 0.006f))
-        val x = ((smooth - floor) / range).coerceIn(0f, 1f)
-        shown += (x * x - shown) * follow(if (x * x > shown) 0.025f else 0.11f)
-        return shown.coerceIn(0f, 1f)
-    }
-}

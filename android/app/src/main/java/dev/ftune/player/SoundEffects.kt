@@ -26,6 +26,18 @@ fun initAudioFx(ctx: Context) {
     fxReady = true
     val store = LibraryStore(ctx.applicationContext)
     AudioFx.restore(store.eqEnabled, store.eqGains, store.crossfadeEnabled, store.crossfadeSec, store.normalize)
+    Pulse.enabled = store.pulseEnabled
+    Pulse.strength = store.pulseStrength
+    Pulse.sensitivity = store.pulseSensitivity
+    Pulse.vocal = store.pulseVocal
+    Pulse.bounce = store.coverBounce
+    Pulse.persist = {
+        store.pulseEnabled = Pulse.enabled; store.pulseStrength = Pulse.strength
+        store.pulseSensitivity = Pulse.sensitivity; store.pulseVocal = Pulse.vocal; store.coverBounce = Pulse.bounce
+    }
+    CleanPrefs.delaySec = store.cleanDelaySec
+    CleanPrefs.pulse = store.cleanPulse
+    CleanPrefs.persist = { store.cleanDelaySec = CleanPrefs.delaySec; store.cleanPulse = CleanPrefs.pulse }
     AutoNames.restore(store.autoNames)
     AutoNames.persist = { store.autoNames = AutoNames.enabled }
     Loudness.attachCache(java.io.File(ctx.filesDir, "loudness.tsv"))

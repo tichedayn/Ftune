@@ -55,6 +55,27 @@ class LibraryStore(ctx: Context) {
         get() = prefs.getBoolean("auto_names", true)
         set(value) { prefs.edit().putBoolean("auto_names", value).apply() }
 
+    var pulseEnabled: Boolean
+        get() = prefs.getBoolean("pulse_enabled", false)
+        set(value) { prefs.edit().putBoolean("pulse_enabled", value).apply() }
+    var pulseStrength: Float
+        get() = prefs.getFloat("pulse_strength", 1f)
+        set(value) { prefs.edit().putFloat("pulse_strength", value).apply() }
+    var pulseSensitivity: Float
+        get() = prefs.getFloat("pulse_sensitivity", 1f)
+        set(value) { prefs.edit().putFloat("pulse_sensitivity", value).apply() }
+    var pulseVocal: Boolean
+        get() = prefs.getBoolean("pulse_vocal", true)
+        set(value) { prefs.edit().putBoolean("pulse_vocal", value).apply() }
+    var cleanDelaySec: Int
+        get() = prefs.getInt("clean_delay", 30)
+        set(value) { prefs.edit().putInt("clean_delay", value).apply() }
+    var cleanPulse: Boolean
+        get() = prefs.getBoolean("clean_pulse", true)
+        set(value) { prefs.edit().putBoolean("clean_pulse", value).apply() }
+    var coverBounce: Boolean
+        get() = prefs.getBoolean("cover_bounce", true)
+        set(value) { prefs.edit().putBoolean("cover_bounce", value).apply() }
     var normalize: Boolean
         get() = prefs.getBoolean("normalize", false)
         set(value) { prefs.edit().putBoolean("normalize", value).apply() }

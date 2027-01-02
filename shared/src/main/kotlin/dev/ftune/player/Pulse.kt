@@ -1,25 +1,12 @@
 package dev.ftune.player
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
 import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.sqrt
 
-/**
- * Удары по резкому росту уровня баса. Сравниваем быстрое среднее (≈10 мс) с медленным (≈0,3 с):
- * разница — это «выброс» над текущим фоном, поэтому ровный гул и плавные нарастания ударов не дают,
- * а каждый кик, даже тихий, ловится. Порог адаптивный: среднее выбросов плюс их разброс за ≈1,5 с,
- * с нижней границей относительно верха шкалы (≈8 с, не зависит от громкости плеера).
- * После удара детектор «перезаряжается», когда выброс спадёт, и не срабатывает чаще чем раз в 90 мс.
- *
- * Старт трека / снятие с паузы: медленное среднее начинало с нуля, и первые ≈0,3 с любой звук выглядел
- * «резким ростом» — фон дёргался серией ложных вспышек (рябь). Теперь после тишины (и по [reset])
- * средние сразу выставляются на текущий уровень, а ~0,45 с удары не засчитываются, пока пороги прогреваются.
- */
-/** Пульс фона под музыку: можно выключить в настройках — тогда спектр не снимается и ничего не считается. */
+/** Пульс фона под музыку (ПК и Android). По умолчанию выключен: тогда звук не анализируется. */
 object Pulse {
     /** Сила вспышки и прыжка: 1 — обычная. */
     var strength by mutableFloatStateOf(1f)
@@ -29,13 +16,17 @@ object Pulse {
     var vocal by mutableStateOf(true)
     /** Подпрыгивает ли обложка в бит. */
     var bounce by mutableStateOf(true)
-    @Volatile var enabled: Boolean = true
+    private var on by mutableStateOf(false)
+    var enabled: Boolean
+        get() = on
         set(value) {
-            if (field == value) return
-            field = value
-            listeners.forEach { try { it() } catch (loggedError: Throwable) { AppLog.error("Caught exception in BeatDetector.Pulse.<init>", loggedError) } }
+            if (on == value) return
+            on = value
+            listeners.forEach { try { it() } catch (e: Throwable) { AppLog.error("Pulse listener failed", e) } }
         }
     val listeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
+    /** Сохраняет настройки; назначается платформой. */
+    var persist: () -> Unit = {}
 }
 
 class BeatDetector {
@@ -150,4 +141,39 @@ class VoiceFollower {
         shown += (target - shown) * follow(if (target > shown) 0.025f else 0.11f)
         return (shown * Pulse.sensitivity).coerceIn(0f, 1f)
     }
+}
+
+/** Настройки пульса в разделе «Звук» — одинаковые на ПК и Android. */
+@Composable
+fun PulseSection(switch: @Composable (checked: Boolean, onChange: (Boolean) -> Unit) -> Unit) {
+    ListItem(
+        headlineContent = { Text(tr("Пульс фона под музыку")) },
+        supportingContent = { Text(tr("Фон большого плеера бьётся в такт басу. Выключите, если мешает или нагружает систему")) },
+        trailingContent = { switch(Pulse.enabled) { Pulse.enabled = it; Pulse.persist() } }
+    )
+    if (!Pulse.enabled) return
+    ListItem(
+        headlineContent = { Text(tr("Сила пульса: {0}%", (Pulse.strength * 100).toInt())) },
+        supportingContent = { MiniSlider(Pulse.strength, { Pulse.strength = it }, 0.25f..2f, onValueChangeFinished = { Pulse.persist() }) }
+    )
+    ListItem(
+        headlineContent = { Text(tr("Чувствительность: {0}%", Math.round(Pulse.sensitivity * 100))) },
+        supportingContent = {
+            // шкала степенная: середина — 100%, края — 50% и 200%
+            MiniSlider(
+                kotlin.math.log2(Pulse.sensitivity),
+                { Pulse.sensitivity = Math.pow(2.0, it.toDouble()).toFloat() },
+                -1f..1f,
+                onValueChangeFinished = { Pulse.persist() }
+            )
+        }
+    )
+    ListItem(
+        headlineContent = { Text(tr("Реагировать на вокал")) },
+        trailingContent = { switch(Pulse.vocal) { Pulse.vocal = it; Pulse.persist() } }
+    )
+    ListItem(
+        headlineContent = { Text(tr("Обложка подпрыгивает в бит")) },
+        trailingContent = { switch(Pulse.bounce) { Pulse.bounce = it; Pulse.persist() } }
+    )
 }

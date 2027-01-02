@@ -86,24 +86,31 @@ private const val BLUR_DEBOUNCE_MS = 150L
 /** Сколько превью хранить на диске; при превышении самые старые удаляются. */
 private const val PREVIEW_KEEP = 400
 
-private val previewDir: File by lazy { File(AppPaths.dataDir, "cache/blur").also { it.mkdirs() } }
+private val previewDir: File by lazy {
+    // прежняя папка копила копии одной и той же картинки (имя зависело от даты файла) — удаляем её
+    File(AppPaths.dataDir, "cache/blur").deleteRecursively()
+    File(AppPaths.dataDir, "cache/blur2").also { it.mkdirs() }
+}
 
 private fun blurKey(cover: File): String = "${cover.absolutePath}:${cover.lastModified()}"
 
-private fun sha1Hex(text: String): String =
-    java.security.MessageDigest.getInstance("SHA-1").digest(text.toByteArray())
+private fun sha1Hex(data: ByteArray): String =
+    java.security.MessageDigest.getInstance("SHA-1").digest(data)
         .joinToString("") { "%02x".format(it) }
 
 /**
  * Маленькая (PREVIEW_SIDE×PREVIEW_SIDE) квадратная копия обложки. Берётся с диска, а если её ещё нет —
  * один раз делается из полной обложки. Так большая картинка декодируется только при первом показе трека.
  */
+@Synchronized
 private fun previewBytes(cover: File): ByteArray {
-    val file = File(previewDir, sha1Hex(blurKey(cover)) + ".jpg")
+    // имя — по содержимому обложки: одна картинка (весь альбом, перезаписанный файл) хранится один раз
+    val source = cover.readBytes()
+    val file = File(previewDir, sha1Hex(source) + ".jpg")
     try {
         if (file.exists() && file.length() > 0) return file.readBytes()
     } catch (loggedError: Exception) { AppLog.error("Caught exception in PlayerArtworkVisuals.previewBytes", loggedError) }
-    val src = org.jetbrains.skia.Image.makeFromEncoded(cover.readBytes())
+    val src = org.jetbrains.skia.Image.makeFromEncoded(source)
     val side = minOf(src.width, src.height).toFloat()
     val surface = org.jetbrains.skia.Surface.makeRasterN32Premul(PREVIEW_SIDE, PREVIEW_SIDE)
     surface.canvas.drawImageRect(
@@ -113,7 +120,7 @@ private fun previewBytes(cover: File): ByteArray {
     )
     val bytes = surface.makeImageSnapshot()
         .encodeToData(org.jetbrains.skia.EncodedImageFormat.JPEG, 90)?.bytes
-        ?: return cover.readBytes()
+        ?: return source
     try {
         file.writeBytes(bytes)
         trimPreviews()

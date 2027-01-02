@@ -74,6 +74,9 @@ object WinFrame {
         fun IsZoomed(hWnd: Pointer): Boolean
         fun SetWindowPos(hWnd: Pointer, after: Pointer?, x: Int, y: Int, cx: Int, cy: Int, flags: Int): Boolean
         fun GetSystemMetrics(index: Int): Int
+        fun SendMessageW(hWnd: Pointer, msg: Int, wParam: Long, lParam: Long): Long
+        fun GetCapture(): Pointer?
+        fun GetCursorPos(point: Pointer): Boolean
     }
 
     internal interface WndProc : Callback {
@@ -95,6 +98,11 @@ object WinFrame {
     private const val WS_MAXIMIZEBOX = 0x00010000L
     private const val WM_NCCALCSIZE = 0x0083
     private const val WM_NCLBUTTONDOWN = 0x00A1
+    private const val WS_CAPTION = 0x00C00000L
+    private const val WS_SYSMENU = 0x00080000L
+    private const val WM_NCACTIVATE = 0x0086
+    private const val WM_LBUTTONUP = 0x0202
+    private const val WM_DRAG = 0x8000 + 41 // своё сообщение: начать тянуть из потока окна
     private const val SWP_FLAGS = 0x0001 or 0x0002 or 0x0004 or 0x0010 or 0x0020 // NOSIZE|NOMOVE|NOZORDER|NOACTIVATE|FRAMECHANGED
 
     /** true — готово. false — окно ещё не создано, попробовать позже. */
@@ -120,13 +128,27 @@ object WinFrame {
                         }
                         return 0L
                     }
+                    // не даём системе нарисовать спрятанный заголовок при смене фокуса
+                    if (msg == WM_NCACTIVATE) return api.CallWindowProcW(old, hWnd, msg, wParam, -1L)
+                    if (msg == WM_DRAG) {
+                        // Захват мыши держит поток окна, поэтому отпустить его и запустить системный цикл можно только здесь
+                        val captured = api.GetCapture()
+                        api.ReleaseCapture()
+                        val pt = com.sun.jna.Memory(8)
+                        api.GetCursorPos(pt)
+                        val at = (pt.getInt(0).toLong() and 0xFFFF) or ((pt.getInt(4).toLong() and 0xFFFF) shl 16)
+                        api.SendMessageW(hWnd, WM_NCLBUTTONDOWN, wParam, at)
+                        // отпускание кнопки съел системный цикл — сообщаем о нём приложению
+                        if (captured != null) api.PostMessageW(captured, WM_LBUTTONUP, 0L, 0L)
+                        return 0L
+                    }
                     return api.CallWindowProcW(old, hWnd, msg, wParam, lParam)
                 }
             }
             proc = p
             // стиль «окно с рамкой» нужен системе, чтобы тянуть размер, разворачивать и прилипать к краям
             val style = Pointer.nativeValue(api.GetWindowLongPtrW(h, GWL_STYLE))
-            api.SetWindowLongPtrW(h, GWL_STYLE, Pointer(style or WS_THICKFRAME or WS_MINIMIZEBOX or WS_MAXIMIZEBOX))
+            api.SetWindowLongPtrW(h, GWL_STYLE, Pointer(style or WS_CAPTION or WS_SYSMENU or WS_THICKFRAME or WS_MINIMIZEBOX or WS_MAXIMIZEBOX))
             api.SetWindowLongPtrW(h, GWLP_WNDPROC, p)
             api.SetWindowPos(h, null, 0, 0, 0, 0, SWP_FLAGS)
             hwnd = h
@@ -153,12 +175,19 @@ object WinFrame {
 
     private fun startNc(hit: Int) {
         val h = hwnd ?: return
-        try {
-            u?.ReleaseCapture()
-            // PostMessage, а не SendMessage: системный цикл тянет окно в своём потоке, а поток интерфейса остаётся
-            // свободным и перерисовывает кадры во время изменения размера
-            u?.PostMessageW(h, WM_NCLBUTTONDOWN, hit.toLong(), 0L)
-        } catch (loggedError: Throwable) { AppLog.error("Caught exception in CustomFrame.startNc", loggedError) }
+        AppLog.logged("CustomFrame.startNc") { u?.PostMessageW(h, WM_DRAG, hit.toLong(), 0L) }
+    }
+
+    /** Свернуть с системной анимацией. */
+    fun minimize() {
+        val h = hwnd ?: return
+        AppLog.logged("CustomFrame.minimize") { u?.ShowWindow(h, 6 /* SW_MINIMIZE */) }
+    }
+
+    /** Спрятать с системной анимацией закрытия. */
+    fun hide() {
+        val h = hwnd ?: return
+        AppLog.logged("CustomFrame.hide") { u?.ShowWindow(h, 0 /* SW_HIDE */) }
     }
 }
 
@@ -201,7 +230,7 @@ fun WindowScope.AppTitleBar(
                                 // Пришли спустя 150 мс — значит системное перетаскивание не запустилось (так бывало
                                 // под прозрачной полосой), двигаем окно сами.
                                 if (!manual && System.currentTimeMillis() - startedAt > 150) manual = true
-                                if (manual && ptr0 != null && !WinFrame.isZoomed()) {
+                                if (manual && ptr0 != null && !WinFrame.ready) {
                                     val now = java.awt.MouseInfo.getPointerInfo()?.location
                                     if (now != null) window.setLocation(win0.x + now.x - ptr0.x, win0.y + now.y - ptr0.y)
                                 }
@@ -221,7 +250,7 @@ fun WindowScope.AppTitleBar(
         }
         Box(Modifier.align(Alignment.Center).fillMaxHeight(), contentAlignment = Alignment.Center) { center() }
         Row(Modifier.align(Alignment.CenterEnd).fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
-            CaptionButton(Icons.Rounded.Remove, tr("Свернуть")) { windowState.isMinimized = true }
+            CaptionButton(Icons.Rounded.Remove, tr("Свернуть")) { if (WinFrame.ready) WinFrame.minimize() else windowState.isMinimized = true }
             CaptionButton(
                 if (maximized) Icons.Rounded.FilterNone else Icons.Rounded.CropSquare,
                 if (maximized) tr("Восстановить") else tr("Развернуть"),

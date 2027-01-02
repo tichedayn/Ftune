@@ -1,31 +1,41 @@
 <div align="center">
 
-# Ftune
+<img src="https://capsule-render.vercel.app/api?type=waving&color=0:7F5AF0,100:2CB67D&height=220&section=header&text=Ftune&fontSize=80&fontColor=ffffff&fontAlignY=38" width="100%" alt="">
 
-**Твоя музыка. Твоя коллекция. Твои правила.**
+<img src="desktop/src/main/resources/icon.png" alt="Ftune" width="96">
 
-Музыкальный плеер для компьютера и Android: поиск, скачивание, организация и перенос собственной музыкальной коллекции.
+### Твоя музыка. Твоя библиотека. Твои правила.
 
-[Сайт](https://tichedayn.github.io/Ftune/) · [Последний релиз](../../releases/latest)
+Музыкальный плеер для Windows, macOS, Linux и Android
 
-[![Telegram](https://img.shields.io/badge/Telegram-канал-26A5E4?logo=telegram&logoColor=white)](https://t.me/fftune)
-[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
+[![Windows](https://img.shields.io/badge/Скачать_для-Windows-0078D4?style=for-the-badge&logo=windows11&logoColor=white)](https://github.com/tichedayn/Ftune/releases/latest)
+[![Android](https://img.shields.io/badge/Скачать-APK-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/tichedayn/Ftune/releases/latest/download/Ftune.apk)
 
-[**English**](README.md) | [Русский](README_RU.md)
+[![Release](https://img.shields.io/github/v/release/tichedayn/Ftune?style=flat-square&color=7F5AF0)](https://github.com/tichedayn/Ftune/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/tichedayn/Ftune/total?style=flat-square&color=2CB67D)](../../releases)
+[![Stars](https://img.shields.io/github/stars/tichedayn/Ftune?style=flat-square&color=f5b301)](../../stargazers)
+[![Telegram](https://img.shields.io/badge/Telegram-channel-26A5E4?style=flat-square&logo=telegram&logoColor=white)](https://t.me/fftune)
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue?style=flat-square)](LICENSE)
+
+[🌐 Сайт](https://tichedayn.github.io/Ftune/) · [English](README.md) | **Русский**
 
 </div>
 
----
+## 🎧 Возможности
 
-## О проекте
+| | | |
+|:-:|---|---|
+| 🔎 | **Поиск и загрузка** | По названию или ссылке, пачками |
+| 📚 | **Своя библиотека** | Свои файлы, названия и обложки |
+| 📥 | **Импорт плейлистов** | YouTube, Spotify, SoundCloud, Яндекс Музыка, M3U, JSON, CSV, TXT |
+| 🎚️ | **Звук** | Эквалайзер на 10 полос и кроссфейд |
+| ✨ | **Чистый экран** | Только обложка, название и таймлайн, по желанию с пульсом |
+| 🔁 | **Перенос коллекции** | Один ZIP между ПК и Android |
+| 🎨 | **Оформление** | Темы, светлая и тёмная, RU / EN |
 
-Ftune — музыкальный плеер для **Windows, macOS, Linux и Android**. В нём объединены поиск и воспроизведение музыки, собственная медиатека, плейлисты и импорт коллекций.
+## 🖼️ Скриншоты
 
-Версии для компьютера и Android используют единый формат данных, поэтому медиатеку можно переносить между устройствами. Экспортируй коллекцию в один ZIP-архив и продолжай слушать музыку там, где удобно.
-
-## Скриншоты
-
-### Плеер
+<div align="center">
 
 <table>
   <tr>
@@ -40,8 +50,6 @@ Ftune — музыкальный плеер для **Windows, macOS, Linux и An
   </tr>
 </table>
 
-### Медиатека и поиск
-
 <table>
   <tr>
     <td width="50%">
@@ -55,17 +63,7 @@ Ftune — музыкальный плеер для **Windows, macOS, Linux и An
   </tr>
 </table>
 
-## Возможности
-
-- **Поиск, скачивание и воспроизведение музыки** — поиск по названию или ссылке, скачивание отдельных треков и целых подборок.
-- **Собственная медиатека** — храни музыку в одном месте, добавляй локальные файлы и редактируй информацию о треках.
-- **Плейлисты и история** — создавай плейлисты, добавляй обложки и возвращайся к недавно прослушанным трекам.
-- **Импорт плейлистов** — YouTube, Spotify, SoundCloud, Яндекс Музыка и другие поддерживаемые источники.
-- **Импорт файлов** — загрузка плейлистов из M3U, JSON, CSV и TXT.
-- **Перенос коллекции** — экспорт медиатеки, плейлистов, истории и настроек в ZIP/JSON и перенос между компьютером и Android.
-- **Настройки звука** — 10-полосный эквалайзер с пресетами и плавное переключение между треками. Настройки находятся в разделе **Настройки → Звук**; эквалайзер также доступен через меню с тремя точками в плеере.
-- **Персонализация** — несколько тем оформления, светлый и тёмный режимы, русский и английский языки интерфейса.
-- **Удобство на компьютере** — проверка обновлений и глобальные мультимедийные горячие клавиши.
+</div>
 
 ## Скачать
 
@@ -138,3 +136,5 @@ Ftune может искать и скачивать аудио из сторон
 Ftune распространяется под лицензией **[GNU General Public License v3.0](LICENSE)**.
 
 В проекте используется [NewPipeExtractor](https://github.com/TeamNewPipe/NewPipeExtractor) под лицензией GPL-3.0. Среди других основных библиотек: OkHttp, Jsoup, org.json, JAudiotagger, JNativeHook, vlcj (опциональный резервный движок), JavaFX, Coil (Android) и Media3 (Android).
+
+<img src="https://capsule-render.vercel.app/api?type=waving&color=0:7F5AF0,100:2CB67D&height=120&section=footer" width="100%" alt="">

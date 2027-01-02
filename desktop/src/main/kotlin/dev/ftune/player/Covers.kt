@@ -104,10 +104,14 @@ private fun decodeCoverScaled(bytes: ByteArray, maxSide: Int): ImageBitmap? = tr
         val w = (src.width * k).toInt().coerceAtLeast(1)
         val h = (src.height * k).toInt().coerceAtLeast(1)
         val surface = org.jetbrains.skia.Surface.makeRasterN32Premul(w, h)
+        // сглаженное уменьшение: без него мелкие детали рябят и «ступенятся»
         surface.canvas.drawImageRect(
             src,
             org.jetbrains.skia.Rect.makeWH(src.width.toFloat(), src.height.toFloat()),
-            org.jetbrains.skia.Rect.makeWH(w.toFloat(), h.toFloat())
+            org.jetbrains.skia.Rect.makeWH(w.toFloat(), h.toFloat()),
+            org.jetbrains.skia.FilterMipmap(org.jetbrains.skia.FilterMode.LINEAR, org.jetbrains.skia.MipmapMode.LINEAR),
+            null,
+            true
         )
         surface.makeImageSnapshot().toComposeImageBitmap()
     }
@@ -150,8 +154,8 @@ fun rememberCover(file: File?, maxSide: Int = 640): ImageBitmap? {
 }
 
 @Composable
-fun Cover(file: File?, modifier: Modifier, corner: Dp = 12.dp, iconSize: Dp = 28.dp) {
-    val bmp = rememberCover(file)
+fun Cover(file: File?, modifier: Modifier, corner: Dp = 12.dp, iconSize: Dp = 28.dp, maxSide: Int = 640) {
+    val bmp = rememberCover(file, maxSide)
     Box(
         modifier
             .clip(RoundedCornerShape(corner))
@@ -160,7 +164,7 @@ fun Cover(file: File?, modifier: Modifier, corner: Dp = 12.dp, iconSize: Dp = 28
     ) {
         val b = bmp
         if (b != null) {
-            Image(b, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            Image(b, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, filterQuality = androidx.compose.ui.graphics.FilterQuality.High)
         } else {
             Icon(
                 Icons.Rounded.MusicNote, null,

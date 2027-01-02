@@ -46,7 +46,7 @@ jobs:
         shell: pwsh
         run: |
           $version = (Select-String -Path build.gradle.kts -Pattern '(?m)^version = "([^"]+)"').Matches[0].Groups[1].Value
-          Compress-Archive -Path "$PWD\build\compose\binaries\main\app\Ftune\*" -DestinationPath "$PWD\build\installer\Ftune-$version-win-portable.zip" -Force
+          Compress-Archive -Path "$PWD\build\compose\binaries\main\app\Ftune\*" -DestinationPath "$PWD\build\installer\Ftune-win-portable.zip" -Force
       - uses: actions/upload-artifact@v4
         with:
           name: ftune-windows

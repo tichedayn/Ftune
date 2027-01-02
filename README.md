@@ -1,31 +1,41 @@
 <div align="center">
 
-# Ftune
+<img src="https://capsule-render.vercel.app/api?type=waving&color=0:7F5AF0,100:2CB67D&height=220&section=header&text=Ftune&fontSize=80&fontColor=ffffff&fontAlignY=38" width="100%" alt="">
 
-**Your music. Your library. Your way.**
+<img src="desktop/src/main/resources/icon.png" alt="Ftune" width="96">
 
-A music player for desktop and Android — search, download, organise and take your collection with you.
+### Your music. Your library. Your way.
 
-[Website](https://tichedayn.github.io/Ftune/) · [Latest release](../../releases/latest)
+A music player for Windows, macOS, Linux and Android
 
-[![Telegram](https://img.shields.io/badge/Telegram-channel-26A5E4?logo=telegram&logoColor=white)](https://t.me/fftune)
-[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
+[![Windows](https://img.shields.io/badge/Download_for-Windows-0078D4?style=for-the-badge&logo=windows11&logoColor=white)](https://github.com/tichedayn/Ftune/releases/latest)
+[![Android](https://img.shields.io/badge/Download-APK-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/tichedayn/Ftune/releases/latest/download/Ftune.apk)
 
-[English](README.md) | [**Русский**](README_RU.md)
+[![Release](https://img.shields.io/github/v/release/tichedayn/Ftune?style=flat-square&color=7F5AF0)](https://github.com/tichedayn/Ftune/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/tichedayn/Ftune/total?style=flat-square&color=2CB67D)](../../releases)
+[![Stars](https://img.shields.io/github/stars/tichedayn/Ftune?style=flat-square&color=f5b301)](../../stargazers)
+[![Telegram](https://img.shields.io/badge/Telegram-channel-26A5E4?style=flat-square&logo=telegram&logoColor=white)](https://t.me/fftune)
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue?style=flat-square)](LICENSE)
+
+[🌐 Website](https://tichedayn.github.io/Ftune/) · **English** | [Русский](README_RU.md)
 
 </div>
 
----
+## 🎧 Features
 
-## About
+| | | |
+|:-:|---|---|
+| 🔎 | **Search & download** | By title or link, in batches |
+| 📚 | **Your library** | Local files, tags and covers |
+| 📥 | **Playlist import** | YouTube, Spotify, SoundCloud, Yandex Music, M3U, JSON, CSV, TXT |
+| 🎚️ | **Sound** | 10-band equalizer and crossfade |
+| ✨ | **Clean screen** | Just the cover, title and timeline, with optional pulse |
+| 🔁 | **Portable collection** | One ZIP between desktop and Android |
+| 🎨 | **Personalisation** | Themes, light and dark, RU / EN |
 
-Ftune is a music player for **Windows, macOS, Linux and Android**. It brings music search and playback together with a personal library, playlists and collection import.
+## 🖼️ Screenshots
 
-The desktop and Android apps use the same data format, so you can move your library between them. Export your collection as a single ZIP archive and keep your music organised across devices.
-
-## Screenshots
-
-### Player
+<div align="center">
 
 <table>
   <tr>
@@ -40,8 +50,6 @@ The desktop and Android apps use the same data format, so you can move your libr
   </tr>
 </table>
 
-### Library and search
-
 <table>
   <tr>
     <td width="50%">
@@ -55,17 +63,7 @@ The desktop and Android apps use the same data format, so you can move your libr
   </tr>
 </table>
 
-## Features
-
-- **Search, download and play music** — find tracks by title or link, and download selected tracks in batches.
-- **Personal music library** — keep your tracks together, add local files and edit track information.
-- **Playlists and history** — create playlists, use cover art and revisit recently played music.
-- **Playlist import** — import from YouTube, Spotify, SoundCloud, Yandex Music and other supported sources.
-- **File import** — load playlists from M3U, JSON, CSV and TXT files.
-- **Portable collection** — export your library, playlists, history and settings to ZIP/JSON and transfer them between desktop and Android.
-- **Sound settings** — 10-band equalizer with presets and track crossfade. Find them in **Settings → Sound**; the equalizer is also available from the player's three-dot menu.
-- **Personalisation** — multiple themes, light and dark modes, Russian and English interface.
-- **Desktop convenience** — update checks and global media hotkeys.
+</div>
 
 ## Downloads
 
@@ -138,3 +136,5 @@ Because of the way third-party content access works, Ftune is not intended for p
 Ftune is distributed under the **[GNU General Public License v3.0](LICENSE)**.
 
 The project uses [NewPipeExtractor](https://github.com/TeamNewPipe/NewPipeExtractor), which is licensed under GPL-3.0. Other main libraries include OkHttp, Jsoup, org.json, JAudiotagger, JNativeHook, vlcj (optional fallback engine), JavaFX, Coil (Android) and Media3 (Android).
+
+<img src="https://capsule-render.vercel.app/api?type=waving&color=0:7F5AF0,100:2CB67D&height=120&section=footer" width="100%" alt="">

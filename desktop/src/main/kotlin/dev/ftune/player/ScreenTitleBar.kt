@@ -6,6 +6,7 @@
 
 package dev.ftune.player
 
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -41,7 +42,10 @@ internal fun BoxScope.ScreenTitleBar(s: ScreenState) {
             if (failedCount > seenFailed) Toaster.show(tr("Не удалось скачать: {0}. Подробности — в загрузках", failedCount))
             seenFailed = failedCount
         }
-        Box(Modifier.align(Alignment.TopStart).fillMaxWidth()) {
+        val barAlpha by androidx.compose.animation.core.animateFloatAsState(
+            if (UserActivity.clean) 0f else 1f, androidx.compose.animation.core.tween(900)
+        )
+        Box(Modifier.align(Alignment.TopStart).fillMaxWidth().graphicsLayer { alpha = barAlpha }) {
             titleBar(expanded) {
               Row(verticalAlignment = Alignment.CenterVertically) {
                 if (tab != 2) {

@@ -242,6 +242,21 @@ object Hotkeys {
         }
     }
 
+    private var lastAction: HotkeyAction? = null
+    private var lastGlobal = false
+    private var lastAt = 0L
+
+    /** Одно нажатие может прийти и из окна, и из глобального перехвата — выполняем один раз, в потоке интерфейса. */
+    @Synchronized
+    private fun fire(a: HotkeyAction, fromGlobal: Boolean) {
+        val now = System.currentTimeMillis()
+        if (a == lastAction && fromGlobal != lastGlobal && now - lastAt < 400) return
+        lastAction = a
+        lastGlobal = fromGlobal
+        lastAt = now
+        javax.swing.SwingUtilities.invokeLater { run(a) }
+    }
+
     // ---------------- Режим назначения ----------------
 
     /** Ждёт следующее нажатие и отдаёт его в [cb] (в потоке интерфейса). Пока ждём, все остальные клавиши отключены. */
@@ -302,6 +317,7 @@ object Hotkeys {
             else -> return false
         }
         val code = e.keyCode
+        UserActivity.touch()
 
         // --- идёт назначение ---
         val scope = captureScope
@@ -334,8 +350,8 @@ object Hotkeys {
 
         swallowTypedUntil = now + 300
         if (isRepeat(code, now)) return true // удержание: действие один раз
-        // то же сочетание висит и на «Везде» — сработает там
-        if (!(globalActive && globalMap.containsKey(chord))) run(action)
+        // выполняем сами, даже если сочетание есть и на «Везде»: глобальный перехват мог его не получить
+        fire(action, fromGlobal = false)
         return true
     }
 
@@ -376,7 +392,7 @@ object Hotkeys {
                 val def = KeyTable.byVc(code) ?: return
                 val chord = nativeChord(def, modifiers)
                 if (typing && (!(chord.ctrl || chord.alt || chord.meta) || chord.isTextEditing())) return
-                globalMap[chord]?.let { run(it) }
+                globalMap[chord]?.let { fire(it, fromGlobal = true) }
             }
         }
     }

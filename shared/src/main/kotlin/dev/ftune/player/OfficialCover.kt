@@ -42,5 +42,5 @@ internal fun pickOfficialCover(found: List<Found>, sourceUrl: String, title: Str
         }
     val thumb = match?.thumb ?: return null
     // только квадратные обложки альбомов: у них размер задаётся в адресе, просим покрупнее
-    return if (THUMB_SIZE.containsMatchIn(thumb)) THUMB_SIZE.replace(thumb, "=w544-h544-l90-rj") else null
+    return if (THUMB_SIZE.containsMatchIn(thumb)) THUMB_SIZE.replace(thumb, "=w1200-h1200-l90-rj") else null
 }

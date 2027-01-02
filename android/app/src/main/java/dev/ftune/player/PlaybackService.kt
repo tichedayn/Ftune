@@ -203,7 +203,7 @@ class PlaybackService : MediaSessionService() {
         super.onCreate()
         store = LibraryStore(this)
         initAudioFx(this)
-        val player = ExoPlayer.Builder(this)
+        val player = ExoPlayer.Builder(this, PulseRenderers(this))
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(C.USAGE_MEDIA)

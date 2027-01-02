@@ -63,6 +63,8 @@ jobs:
           test "$SIZE" -gt 8000000 || { echo "::error::APK подозрительно мал ($SIZE байт), сборка сломана"; exit 1; }
           BT=$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n1)
           "$ANDROID_HOME/build-tools/$BT/apksigner" verify --print-certs "$APK"
+          # постоянное имя: на него ведёт кнопка в README
+          [ "$APK" = app/build/outputs/apk/release/Ftune.apk ] || mv "$APK" app/build/outputs/apk/release/Ftune.apk
 
       - uses: actions/upload-artifact@v4
         with:

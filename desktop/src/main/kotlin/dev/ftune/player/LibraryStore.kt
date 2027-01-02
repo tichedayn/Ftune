@@ -43,12 +43,14 @@ class LibraryStore(private val file: File) {
     private var customFrameV = false
     private var trayV = true
     private var globalKeysV = true
-    private var pulseV = true
+    private var pulseV = false
     private var pulseStrengthV = 1f
     private var coverBounceV = true
     private var pulseSensV = 1f
     private var normalizeV = false
     private var pulseVocalV = true
+    private var cleanDelayV = 30
+    private var cleanPulseV = true
     private var autoNamesV = true
     private var eqOnV = false
     private var eqGainsV = ""
@@ -111,6 +113,12 @@ class LibraryStore(private val file: File) {
     var pulseVocal: Boolean
         get() = pulseVocalV
         set(value) { pulseVocalV = value; save() }
+    var cleanDelaySec: Int
+        get() = cleanDelayV
+        set(value) { cleanDelayV = value.coerceIn(5, 120); save() }
+    var cleanPulse: Boolean
+        get() = cleanPulseV
+        set(value) { cleanPulseV = value; save() }
     var coverBounce: Boolean
         get() = coverBounceV
         set(value) { coverBounceV = value; save() }
@@ -245,12 +253,14 @@ class LibraryStore(private val file: File) {
             shuffleV = root.optBoolean("shuffle", false)
             trayV = root.optBoolean("tray_on_close", true)
             globalKeysV = root.optBoolean("hotkeys_enabled", true)
-            pulseV = root.optBoolean("pulse_on", true)
+            pulseV = root.optBoolean("pulse_enabled", false)
             pulseStrengthV = root.optDouble("pulse_strength", 1.0).toFloat().coerceIn(0.25f, 2f)
             coverBounceV = root.optBoolean("cover_bounce", true)
             pulseSensV = root.optDouble("pulse_sensitivity", 1.0).toFloat().coerceIn(0.5f, 2f)
             normalizeV = root.optBoolean("normalize", false)
             pulseVocalV = root.optBoolean("pulse_vocal", true)
+            cleanDelayV = root.optInt("clean_delay", 30).coerceIn(5, 120)
+            cleanPulseV = root.optBoolean("clean_pulse", true)
             autoNamesV = root.optBoolean("auto_names", true)
             eqOnV = root.optBoolean("eq_on", false)
             eqGainsV = root.optString("eq_gains", "")
@@ -319,12 +329,14 @@ class LibraryStore(private val file: File) {
             root.put("shuffle", shuffleV)
             root.put("tray_on_close", trayV)
             root.put("hotkeys_enabled", globalKeysV)
-            root.put("pulse_on", pulseV)
+            root.put("pulse_enabled", pulseV)
             root.put("pulse_strength", pulseStrengthV.toDouble())
             root.put("cover_bounce", coverBounceV)
             root.put("pulse_sensitivity", pulseSensV.toDouble())
             root.put("normalize", normalizeV)
             root.put("pulse_vocal", pulseVocalV)
+            root.put("clean_delay", cleanDelayV)
+            root.put("clean_pulse", cleanPulseV)
             root.put("auto_names", autoNamesV)
             root.put("eq_on", eqOnV)
             root.put("eq_gains", eqGainsV)
@@ -702,12 +714,14 @@ class LibraryStore(private val file: File) {
         customFrameV = false
         trayV = true
         globalKeysV = true
-        pulseV = true
+        pulseV = false
         pulseStrengthV = 1f
         coverBounceV = true
         pulseSensV = 1f
         normalizeV = false
         pulseVocalV = true
+        cleanDelayV = 30
+        cleanPulseV = true
         autoNamesV = true
         eqOnV = false
         eqGainsV = ""

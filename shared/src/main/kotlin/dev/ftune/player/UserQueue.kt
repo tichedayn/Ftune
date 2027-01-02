@@ -73,7 +73,10 @@ fun QueueButton(modifier: Modifier, onPlay: (Boolean) -> Unit, onMove: (Int, Int
                 QueueList(ids, onMove, onRemove)
             }
         },
-        confirmButton = { TextButton(onClick = { open = false }) { Text(tr("Готово")) } }
+        confirmButton = { TextButton(onClick = { open = false }) { Text(tr("Готово")) } },
+        dismissButton = {
+            TextButton(onClick = { open = false; ids.toList().forEach(onRemove) }) { Text(tr("Очистить очередь")) }
+        }
     )
 }
 

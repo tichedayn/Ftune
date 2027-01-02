@@ -2,6 +2,17 @@
 
 [Русская версия](GLOBALCHANGES_RU.md)
 
+## [1.0.18]
+- Clear queue button
+- Clean screen can be opened from the three-dot menu, tap to exit
+- Clean screen settings: delay and pulse
+- The blurred background cache no longer stores duplicates
+- Sharper cover art in the desktop full player
+- Custom title bar: smooth dragging, edge snapping, minimize and close animations
+- Clean screen in the full player after 30 seconds of inactivity
+- Fixed Ctrl hotkeys
+- Pulse added on Android, moved to Sound and off by default
+
 ## [1.0.17]
 - The queue scrolls when a track is dragged past the edge of the list
 - Hotkeys no longer fire while typing

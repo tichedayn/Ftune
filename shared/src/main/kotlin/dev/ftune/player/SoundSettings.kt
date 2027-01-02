@@ -94,6 +94,8 @@ fun SoundSection(
             .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
     )
     SoundSettings(switch, crossfadeLimited)
+    PulseSection(switch)
+    CleanScreenSection(switch)
 }
 
 /** Кроссфейд треков (часть блока «Звук», см. [SoundSection]). Эквалайзер — [EqualizerContent]. */
