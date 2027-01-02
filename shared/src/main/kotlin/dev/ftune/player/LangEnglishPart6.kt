@@ -2,6 +2,12 @@ package dev.ftune.player
 
 internal fun langEnglishPart6(): Map<String, String> = mapOf(
     "О треке" to "Track info",
+    "Файл .lrc" to ".lrc file",
+    "Загрузить" to "Load",
+    "Убрать свой" to "Remove mine",
+    "Показан текст из вашего файла" to "Showing lyrics from your file",
+    "В файле нет текста" to "The file has no lyrics",
+    "Удерживайте строку в момент, когда она звучит" to "Hold a line while it is being sung",
     "Доступно обновление" to "Update available",
     "Название в источнике" to "Source title",
     "Автор в источнике" to "Source author",

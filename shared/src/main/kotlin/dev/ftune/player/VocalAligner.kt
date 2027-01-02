@@ -9,12 +9,17 @@ private const val LATE_MS = 20_000L
 /** Насколько вступление голоса может разойтись с началом фразы, чтобы считаться совпадением. */
 private const val NEAR_MS = 300L
 
+/** Сдвиг текста по услышанному вокалу. */
+interface VocalShift {
+    fun shift(lines: List<Pair<Long, String>>): Long
+}
+
 /**
  * Подгонка текста под вокал ролика. Сдвиг не берётся по одному вступлению (это мог быть удар или
  * выкрик): он должен объяснять начала не меньше четырёх фраз и заметно лучше любого другого.
  * Если уверенности нет, текст остаётся как есть.
  */
-class VocalAligner {
+class VocalAligner : VocalShift {
     private val onsets = java.util.TreeSet<Long>()
     private var from = Long.MAX_VALUE
     private var to = -1L
@@ -56,7 +61,7 @@ class VocalAligner {
     private fun distance(time: Long) = gap(time)?.let { abs(it) } ?: Long.MAX_VALUE
 
     /** Сдвиг в мс: «+» — вокал позже текста. [lines] — время и текст строк. */
-    fun shift(lines: List<Pair<Long, String>>): Long {
+    override fun shift(lines: List<Pair<Long, String>>): Long {
         fun sung(text: String) = text != "♪"
         // только начала фраз: первая строка, после паузы в тексте или после долгой предыдущей строки
         val starts = lines.filterIndexed { i, l ->

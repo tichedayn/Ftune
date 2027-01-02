@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package dev.ftune.player
 
 import androidx.compose.material.icons.rounded.Lyrics
@@ -14,6 +16,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -67,7 +70,7 @@ private fun get(url: String): String {
     val c = URL(url).openConnection()
     c.connectTimeout = 8000
     c.readTimeout = 8000
-    c.setRequestProperty("User-Agent", "FTune/1.0.15")
+    c.setRequestProperty("User-Agent", "FTune/1.0.16")
     return c.getInputStream().bufferedReader().use { it.readText() }
 }
 
@@ -93,6 +96,32 @@ private fun parse(synced: String): List<LyricLine> = synced.lines().flatMap { ro
     val clear = text.toString().ifBlank { "♪" }
     stamp.findAll(row).map { LyricLine(millis(it), clear, words) }.toList()
 }.sortedBy { it.time }
+
+private fun ownHit(text: String): LyricsHit? {
+    val offset = lrcOffset(text)
+    val timed = parse(text.removePrefix("\uFEFF")).map { l ->
+        LyricLine((l.time - offset).coerceAtLeast(0), l.text, l.words.map { (it.first - offset).coerceAtLeast(0) to it.second })
+    }
+    val lines = timed.ifEmpty { lrcPlainLines(text).map { LyricLine(-1, it) } }
+    return if (lines.isEmpty()) null else LyricsHit(lines, 0, source = "LRC")
+}
+
+/** [time] переводит время строки во время файла — с учётом сдвига и вставок клипа. */
+private fun toLrc(hit: LyricsHit, time: (Long) -> Long): String = hit.lines.joinToString("\n") { line ->
+    val text = if (line.text == "♪") "" else line.text
+    if (!hit.timed) text
+    else {
+        val body = StringBuilder(text)
+        // с конца, чтобы позиции предыдущих слов не смещались
+        line.words.asReversed().forEach { (at, index) ->
+            if (index <= body.length) body.insert(index, "<" + lrcTime(time(at)) + ">")
+        }
+        "[" + lrcTime(time(line.time)) + "]" + body
+    }
+}
+
+/** Свои тексты лежат отдельно от кеша: его очистка и повторный поиск их не трогают. */
+private fun ownFile(cache: File) = File(File(cache.parentFile?.parentFile, "lyrics_user"), cache.nameWithoutExtension + ".lrc")
 
 /** За сколько до начала пения идёт отсчёт. */
 private const val COUNT_MS = 2000L
@@ -400,20 +429,6 @@ private fun score(h: LyricsHit, meta: TrackMeta): Int {
     )
 }
 
-/** Настройки поиска и автоматической синхронизации текста. */
-internal object LyricsOptions {
-    private const val FILE = "lyrics_options"
-    fun preferWordSynced(context: android.content.Context) =
-        context.getSharedPreferences(FILE, android.content.Context.MODE_PRIVATE).getBoolean("prefer_word_synced", true)
-    fun setPreferWordSynced(context: android.content.Context, value: Boolean) {
-        context.getSharedPreferences(FILE, android.content.Context.MODE_PRIVATE).edit().putBoolean("prefer_word_synced", value).apply()
-    }
-    fun autoSync(context: android.content.Context) =
-        context.getSharedPreferences(FILE, android.content.Context.MODE_PRIVATE).getBoolean("auto_sync", false)
-    fun setAutoSync(context: android.content.Context, value: Boolean) {
-        context.getSharedPreferences(FILE, android.content.Context.MODE_PRIVATE).edit().putBoolean("auto_sync", value).apply()
-    }
-}
 
 private val PRIORITY = listOf("Unison", "Lyprio", "LRCLIB", "Karalyr", "Better Lyrics", "Musixmatch", "lrc.red", "Kugou", "NetEase", "lyrics.ovh")
 
@@ -426,20 +441,26 @@ private fun rank(all: List<LyricsHit>, length: Long, loose: Boolean, meta: Track
     fit.forEach { it.score = score(it, meta) }
     // длинный обычный текст от другой песни не должен отсеивать синхронные
     val full = fit.filter { !it.timed && it.score >= GOOD_MATCH }.maxOfOrNull(::size) ?: 0
-    val agreed = fit.associateWith { support(it, fit) }
+    // копия запроса не называет свой трек: если её тайминг совпал с проверенным вариантом, это та же запись
+    fit.filter { it.echo && it.timed }.forEach { h ->
+        fit.filter { !it.echo && it.timed && it.source != h.source && agrees(h, it) }
+            .maxOfOrNull { it.score }?.let { h.score = maxOf(h.score, it - 3) }
+    }
+    val agreed = fit.associateWith { if (it.score >= 60) support(it, fit) else 0 }
     // группы: подходящий синхронный (по словам и по строкам вместе), уверенный обычный, всё остальное
     fun tier(h: LyricsHit) = when {
         h.timed && h.score >= 50 && (h.echo || h.diff <= 5000) -> 0
         h.score >= GOOD_MATCH -> 1
         else -> 2
     }
-    // внутри группы решает процент совпадения; тип синхронизации — только при равном проценте
+    // процент говорит, та ли это песня, но не точен ли тайминг: сначала варианты, чьё время подтверждают
+    // другие сервисы, затем процент, затем тип синхронизации
     return fit.sortedWith(
         compareBy<LyricsHit> { if (it.timed && size(it) < full * 0.5) 1 else 0 }
             .thenBy { tier(it) }
+            .thenByDescending { agreed[it] }
             .thenByDescending { it.score }
             .thenByDescending { if (preferWordSynced) it.level else 0 }
-            .thenByDescending { agreed[it] }
             .thenBy { it.diff }
             .thenBy { PRIORITY.indexOf(it.source) }
             .thenByDescending { it.lines.size }
@@ -616,23 +637,6 @@ private suspend fun search(meta: TrackMeta, length: Long, preferWordSynced: Bool
     return if (answered) resultOf(best, who, name, sure) else null
 }
 
-/** Вступления вокала по заранее посчитанным уровням всего трека; расчёт сдвига в [VocalAligner]. */
-internal fun scanVocals(level: (Long) -> Float): VocalAligner {
-    val follower = VoiceFollower()
-    val aligner = VocalAligner()
-    for (t in 0L..600_000L step 20) aligner.listen(follower.update(level(t), (t + 1) * 1_000_000), t)
-    return aligner
-}
-
-/** Ищет и кеширует текст сразу после включения трека, не дожидаясь открытия экрана текста. */
-@Composable
-internal fun PrefetchLyrics(player: androidx.media3.common.Player, title: String, artist: String, file: File) {
-    androidx.compose.runtime.key(file.path) {
-        val id = remember { player.currentMediaItem?.mediaId }
-        LyricsView(title, artist, { if (player.currentMediaItem?.mediaId == id) player.duration else 0L }, { 0L }, {}, remember { VocalAligner() }, Modifier, file, background = true)
-    }
-}
-
 /** Переживает закрытие плеера: найденные тексты и идущие сейчас поиски. */
 private object LyricsMemory {
     val found = java.util.concurrent.ConcurrentHashMap<String, LyricsSet>()
@@ -657,6 +661,11 @@ internal fun moveLyrics(dir: File, artist: String, title: String, newArtist: Str
     val from = lyricsFile(dir, artist, title)
     val to = lyricsFile(dir, newArtist, newTitle)
     if (from == to) return
+    val mine = ownFile(from)
+    if (mine.exists()) {
+        ownFile(to).delete()
+        mine.renameTo(ownFile(to))
+    }
     for ((old, new) in listOf(from to to, File(from.path + ".sync") to File(to.path + ".sync"))) {
         if (old.exists()) {
             new.delete()
@@ -667,13 +676,13 @@ internal fun moveLyrics(dir: File, artist: String, title: String, newArtist: Str
 }
 
 @Composable
-internal fun LyricsView(
+internal fun LyricsPanel(
     title: String?,
     artist: String?,
     duration: () -> Long,
     position: () -> Long,
     onSeek: (Long) -> Unit,
-    vocals: VocalAligner,
+    vocals: VocalShift,
     modifier: Modifier,
     track: File? = null,
     tools: Boolean = false,
@@ -687,16 +696,40 @@ internal fun LyricsView(
     var query by remember(title, artist) { mutableStateOf(tags(title.orEmpty(), artist.orEmpty())) }
     var reload by remember(title, artist) { mutableStateOf(0) }
     var now by remember { mutableStateOf(0L) }
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val preferWordSynced = LyricsOptions.preferWordSynced(context)
-    val autoSync = LyricsOptions.autoSync(context)
+    val preferWordSynced = lyricsPreferWordSynced()
+    val autoSync = lyricsAutoSync()
     val youtubeVideo = videoId(track?.let(::sourceInfo)?.optString("url").orEmpty()).isNotEmpty()
-    val dir = File(context.filesDir, "lyrics4")
+    val dir = lyricsDir()
     val file = lyricsFile(dir, artist, title)
     // сдвиг, заданный вручную, и вставки клипа — отдельно для каждого трека
     val syncFile = File(file.path + ".sync")
     var manual by remember(title, artist) { mutableStateOf(0L) }
     var cuts by remember(title, artist) { mutableStateOf(emptyList<Pair<Long, Long>>()) }
+    // загруженный пользователем .lrc важнее найденного
+    var own by remember(title, artist) { mutableStateOf<LyricsHit?>(null) }
+    var lrcFailed by remember(title, artist) { mutableStateOf(false) }
+    LaunchedEffect(title, artist) {
+        own = withContext(Dispatchers.IO) { runCatching { ownHit(ownFile(file).readText()) }.getOrNull() }
+    }
+    fun shownHit(): LyricsHit? = own ?: state?.hits?.firstOrNull()
+    // свой файл записан по времени аудиофайла: вставки клипа к нему не применяются
+    fun activeCuts(): List<Pair<Long, Long>> = if (own != null) emptyList() else cuts
+    val lrcFiles = rememberLrcFiles { text ->
+        val hit = ownHit(text)
+        lrcFailed = hit == null
+        if (hit != null) {
+            ownFile(file).apply { parentFile?.mkdirs() }.writeText(text)
+            own = hit
+            manual = 0L
+            saveClipSync(syncFile, ClipSync(0L, cuts))
+        }
+    }
+    fun dropOwn() {
+        ownFile(file).delete()
+        own = null
+        manual = 0L
+        saveClipSync(syncFile, ClipSync(0L, cuts))
+    }
     LaunchedEffect(title, artist, reload) {
         loading = true
         withContext(Dispatchers.IO) { loadClipSync(syncFile) }.let { manual = it.offset; cuts = it.cuts }
@@ -809,6 +842,7 @@ internal fun LyricsView(
     var shift by remember(title, artist) { mutableStateOf(0L) }
     fun choose(hit: LyricsHit) {
         val old = state ?: return
+        if (own != null) dropOwn()
         // ручной сдвиг подбирался под прежний вариант, к новому он не подходит
         if (hit !== old.hits.firstOrNull() && manual != 0L) {
             manual = 0L
@@ -835,27 +869,38 @@ internal fun LyricsView(
                 seen = raw
                 seenAt = clock
             }
-            val real = songTime(raw + ((clock - seenAt) / 1_000_000).coerceAtMost(100), cuts) - manual
-            val timed = state?.hits?.firstOrNull()?.takeIf { it.timed }
+            val real = songTime(raw + ((clock - seenAt) / 1_000_000).coerceAtMost(100), activeCuts()) - manual
+            val timed = shownHit()?.takeIf { it.timed }
             // вступления вокала запомнены по времени ролика, поэтому и строки переводим в него
             val tick = System.nanoTime()
-            if (timed !== fitted || tick - fittedAt > 500_000_000L) {
+            if (timed !== fitted) {
                 fitted = timed
+                fittedAt = 0L
+                shift = 0L
+            }
+            // найденный сдвиг больше не меняем: иначе строки прыгают посреди песни
+            // ручной сдвиг важнее подгонки под вокал
+            if (manual != 0L) shift = 0L
+            if (own != null) shift = 0L
+            if (own == null && manual == 0L && shift == 0L && tick - fittedAt > 500_000_000L) {
                 fittedAt = tick
-                shift = if (autoSync && youtubeVideo) vocals.shift(timed?.lines.orEmpty().map { clipTime(it.time, cuts) + manual to it.text }) else 0L
+                // длительность текста совпала с файлом и вырезов нет — тайминги и так от этой записи
+                val exact = timed != null && !timed.echo && timed.diff <= 1000 && cuts.isEmpty()
+                shift = if (autoSync && youtubeVideo && !exact) vocals.shift(timed?.lines.orEmpty().map { clipTime(it.time, cuts) + manual to it.text }) else 0L
             }
             // позиция движка приходит ступеньками — сглаживаем; перемотка применяется сразу
             val target = (real - shift).toDouble()
-            smooth = if (abs(target - smooth) > 500) target else smooth + (target - smooth) * 0.35
+            // мелкий откат позиции — это дрожание плеера, а не перемотка: назад не дёргаемся
+            smooth = if (abs(target - smooth) > 500) target else smooth + (target - smooth).coerceAtLeast(0.0) * 0.35
             now = smooth.toLong()
             delay(16)
         }
     }
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
     BoxWithConstraints(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-        val best = state?.hits?.firstOrNull()
+        val best = shownHit()
         val found = best?.lines
-        if (loading) CircularProgressIndicator()
+        if (loading && own == null) CircularProgressIndicator()
         else if (found.isNullOrEmpty()) Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(tr(if (state == null) "Не удалось загрузить текст" else "Текст не найден"))
             TextButton(onClick = { onTools(true) }) { Text(tr("Поиск текста")) }
@@ -979,10 +1024,21 @@ internal fun LyricsView(
                                 scaleX = scale
                                 scaleY = scale
                             }
-                            .clickable(interactionSource = touch, indication = null, enabled = timed) {
+                            .combinedClickable(
+                                interactionSource = touch,
+                                indication = null,
+                                enabled = timed,
+                                // долгое нажатие: «эта строка звучит сейчас»; 0,25 с — на реакцию
+                                onLongClick = {
+                                    browsing = false
+                                    shift = 0L
+                                    manual = songTime(position(), activeCuts()) - 250 - line.time
+                                    saveClipSync(syncFile, ClipSync(manual, cuts))
+                                }
+                            ) {
                                 browsing = false
                                 // на 0,15 с раньше метки, чтобы не срезать начало первого слова
-                                onSeek(clipTime((line.time + shift + manual - 150).coerceAtLeast(0), cuts))
+                                onSeek(clipTime((line.time + shift + manual - 150).coerceAtLeast(0), activeCuts()))
                             }
                             .drawBehind {
                                 val text = layout
@@ -1053,8 +1109,10 @@ internal fun LyricsView(
         text = {
             LazyColumn(Modifier.heightIn(max = 420.dp)) {
                 item {
-                    if (!loading && result?.hits?.firstOrNull()?.timed == true) {
+                    val shown = shownHit()
+                    if (shown?.timed == true) {
                         Text(tr("Сдвиг текста"), fontWeight = FontWeight.SemiBold)
+                        Text(tr("Удерживайте строку в момент, когда она звучит"), fontSize = 12.sp)
                         // «+» — текст появляется позже, «−» — раньше
                         Row(Modifier.fillMaxWidth()) {
                             listOf(-5000L to "−5", -1000L to "−1", -500L to "−0.5", 500L to "+0.5", 1000L to "+1", 5000L to "+5").forEach { (by, label) ->
@@ -1066,11 +1124,25 @@ internal fun LyricsView(
                         TextButton(onClick = { move(0L) }) { Text((manual / 1000.0).toString() + " s · " + tr("Сбросить")) }
                         // играющая строка — чтобы подгонять сдвиг, не закрывая окно
                         Text(
-                            result.hits.first().lines.lastOrNull { it.time >= 0 && it.time <= now + 150 }?.text ?: "…",
+                            shown.lines.lastOrNull { it.time >= 0 && it.time <= now + 150 }?.text ?: "…",
                             maxLines = 2, color = MaterialTheme.colorScheme.primary
                         )
                         Spacer(Modifier.height(16.dp))
                     }
+                    Text(tr("Файл .lrc"), fontWeight = FontWeight.SemiBold)
+                    Row {
+                        TextButton(onClick = { lrcFiles.open() }) { Text(tr("Загрузить")) }
+                        if (shown != null) TextButton(onClick = {
+                            // сохраняем так, как слышно сейчас: со сдвигом и вставками клипа
+                            val text = toLrc(shown) { clipTime((it + shift + manual).coerceAtLeast(0), activeCuts()) }
+                            val name = listOfNotNull(artist, title).filter { it.isNotBlank() }.joinToString(" - ")
+                            lrcFiles.save(name.replace(Regex("""[\\/:*?"<>|]"""), "_") + ".lrc", text)
+                        }) { Text(tr("Сохранить")) }
+                        if (own != null) TextButton(onClick = { dropOwn() }) { Text(tr("Убрать свой")) }
+                    }
+                    if (own != null) Text(tr("Показан текст из вашего файла"), fontSize = 12.sp)
+                    if (lrcFailed) Text(tr("В файле нет текста"), fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+                    Spacer(Modifier.height(16.dp))
                     Text(tr("Источник"), fontWeight = FontWeight.SemiBold)
                     val chosen = result?.hits?.firstOrNull()
                     if (result != null && chosen != null) Text(

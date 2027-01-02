@@ -3,6 +3,14 @@
 [Русская версия](GLOBALCHANGES_RU.md)
 
 
+## [1.0.16]
+
+- Load and save lyrics as .lrc files
+- One-touch sync: hold a line while it is being sung
+- Lyrics choice checks whether other services confirm the timing
+- The vocal offset no longer changes mid-song and lines do not jump back
+- Shared lyrics and interface code for Android and desktop
+
 ## [1.0.15]
 
 - SoundCloud search and download next to YouTube
